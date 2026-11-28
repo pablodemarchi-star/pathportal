@@ -13477,7 +13477,7 @@ assert.equal(storage.size, 0);
         self.assertEqual(ExamSessionShipmentBundle.query.count(), 0)
         self.assertEqual(session_shipment_contract(session_record)["status"], "not_bundled")
 
-    def test_auto_reconciliation_does_not_move_when_first_supervisor_changes_on_protected_bundle(self):
+    def test_auto_reconciliation_moves_changed_recipient_and_requires_review_on_protected_bundle(self):
         self.create_supervisor(staff_id=1, name="Laura Mendez")
         self.create_supervisor(staff_id=4, name="Mateo Silva")
         for protected_status in ["Dispatched", "Recipient review successful"]:
@@ -13503,8 +13503,9 @@ assert.equal(storage.size, 0);
             reconcile_auto_shipment_bundles([session_record], today=date(2026, 6, 20))
 
             link = ExamSessionShipmentBundleSession.query.filter_by(exam_session_id=session_record.id).one()
-            self.assertEqual(link.bundle_id, bundle.id)
-            self.assertEqual(link.bundle.supervisor_staff_id, 1)
+            self.assertNotEqual(link.bundle_id, bundle.id)
+            self.assertEqual(link.bundle.supervisor_staff_id, 4)
+            self.assertEqual(shipment_bundle_view(link.bundle)['gate']['status'], 'REVIEW REQUIRED')
 
     def test_auto_reconciliation_does_not_modify_post_dispatch_bundle(self):
         self.create_supervisor(staff_id=1, name="Laura Mendez")

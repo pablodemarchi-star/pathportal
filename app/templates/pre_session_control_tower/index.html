@@ -336,7 +336,9 @@
 
 {% macro shipment_bundle_table_cell(bundle) -%}
                 <span class="shipment-summary-cell">
-                  {% if bundle.blocked %}
+                  {% if bundle.review_required %}
+                    <span class="shipment-gate-chip shipment-gate-review-required">REVIEW REQUIRED</span>
+                  {% elif bundle.blocked %}
                     <span class="shipment-gate-chip shipment-gate-blocked" aria-label="Shipment bundle blocked">
                       <svg viewBox="0 0 24 24" aria-hidden="true">
                         <rect x="5" y="10" width="14" height="10" rx="2"></rect>
@@ -363,7 +365,7 @@
 	                      UNBLOCKED
 	                    </span>
 	                  {% endif %}
-	                  {{ shipment_status_badge(bundle.operational_status) }}
+	                  {% if not bundle.review_required %}{{ shipment_status_badge(bundle.operational_status) }}{% endif %}
                   <strong>{{ bundle.packages_label }}</strong>
                   {% if bundle.deadline_badge %}
                     <span class="shipment-deadline-chip shipment-deadline-{{ bundle.deadline_badge.status }}" title="{{ bundle.deadline_badge.label }}" aria-label="{{ bundle.deadline_badge.label }}: {{ bundle.deadline_badge.date|session_date }}">Deadline {{ bundle.deadline_badge.date|session_date }}</span>
@@ -373,7 +375,7 @@
 
 {% macro shipment_table_cell(shipment, planning=None) -%}
   <span class="shipment-summary-cell">
-    {{ shipment_status_badge(shipment) }}
+    {% if shipment.review_required %}<span class="shipment-gate-chip shipment-gate-review-required">REVIEW REQUIRED</span>{% else %}{{ shipment_status_badge(shipment) }}{% endif %}
     {% if shipment.bundle_number %}
       <strong>Bundle {{ shipment.bundle_number }}</strong>
     {% endif %}
@@ -1477,7 +1479,7 @@
     <details class="exam-filter-dropdown">
       <summary>Shipment{% if bundle_filters.shipment %} ({{ bundle_filters.shipment|length }}){% endif %}</summary>
       <div class="exam-filter-dropdown-panel">
-        {% for shipment_value, shipment_label in [('blocked', 'Blocked'), ('semi_unblocked', 'Semi-unblocked'), ('unblocked', 'Unblocked')] %}
+        {% for shipment_value, shipment_label in [('blocked', 'Blocked'), ('semi_unblocked', 'Semi-unblocked'), ('unblocked', 'Unblocked'), ('review_required', 'Review required')] %}
           <label>
             <input type="checkbox" name="bundle_shipment" value="{{ shipment_value }}" {% if shipment_value in bundle_filters.shipment %}checked{% endif %}>
             <span>{{ shipment_label }}</span>
@@ -2088,7 +2090,9 @@
               {{ concat_tower_navigation(view) }}
               {% if selected_view != 'bundle' and view.shipments.bundle_view %}
                 {% set session_shipment_status = view.shipments.bundle_view.status %}
-                {% if session_shipment_status in ['Delivered successfully', 'Recipient review successful', 'Recipient review with discrepancy'] %}
+                {% if view.shipments.bundle_view.review_required %}
+                  <span class="session-shipment-progress-chip shipment-gate-review-required">Shipment review required</span>
+                {% elif session_shipment_status in ['Delivered successfully', 'Recipient review successful', 'Recipient review with discrepancy'] %}
                   <span class="session-shipment-progress-chip session-shipment-progress-delivered">Shipment delivered</span>
                 {% elif session_shipment_status in ['Dispatched', 'Recipient notified', 'In transit to recipient'] %}
                   <span class="session-shipment-progress-chip session-shipment-progress-dispatched">Shipment dispatched</span>
@@ -2240,4 +2244,6 @@
 <script src="{{ url_for('static',filename='js/pen_autosave.js',v='20261125-pen-completion-1') }}"></script>
 <script src="{{ url_for('static',filename='js/pen_arrangements.js',v='20261125-pen-none-1') }}"></script>
 <script src="{{ url_for('static', filename='js/tower_live.js', v='20261127-save-status-1') }}"></script>
+<link rel="stylesheet" href="{{ url_for('static', filename='css/shipment_reassignment.css', v='20261128-1') }}">
+<script src="{{ url_for('static', filename='js/shipment_reassignment.js', v='20261128-1') }}"></script>
 {% endblock %}

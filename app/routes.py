@@ -10728,6 +10728,9 @@ def shipment_bundle_operational_status(bundle, gate=None):
             "label": "Not bundled",
             "status": "not_bundled",
         }
+    gate = gate or shipment_bundle_gate_contract(shipment_bundle_sessions(bundle))
+    if gate.get('review_required'):
+        return {'status':'review_required', 'label':'REVIEW REQUIRED'}
     status = (bundle.status or "").strip()
     if status == "Ready to dispatch":
         return {
@@ -11267,6 +11270,11 @@ def shipment_bundle_gate_contract(included_sessions, readiness_by_session=None):
         if readiness_by_session is not None and record.id in readiness_by_session:
             return readiness_by_session[record.id][key]
         return fallback(record)
+    from app.shipment_reassignment import gate_review, transferred
+    reviews = gate_review(sessions)
+    original_ready = ready
+    def ready(record, key, fallback):
+        return True if transferred(record) else original_ready(record, key, fallback)
     staffing_confirmed_count = sum(1 for record in sessions if ready(record, "recipient_confirmed", session_shipment_recipient_confirmed_for_shipment))
     package_completed_count = sum(1 for record in sessions if ready(record, "package_completed", session_package_preparation_completed))
     sessions_completed_count = sum(
@@ -11280,7 +11288,9 @@ def shipment_bundle_gate_contract(included_sessions, readiness_by_session=None):
     )
     staffing_all_confirmed = sessions_count > 0 and staffing_confirmed_count == sessions_count
     package_all_completed = sessions_count > 0 and package_completed_count == sessions_count
-    if not sessions_count:
+    if reviews:
+        status = "REVIEW REQUIRED"
+    elif not sessions_count:
         status = "BLOCKED"
     elif not staffing_all_confirmed:
         status = "BLOCKED"
@@ -11293,6 +11303,8 @@ def shipment_bundle_gate_contract(included_sessions, readiness_by_session=None):
         "blocked": status == "BLOCKED",
         "semi_unblocked": status == "SEMI-UNBLOCKED",
         "unblocked": status == "UNBLOCKED",
+        "review_required": bool(reviews),
+        "reviews": reviews,
         "sessions_count": sessions_count,
         "sessions_completed_count": sessions_completed_count,
         "staffing_confirmed_count": staffing_confirmed_count,
@@ -11304,6 +11316,8 @@ def shipment_bundle_gate_contract(included_sessions, readiness_by_session=None):
 
 def shipment_bundle_action_items(bundle, gate=None):
     gate = gate or shipment_bundle_gate_contract(shipment_bundle_sessions(bundle))
+    if gate.get('review_required'):
+        return [{'department':'LOGISTICS', 'description':'Review shipment recipient reassignment', 'overdue':False}]
     deadline_badge = shipment_bundle_display_deadline_badge_contract(bundle, gate)
     shipment_overdue = deadline_badge_is_red(deadline_badge)
     shipment_risky = bool((deadline_badge or {}).get("risky"))
@@ -11529,7 +11543,7 @@ def session_shipment_contract(session_record, shipment_link=None):
     gate = shipment_bundle_gate_contract(shipment_bundle_sessions(bundle))
     supervisor_name = bundle.supervisor.full_name if bundle.supervisor else "Supervisor not set"
     status = bundle.status
-    completed = is_shipment_bundle_completed(bundle)
+    completed = is_shipment_bundle_completed(bundle) and not gate.get("review_required")
     sessions_count = readiness["sessions_count"]
     preparation_ready_count = readiness["preparation_ready_count"]
     preparation_missing_count = readiness["preparation_missing_count"]
@@ -11576,7 +11590,12 @@ def session_shipment_contract(session_record, shipment_link=None):
         summary = summary if blocked else "Review required"
     else:
         summary = summary if blocked else "Shipment data needs review"
+    if gate.get('review_required'):
+        label = 'REVIEW REQUIRED'
+        summary = 'Review the recipient change before continuing with Shipment.'
+        secondary_lines = [f'Bundle with {supervisor_name}', 'Recipient reassignment pending review']
     return {
+        "review_required": gate.get('review_required', False),
         "status": status,
         "label": label,
         "summary": summary,
@@ -11622,6 +11641,10 @@ def shipments_action_contract(session_record, shipment_contract=None, packages_c
             "bundle_sessions_count": sessions_count,
             "is_complete": False,
         }
+
+    if shipment_contract.get('review_required'):
+        return action('review_shipment_recipient', 'Review shipment recipient reassignment',
+                      'Confirm whether the materials have already been reassigned or a new shipment is required.')
 
     if status == "not_bundled":
         if packages_contract.get("ready"):
@@ -12205,8 +12228,21 @@ def reconcile_auto_shipment_bundles(year_or_sessions, today=None):
         if session_ids else []
     )
     links_by_session = {link.exam_session_id: link for link in shipment_links}
+    from app.shipment_reassignment import move_to_recipient, gate_review
+    gate_review(sessions)
+    reassigned = False
+    for record in sessions:
+        link = links_by_session.get(record.id)
+        assigned = next((item for item in supervisor_assignments_by_session.get(record.id, [])
+            if item.is_shipment_recipient and item.team_member_id and item.participation_status not in {'Declined', 'Cancelled'}), None)
+        if link and assigned and link.bundle.supervisor_staff_id != assigned.team_member_id:
+            reassigned = move_to_recipient(record, assigned=assigned, link=link) or reassigned
+    if reassigned:
+        db.session.flush()
+        shipment_links = ExamSessionShipmentBundleSession.query.filter(ExamSessionShipmentBundleSession.exam_session_id.in_(session_ids)).all()
+        links_by_session = {link.exam_session_id: link for link in shipment_links}
     # Overdue bundles remain grouped; deadlines never trigger automatic splitting.
-    changed = False
+    changed = reassigned
     for session_record in sessions:
         supervisor, reason = auto_bundle_supervisor_for_session(session_record, supervisor_assignments_by_session)
         if not reason and supervisor:
@@ -12230,6 +12266,8 @@ def reconcile_auto_shipment_bundles(year_or_sessions, today=None):
         if reason or not supervisor:
             continue
         current_link = links_by_session.get(session_record.id)
+        if session_record.shipment_reassignment and session_record.shipment_reassignment.status in {'pending', 'transferred'}:
+            continue
         if current_link and current_link.bundle.status not in SHIPMENT_AUTO_MANAGED_STATUSES:
             continue
         key = (supervisor.id, session_record.session_date.year)
@@ -12852,6 +12890,7 @@ def shipment_bundle_view(bundle):
     completed = is_shipment_bundle_completed(bundle)
     included_sessions = shipment_bundle_sessions(bundle)
     gate = shipment_bundle_gate_contract(included_sessions)
+    completed = completed and not gate.get("review_required")
     included_session_ids = [session_record.id for session_record in included_sessions]
     examiner_counts = {session_id: 0 for session_id in included_session_ids}
     if included_session_ids:
@@ -12880,6 +12919,8 @@ def shipment_bundle_view(bundle):
         recipient_notification_text,
     )
     return {
+        "review_required": gate.get("review_required", False),
+        "recipient_reviews": gate.get("reviews", []),
         "record": bundle,
         "id": bundle.id,
         "number": shipment_bundle_display_number(bundle),
@@ -18212,7 +18253,7 @@ def pre_session_control_tower(_count_only=False):
         selected_view = "bundles"
     bundle_search_filter = request.args.get("bundle_q", "").strip()
     bundle_department_filter = request.args.get("bundle_department", "").strip().upper()
-    bundle_shipment_filter_options = {"blocked", "semi_unblocked", "unblocked"}
+    bundle_shipment_filter_options = {"blocked", "semi_unblocked", "unblocked", "review_required"}
     selected_bundle_shipment_filters = [
         value
         for value in request.args.getlist("bundle_shipment")
@@ -18842,6 +18883,8 @@ def pre_session_control_tower(_count_only=False):
         }
 
     def bundle_view_shipment_state(bundle_view):
+        if bundle_view.get('review_required'):
+            return 'review_required'
         if bundle_view.get("blocked"):
             return "blocked"
         if bundle_view.get("semi_unblocked"):
@@ -20522,19 +20565,6 @@ def submit_staff_exam_session(session_id, assignment_type, assignment_id):
     assignment, person_ref = staff_submission_assignment(record, assignment_type, assignment_id)
     if not assignment or not person_ref:
         abort(404)
-    if assignment_type not in {"emergency_contact", "intern"} and record.format != "Online":
-        logistics_type = (assignment.logistics_type or "").strip()
-        logistics_error = ""
-        if assignment_type == "supervisor" and assignment.is_remote:
-            if logistics_type != "Does not apply":
-                logistics_error = "Remote supervisors must have Logistics set to Does not apply before adding the session."
-        elif (not logistics_type or normalize_assignment_logistics_type(logistics_type)
-              not in EXAM_SESSION_LOGISTICS_TYPE_OPTIONS):
-            logistics_error = "Select Logistics for this staff member in Exam session planner before adding the session."
-        if logistics_error:
-            if request.accept_mimetypes.best == "application/json":
-                return jsonify(ok=False, error=logistics_error), 400
-            abort(400, description=logistics_error)
     workflow = ExamSessionScheduleWorkflow.query.filter_by(exam_session_id=session_id).first()
     if not workflow or workflow.status != "Approved" or not staffing_assignment_role_check_is_verified(record, assignment_type, assignment):
         abort(400, description="Approve the schedule and verify the role check before submitting this session.")

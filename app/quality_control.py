@@ -92,7 +92,10 @@ def load_rows(records, today=None):
     attendance=batch_presentations(records,today=today)
     staffing_controls = by_session(m.ExamSessionStaffingControl)
     from sqlalchemy.orm.attributes import set_committed_value
+    recipient_reviews = {row.exam_session_id:row for row in m.ShipmentRecipientReassignment.query.filter(
+        m.ShipmentRecipientReassignment.exam_session_id.in_(ids)).all()}
     for record in records:
+        set_committed_value(record, 'shipment_reassignment', recipient_reviews.get(record.id))
         for relationship, group in zip(('supervisor_assignments', 'examiner_assignments', 'intern_assignments'), groups):
             set_committed_value(record, relationship, group.get(record.id, []))
         set_committed_value(record, 'schedule_workflow', next(iter(workflows.get(record.id, [])), None))
@@ -203,7 +206,9 @@ def load_rows(records, today=None):
             checked = sum(item.is_checked and item.item_key in {c['key'] for c in r.SINAPSIS_CHECKLIST_ITEMS} for item in (control.checklist_items if control else []))
             link = first(links, sid)
             bundle = link.bundle if link else None
-            bundle_status = bundle.status if bundle else 'Not bundled'
+            recipient_review = record.shipment_reassignment
+            shipment_review_required = bool(recipient_review and recipient_review.status == 'pending')
+            bundle_status = 'REVIEW REQUIRED' if shipment_review_required else bundle.status if bundle else 'Not bundled'
             recipient = next((a for a in assignments if a.is_shipment_recipient and (a.team_member_id or a.potential_entry_id)), None)
             person = (recipient.team_member or recipient.potential_entry) if recipient else None
             staffing_completed = r.staffing_completed_date(assignments=assignments, session_record=record) if staffing_ready else None
@@ -226,7 +231,7 @@ def load_rows(records, today=None):
                      enabled=schedule_status == 'Approved', applicable=onsite, near=done_stages == len(package_stages)-1,
                      issue=package['status'] == 'incident', deadline=package_deadline, today=today, detail=package['table_summary']),
                 cell('shipment', bundle_status, complete=bundle_status in {'Delivered successfully', 'Recipient review successful'}, active=bool(bundle), applicable=onsite,
-                     enabled=staffing_ready, issue=bundle_status in {'Delayed', 'Recipient review with discrepancy'},
+                     enabled=staffing_ready or shipment_review_required, issue=shipment_review_required or bundle_status in {'Delayed', 'Recipient review with discrepancy'},
                      deadline=bundle.dispatch_due_at if bundle and bundle_status in {'Preparing bundle', 'Ready to dispatch'} else None,
                      today=today, detail=f'Shared bundle {bundle.bundle_number or bundle.id}' if bundle else 'No shipment bundle assigned',
                      action_at=bundle.dispatched_at if bundle else None, completed_at=(bundle.delivered_at or bundle.recipient_reviewed_at) if bundle else None),
@@ -341,6 +346,8 @@ def load_rows(records, today=None):
         shipment = row['cells'][5]
         if shipment['applicable'] and row['shipment_bundle_id'] in gates:
             gate = gates[row['shipment_bundle_id']]
+            if gate.get('review_required'):
+                shipment.update(label='REVIEW REQUIRED', complete=False, issue=True)
             shipment['availability'] = gate['status']
             shipment['enabled'] = not gate['blocked']
             shipment['overdue'] = bool(shipment['enabled'] and not shipment['complete'] and shipment['deadline'] and shipment['deadline'] < today)

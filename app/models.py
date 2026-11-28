@@ -1878,6 +1878,22 @@ class ExamSessionShipmentBundleSession(db.Model):
     exam_session = db.relationship("ExamSession", backref=db.backref("shipment_bundle_links", lazy=True))
 
 
+class ShipmentRecipientReassignment(db.Model):
+    """Latest recipient change; the original bundle is snapshotted even if removed."""
+    exam_session_id = db.Column(db.Integer, db.ForeignKey('exam_session.id'), primary_key=True)
+    bundle_id = db.Column(db.Integer, db.ForeignKey('exam_session_shipment_bundle.id'), nullable=False, index=True)
+    status = db.Column(db.String(30), nullable=False, default='pending', index=True)
+    snapshot_json = db.Column(db.Text, nullable=False)
+    target_created = db.Column(db.Boolean, nullable=False, default=False)
+    revision = db.Column(db.Integer, nullable=False, default=1)
+    created_at = db.Column(db.DateTime(timezone=True), nullable=False, default=lambda: datetime.now(timezone.utc))
+    resolved_at = db.Column(db.DateTime(timezone=True))
+    resolved_by = db.Column(db.String(120))
+    bundle = db.relationship('ExamSessionShipmentBundle')
+    exam_session = db.relationship('ExamSession', backref=db.backref('shipment_reassignment', uselist=False, cascade='all, delete-orphan'))
+    __mapper_args__ = {'version_id_col': revision}
+
+
 class ExamSessionShipmentChecklistItem(db.Model):
     __table_args__ = (
         db.UniqueConstraint("bundle_id", "item_key", name="uq_shipment_bundle_item"),

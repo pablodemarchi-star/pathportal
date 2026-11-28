@@ -70,7 +70,7 @@ class StaffPortalLogisticsTest(unittest.TestCase):
         self.record.format = 'Onsite'; db.session.commit()
         self.assertNotIn('data-staff-speaking-record', self.client.get(url).get_data(as_text=True))
 
-    def test_each_onsite_role_requires_a_logistics_selection(self):
+    def test_each_onsite_role_can_join_portal_without_logistics(self):
         for role, model in [("supervisor", ExamSessionSupervisorAssignment),
                             ("examiner", ExamSessionExaminerAssignment)]:
             assignment = model(exam_session_id=self.record.id, team_member_id=self.person.id,
@@ -80,9 +80,8 @@ class StaffPortalLogisticsTest(unittest.TestCase):
             db.session.commit()
             before = StaffExamSessionSubmission.query.count()
             response = self.add(role, assignment.id)
-            self.assertEqual(response.status_code, 400)
-            self.assertIn("Select Logistics", response.json["error"])
-            self.assertEqual(StaffExamSessionSubmission.query.count(), before)
+            self.assertEqual(response.status_code, 200, response.json)
+            self.assertEqual(StaffExamSessionSubmission.query.count(), before + 1)
             for value in ["Does not apply", "Uber ride", "Complex Uber ride", "Complex logistics", "Carpooling"]:
                 assignment.logistics_type = value
                 db.session.commit()
@@ -501,7 +500,7 @@ class StaffPortalLogisticsTest(unittest.TestCase):
                 self.assertNotIn('send one consolidated invoice',section)
                 self.assertNotIn('mailto:',section)
 
-    def test_remote_supervisor_only_accepts_does_not_apply(self):
+    def test_remote_supervisor_portal_does_not_require_logistics_configuration(self):
         assignment = ExamSessionSupervisorAssignment(exam_session_id=self.record.id, team_member_id=self.person.id,
             staffing_role_check_verified=True, participation_status="Pre-confirmed", is_remote=True)
         db.session.add(assignment)
@@ -509,10 +508,9 @@ class StaffPortalLogisticsTest(unittest.TestCase):
             assignment.logistics_type = value
             db.session.commit()
             response = self.add("supervisor", assignment.id)
-            self.assertEqual(response.status_code, 400)
-            self.assertIn("Does not apply", response.json["error"])
-            self.assertEqual(StaffExamSessionSubmission.query.count(), 0)
-            self.assertEqual(StaffExamSessionsShare.query.count(), 0)
+            self.assertEqual(response.status_code, 200, response.json)
+            self.assertEqual(StaffExamSessionSubmission.query.count(), 1)
+            self.assertEqual(StaffExamSessionsShare.query.count(), 1)
         assignment.logistics_type = "Does not apply"
         db.session.commit()
         self.assertEqual(self.add("supervisor", assignment.id).status_code, 200)

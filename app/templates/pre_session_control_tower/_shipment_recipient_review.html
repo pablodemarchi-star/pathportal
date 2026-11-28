@@ -1,0 +1,20 @@
+<div class="shipment-recipient-review" role="note">
+  <h4>Shipment recipient changed · REVIEW REQUIRED</h4>
+  <p>Review the material transfer before making further changes to this shipment. Other sessions retain their existing shipment states.</p>
+  {% for recipient_review in view.shipments.bundle_view.recipient_reviews %}
+  <button type="button" class="secondary-button compact-action" data-shipment-review-open="shipment-recipient-review-{{ session.id }}-{{ recipient_review.exam_session_id }}">Review · {{ recipient_review.exam_session.exam_session_name }}</button>
+  <dialog class="shipment-recipient-review-dialog" id="shipment-recipient-review-{{ session.id }}-{{ recipient_review.exam_session_id }}" data-shipment-recipient-review aria-labelledby="shipment-review-heading-{{ session.id }}-{{ recipient_review.exam_session_id }}">
+    <header class="modal-header"><h3 id="shipment-review-heading-{{ session.id }}-{{ recipient_review.exam_session_id }}">Review shipment recipient change</h3><button type="button" class="modal-close" data-shipment-review-close aria-label="Close recipient review">×</button></header>
+    <p><strong>{{ recipient_review.exam_session.exam_session_name }}</strong> has been moved to the bundle for <strong>{{ view.shipments.bundle_view.supervisor_name }}</strong>.</p>
+    <p>Have the examination materials already been reassigned, or is a new shipment required?</p>
+    <form method="post" action="{{ url_for('shipment_reassignment.resolve', session_id=recipient_review.exam_session_id) }}" class="shipment-review-choices">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <input type="hidden" name="review_revision" value="{{ recipient_review.revision }}">
+      <input type="hidden" name="schedule_status" value="{{ selected_schedule_status }}">
+      <input type="hidden" name="view" value="{{ selected_view }}">
+      <button class="shipment-review-choice" type="submit" name="decision" value="transferred"><strong>Materials already reassigned</strong><span>No new shipment is needed. Keep the existing shipment states and documentation.</span></button>
+      <button class="shipment-review-choice" type="submit" name="decision" value="new_shipment"><strong>Prepare a new shipment</strong><span>Include this session in the recipient’s preparation bundle. If their bundle has already been dispatched or received, create a separate bundle for this session.</span></button>
+    </form>
+  </dialog>
+  {% endfor %}
+</div>

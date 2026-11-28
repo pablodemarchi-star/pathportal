@@ -1,0 +1,16 @@
+
+.shipment-gate-review-required { color: #855800; background: #fff2cc; border: 1px solid #e8c45f; }
+.shipment-review-locked { opacity: .55; }
+.shipment-recipient-review { padding: 18px; margin: 16px 0; border: 1px solid #e8c45f; background: #fffaf0; border-radius: 12px; }
+.shipment-recipient-review h4 { margin: 0 0 10px; }
+.shipment-recipient-review p { line-height: 1.6; }
+.shipment-recipient-review-dialog { max-width: 620px; width: min(620px, 90vw); border: 0; border-radius: 16px; padding: 24px; box-shadow: 0 12px 60px #0003; }
+.shipment-recipient-review-dialog::backdrop { background: #14243d80; }
+.shipment-review-choices { display: grid; gap: 12px; margin-top: 18px; }
+.shipment-review-choice { text-align: left; white-space: normal; padding: 14px; border: 1px solid #cbd5df; border-radius: 10px; background: white; cursor: pointer; width: 100%; }
+.shipment-review-choice strong, .shipment-review-choice span { display: block; }
+.shipment-review-choice strong { color: #234765; margin-bottom: 6px; }
+.shipment-review-choice span { color: #637181; font-size: 12px; line-height: 1.5; }
+.shipment-review-choice:hover { background: #f1f7fb; border-color: #426e94; }
+
+.shipment-status-review-required { color: #855800; background: #fff2cc; border: 1px solid #e8c45f; }

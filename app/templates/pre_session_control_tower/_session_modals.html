@@ -1324,6 +1324,10 @@ This stage has already been marked as complete. Reopening it may affect package 
           </div>
           <strong class="responsible-chip">LOGISTICS</strong>
         </div>
+        {% if view.shipments.bundle_view and view.shipments.bundle_view.review_required %}
+          {% include 'pre_session_control_tower/_shipment_recipient_review.html' %}
+        {% endif %}
+        <div{% if view.shipments.bundle_view and view.shipments.bundle_view.review_required %} inert class="shipment-review-locked"{% endif %}>
         <section class="staffing-control-metadata" aria-label="Shipment ownership and deadline">
           {% set shipment_next = namespace(label='Review shipment data') %}
           {% if view.shipments.action %}
@@ -1894,6 +1898,7 @@ This stage has already been marked as complete. Reopening it may affect package 
             </div>
           </section>
         {% endif %}
+        </div>
       </section>
 
       <section class="staffing-control-section readiness-details-section" id="readiness-{{ session.id }}" data-control-section data-default-collapsed="true" data-section-aliases="core-readiness core_readiness operational-readiness operational_readiness session-readiness session_readiness" aria-labelledby="readiness-title-{{ session.id }}">

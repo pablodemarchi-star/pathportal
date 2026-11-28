@@ -30,6 +30,8 @@ def session_revision(session_id):
     conditions = {'exam_session': records.c.id.in_(ids)}
     bundles = tables['exam_session_shipment_bundle']
     conditions[bundles.name] = bundles.c.id.in_(bundle_ids)
+    reviews = tables['shipment_recipient_reassignment']
+    conditions[reviews.name] = reviews.c.exam_session_id.in_(ids)
     # Follow child FKs so notes, checklist rows, events, and deleted rows all count.
     pending = {name: table for name, table in tables.items()
                if name.startswith('exam_session_') and name not in conditions}
