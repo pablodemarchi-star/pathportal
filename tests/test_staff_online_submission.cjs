@@ -27,8 +27,7 @@ for (const format of ['Online','Online at exam centre']) {
     assert.match(context.validateEmail(payload),/only available for onsite/);
     assert.equal(context.validate({...form,payload:{...payload,time_ranges:[]}}),false);
     assert.match(lastError,/time range/);
-    assert.equal(context.validate({...form,payload:{...payload,logistics_status:''}}),format === "Online");
-    if (format !== "Online") assert.match(lastError,/Select Logistics/);
+    assert.equal(context.validate({...form,payload:{...payload,logistics_status:''}}),true);
     assert.equal(context.validate({...form,payload:{...payload,full_name:''}}),false);
     assert.match(lastError,/full name/);
   }
@@ -41,3 +40,18 @@ for (const format of ['Onsite', 'Online', 'Online at exam centre']) {
   const payload = {full_name:'Intern', role:'Intern', format, session_name:'Intern session', session_date:'5 November 2026', time_ranges:['09:00 - 12:00']};
   assert.equal(context.validate({payload, querySelector:()=>({})}), true);
 }
+
+const readyOnsite = {...onsite, address:'Exam centre address', schedule_folder_url:'https://example.com/schedule',
+  backup_material_for_examiners_url:'https://example.com/backup', material_for_examiners_url:'https://example.com/material',
+  total_fee:'100', next_payment_date:'1 December 2026'};
+for (const role of ['Supervisor', 'Examiner', 'Emergency contact']) {
+  for (const logistics_status of ['', 'Uber ride', 'Complex Uber ride', 'Complex logistics', 'Carpooling', 'Does not apply']) {
+    const payload = {...readyOnsite, role, logistics_status, logistics_url:''};
+    assert.equal(context.validate({payload,querySelector:()=>({})}),true,`${role} ${logistics_status}: Add must not require logistics`);
+    if (role !== 'Emergency contact' && ['Uber ride', 'Complex Uber ride', 'Complex logistics'].includes(logistics_status)) {
+      assert.match(context.validateEmail(payload),/Logistics folder link is required/,'Legacy email validation is separate');
+    }
+  }
+}
+assert.equal(context.validate({payload:{...readyOnsite,is_remote:true,logistics_status:''},querySelector:()=>({})}),true);
+console.log('Portal Add: onsite roles and remote supervisors need neither a logistics selection nor a legacy folder link.');

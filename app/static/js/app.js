@@ -8280,13 +8280,13 @@ const validateStaffOfficialConfirmationEmailPayload = (payload, { portalSubmissi
     return "Total fee is required for official confirmation emails.";
   }
   const logisticsStatus = cleanEmailValue(payload?.logistics_status || payload?.logisticsStatus);
-  if (role !== "Emergency contact" && !["Does not apply", "Uber", "Simple logistics", "Uber ride", "Complex Uber ride", "Complex logistics", "Carpooling"].includes(logisticsStatus)) {
+  if (!portalSubmission && role !== "Emergency contact" && !["Does not apply", "Uber", "Simple logistics", "Uber ride", "Complex Uber ride", "Complex logistics", "Carpooling"].includes(logisticsStatus)) {
     return "Logistics status is required for official confirmation emails.";
   }
-  if (["Uber", "Simple logistics", "Uber ride", "Complex Uber ride"].includes(logisticsStatus) && !emailLinkIsUsable(payload?.logistics_url || payload?.logisticsUrl)) {
+  if (!portalSubmission && ["Uber", "Simple logistics", "Uber ride", "Complex Uber ride"].includes(logisticsStatus) && !emailLinkIsUsable(payload?.logistics_url || payload?.logisticsUrl)) {
     return "Logistics folder link is required for Uber.";
   }
-	  if (logisticsStatus === "Complex logistics" && !emailLinkIsUsable(payload?.logistics_url || payload?.logisticsUrl)) {
+	  if (!portalSubmission && logisticsStatus === "Complex logistics" && !emailLinkIsUsable(payload?.logistics_url || payload?.logisticsUrl)) {
 	    return "Logistics folder link is required for complex logistics.";
 	  }
 	  if (!cleanEmailValue(payload?.next_payment_date || payload?.nextPaymentDate)) {
@@ -8876,15 +8876,9 @@ const initStaffOfficialConfirmationEmailButtons = (root = document) => {
 const validateStaffSessionSubmit = (form, submitter = null) => {
   const payload = parseStaffOfficialConfirmationPayload(form);
   const role = cleanEmailValue(payload?.role);
-  const logisticsStatus = cleanEmailValue(payload?.logistics_status || payload?.logisticsStatus);
   let error = "";
-  const requiresLogistics = role !== 'Intern' && cleanEmailValue(payload?.format) !== "Online";
   if (role === "Examiner" && cleanEmailValue(payload?.format) === "Online at exam centre") {
     error = "Examiners cannot be assigned to Online at exam centre sessions.";
-  } else if (requiresLogistics && role === "Supervisor" && payload?.is_remote && logisticsStatus !== "Does not apply") {
-    error = "Remote supervisors must have Logistics set to Does not apply before adding the session.";
-  } else if (requiresLogistics && role !== "Emergency contact" && !["Does not apply", "Uber", "Simple logistics", "Uber ride", "Complex Uber ride", "Complex logistics", "Carpooling"].includes(logisticsStatus)) {
-    error = "Select Logistics for this staff member in Exam session planner before adding the session.";
   }
   error = error || validateStaffOfficialConfirmationEmailPayload(payload, { portalSubmission: true });
   if (!error) return true;
