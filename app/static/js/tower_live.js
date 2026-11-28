@@ -202,6 +202,13 @@
   };
   renderSaveState();
   window.towerHasUnsavedChanges = dirty;
+  document.addEventListener('return-arrival:state', event => {
+    const form = event.target;
+    if (!form?.hasAttribute?.('data-return-arrival-form')) return;
+    if (event.detail.dirty) dirtyForms.add(form);
+    else dirtyForms.delete(form);
+    renderSaveState();
+  });
   const reload = (explicit = false) => {
     try { sessionStorage.setItem(`tower-modal-scroll:${body.dataset.sessionId}`, String(window.scrollY)); } catch (_) {}
     needsRefresh = false;

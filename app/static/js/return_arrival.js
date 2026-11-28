@@ -14,6 +14,8 @@
     const message = form.querySelector('[data-return-arrival-message]');
     message.textContent = text; message.hidden = !text;
     form.querySelector('[data-return-arrival-date]').setAttribute('aria-invalid', state === 'error' ? 'true' : 'false');
+    const current = states.get(form);
+    form.dispatchEvent(new CustomEvent('return-arrival:state', {bubbles:true, detail:{dirty:Boolean(current?.dirty || current?.busy)}}));
   };
   window.syncReturnArrival = payload => {
     forms.filter(form => payload.session_ids.includes(Number(form.dataset.sessionId))).forEach(form => {
@@ -46,7 +48,7 @@
     const save = async () => {
       const error = validate();
       if (error) { feedback(form,'error',error); return; }
-      if (!state.dirty) return;
+      if (!state.dirty) { feedback(form, 'saved'); return; }
       if (state.busy) {state.queued=true;return;}
       state.busy=true;
       const value=input.value;

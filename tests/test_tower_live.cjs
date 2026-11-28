@@ -69,6 +69,9 @@ function childContext() {
   return {window, form, input, fields, notice, message, timers, posts, messages, navigations, failPosts:value=>failPosts=value, failReads:value=>failReads=value, holdPosts:()=>holdPosts=true, releasePosts:()=>{holdPosts=false;heldPosts.splice(0).forEach(resolve=>resolve());}, parentMessage:type=>(windowEvents.get('message')||[]).forEach(fn=>fn({origin:window.location.origin,source:window.parent,data:{type}})), reloadClick:()=>reloadClick(),
     flushTimeouts: () => timeoutJobs.splice(0).forEach(fn => fn()),
     pauseReads:()=>{pauseReads=true;}, releaseReads:()=>{pauseReads=false;reads.splice(0).forEach(resolve=>resolve());}, setRemote: value => {remote = value;}, reloads: () => reloads,
+    arrivalState: dirty => events.get('return-arrival:state').forEach(listener => listener({target:form,detail:{dirty}})),
+    change: () => events.get('change').forEach(listener => listener({target:input,isTrusted:true})),
+    editTarget: target => events.get('input').forEach(listener => listener({target,isTrusted:true})),
     edit: () => events.get('input').forEach(listener => listener({target: input, isTrusted: true}))};
 }
 
@@ -155,6 +158,19 @@ function childContext() {
   await new Promise(resolve=>setImmediate(resolve));queued.edit();queued.input.value='Typed after both requests were queued';
   queued.releasePosts();await Promise.all([firstQueued,secondQueued]);queued.flushTimeouts();
   assert.equal(queued.message.textContent,'Unsaved changes','Queued requests must not acknowledge answers typed after their bodies were captured');
+  const arrival=childContext();
+  arrival.form.hasAttribute=name=>name==='data-return-arrival-form';
+  arrival.edit();arrival.holdPosts();
+  const arrivalSave=arrival.window.fetch('https://portal.test/save',{method:'POST'});
+  await new Promise(resolve=>setImmediate(resolve));
+  arrival.change();arrival.releasePosts();await arrivalSave;
+  assert.equal(arrival.message.textContent,'Unsaved changes');
+  arrival.arrivalState(false);assert.equal(arrival.message.textContent,'Saved','Acknowledged date clears the later blur/change marker');
+  arrival.change();arrival.arrivalState(false);assert.equal(arrival.message.textContent,'Saved','Blurring an unchanged saved date stays Saved');
+  arrival.edit();arrival.arrivalState(true);assert.equal(arrival.message.textContent,'Unsaved changes','Newer date edits remain pending');
+  const otherForm={isConnected:true,hasAttribute:()=>false};
+  arrival.editTarget({closest:()=>otherForm});arrival.arrivalState(false);
+  assert.equal(arrival.message.textContent,'Unsaved changes','Date save cannot clear unsaved changes in another form');
   const manual=childContext();manual.reloadClick();
   const manualURL=new URL(manual.navigations[0]);
   assert.equal(manualURL.searchParams.get('session_modal'),'7');
