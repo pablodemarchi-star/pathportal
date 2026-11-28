@@ -1388,6 +1388,11 @@ class StaffLogisticsMigration(db.Model):
     id = db.Column(db.Integer, primary_key=True)
 
 
+class InternLogisticsDefaultsMigration(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    completed_at = db.Column(db.DateTime(timezone=True), nullable=False, default=lambda: datetime.now(timezone.utc))
+
+
 class ExamSessionLogisticsControl(db.Model):
     __table_args__ = (
         db.UniqueConstraint("exam_session_id", name="uq_exam_session_logistics_control"),
@@ -2232,7 +2237,7 @@ class ExamSessionInternAssignment(db.Model):
     staffing_status_due_stage = db.Column(db.String(40), nullable=True, index=True)
     staffing_status_due_started_at = db.Column(db.DateTime(timezone=True), nullable=True)
     logistics_enabled = db.Column(db.Boolean, nullable=False, default=False)
-    logistics_type = db.Column(db.String(40), nullable=False, default="", index=True)
+    logistics_type = db.Column(db.String(40), nullable=False, default="Does not apply", index=True)
     is_shipment_recipient = db.Column(db.Boolean, nullable=False, default=False, index=True)
     manual_fee_override = db.Column(db.Boolean, nullable=False, default=False)
     km = db.Column(db.Integer, nullable=True)

@@ -76,6 +76,8 @@ INTERN_FEE_FIELDS = tuple(column.name for column in ExamSessionInternAssignment.
 
 
 def clear_intern_fees(assignment):
+    if not assignment.logistics_type:
+        assignment.logistics_type = "Does not apply"
     for name in INTERN_FEE_FIELDS:
         column = ExamSessionInternAssignment.__table__.columns[name]
         setattr(assignment, name, False if name in {'manual_fee_override', 'fuel_enabled', 'seniority_applied'}

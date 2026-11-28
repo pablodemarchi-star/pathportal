@@ -971,6 +971,91 @@ class StaffPortalLogisticsTest(unittest.TestCase):
         self.assertIn(f'name="examiner_fuel_enabled_{key}" value="0"', html)
         self.assertIn('data-toggle-fuel', html)
 
+    def test_intern_logistics_selection_survives_save_and_reopening_planner(self):
+        assignment = ExamSessionInternAssignment(exam_session_id=self.record.id, team_member_id=self.person.id,
+            participation_status='Pre-confirmed', logistics_type='Uber ride')
+        db.session.add(assignment);db.session.commit()
+        key=f'existing-{assignment.id}'
+        for value in ['Does not apply','Complex logistics','Uber ride','Carpooling','Does not apply']:
+            response=self.client.post(f'/exam-session-planner/sessions/{self.record.id}/members',
+                headers={'Accept':'application/json'}, data={'csrf_token':'test','session_year':'2026','intern_row_keys':key,
+                    f'intern_assignment_id_{key}':str(assignment.id), f'intern_team_member_id_{key}':str(self.person.id),
+                    f'intern_participation_status_{key}':'Pre-confirmed', f'intern_logistics_type_{key}':value})
+            self.assertEqual(response.status_code,200,response.json)
+            db.session.refresh(assignment)
+            self.assertEqual(assignment.logistics_type,value)
+            self.assertTrue(assignment.logistics_enabled)
+            page=self.client.get('/exam-session-planner?session_year=2026').get_data(as_text=True)
+            import re
+            select=re.search(r'<select name="intern_logistics_type_' + key + r'".*?</select>',page,re.S)
+            self.assertIsNotNone(select)
+            self.assertRegex(select.group(0),r'<option value="' + value + r'"[^>]*selected')
+
+    def test_application_restart_preserves_explicit_intern_logistics(self):
+        import tempfile
+        from pathlib import Path
+        with tempfile.TemporaryDirectory() as directory:
+            database=Path(directory)/'restart-logistics.db'
+            with patch.dict(os.environ,{'DATABASE_URL':'sqlite:///'+str(database)}):
+                app=create_app()
+                with app.app_context():
+                    staff=AcademicStaff(full_name='Restart intern',status='Active',roles='Intern')
+                    record=ExamSession(exam_session_name='Intern restart test',category='Path School',status='Pending',
+                        session_date=date(2026,11,10),shifts='Morning',modules='Speaking',format='Onsite')
+                    db.session.add_all([staff,record]);db.session.flush()
+                    assignments=[]
+                    for value in ['Does not apply','Uber ride','Complex logistics','']:
+                        assignment=ExamSessionInternAssignment(exam_session_id=record.id,team_member_id=staff.id,logistics_type=value)
+                        db.session.add(assignment);assignments.append(assignment)
+                    supervisor=ExamSessionSupervisorAssignment(exam_session_id=record.id,team_member_id=staff.id,
+                        logistics_type='Does not apply',logistics_enabled=True)
+                    db.session.add(supervisor);db.session.commit()
+                    expected={row.id:row.logistics_type for row in assignments}
+                    record_id=record.id
+                    db.session.remove();db.engine.dispose()
+                for _ in range(2):
+                    restarted=create_app()
+                    with restarted.app_context():
+                        actual=ExamSessionInternAssignment.query.filter_by(exam_session_id=record_id).all()
+                        self.assertEqual({row.id:row.logistics_type for row in actual},expected)
+                        self.assertTrue(all(row.logistics_enabled for row in actual))
+                        self.assertEqual(ExamSessionSupervisorAssignment.query.filter_by(exam_session_id=record_id).one().logistics_type,'Does not apply')
+                        db.session.remove();db.engine.dispose()
+
+
+    def test_interns_default_and_one_time_reset_are_limited_to_interns(self):
+        from app import models as m
+        from app.schema_migrations import migrate_intern_logistics_defaults
+        intern=m.ExamSessionInternAssignment(exam_session_id=self.record.id,team_member_id=self.person.id,
+            participation_status='Confirmed',start_time='09:00',end_time='12:00')
+        supervisor=m.ExamSessionSupervisorAssignment(exam_session_id=self.record.id,team_member_id=self.person.id,
+            logistics_type='Complex logistics')
+        examiner=m.ExamSessionExaminerAssignment(exam_session_id=self.record.id,team_member_id=self.person.id,
+            logistics_type='Uber ride')
+        db.session.add_all([intern,supervisor,examiner]);db.session.commit()
+        self.assertEqual(intern.logistics_type,'Does not apply')
+        intern.logistics_type='Uber ride';db.session.commit()
+        before={name:getattr(intern,name) for name in ('team_member_id','participation_status','start_time','end_time','logistics_enabled')}
+        migrate_intern_logistics_defaults()
+        db.session.expire_all()
+        self.assertEqual(intern.logistics_type,'Does not apply')
+        self.assertEqual(before,{name:getattr(intern,name) for name in before})
+        self.assertEqual(supervisor.logistics_type,'Complex logistics')
+        self.assertEqual(examiner.logistics_type,'Uber ride')
+        intern.logistics_type='Carpooling';db.session.commit()
+        migrate_intern_logistics_defaults()
+        db.session.expire_all()
+        self.assertEqual(intern.logistics_type,'Carpooling')
+        self.assertEqual(m.InternLogisticsDefaultsMigration.query.count(),1)
+
+    def test_new_intern_card_has_does_not_apply_selected(self):
+        html=self.client.get('/exam-session-planner?session_year=2026').get_data(as_text=True)
+        import re
+        selects=re.findall(r'<select name="intern_logistics_type_[^"]+".*?</select>',html,re.S)
+        self.assertTrue(selects)
+        for select in selects:
+            self.assertRegex(select,r'<option value="Does not apply"[^>]*selected')
+
 
 if __name__ == "__main__":
     unittest.main()

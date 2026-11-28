@@ -281,3 +281,13 @@ def migrate_pen_no_arrangements():
     if 'no_arrangements_required' not in columns:
         db.session.execute(text('ALTER TABLE exam_session_pen_control ADD COLUMN no_arrangements_required BOOLEAN NOT NULL DEFAULT FALSE'))
         db.session.commit()
+
+
+def migrate_intern_logistics_defaults():
+    """One-time requested reset; subsequent selections must survive restarts."""
+    from app.models import InternLogisticsDefaultsMigration
+    if db.session.get(InternLogisticsDefaultsMigration, 1):
+        return
+    db.session.execute(text("UPDATE exam_session_intern_assignment SET logistics_type = 'Does not apply'"))
+    db.session.add(InternLogisticsDefaultsMigration(id=1))
+    db.session.commit()

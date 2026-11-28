@@ -25651,6 +25651,8 @@ def save_exam_session_assignment_section(
             request.form.get(f"{section_key}_logistics_type_{row_key}", ""),
             legacy_logistics_enabled if section_key != "intern" else False,
         )
+        if section_key == 'intern' and not logistics_type:
+            logistics_type = 'Does not apply'
         logistics_enabled = logistics_type in EXAM_SESSION_LOGISTICS_ACTIVE_TYPES
         if team_member_id is None:
             logistics_enabled = False
@@ -26863,8 +26865,8 @@ def duplicate_exam_session_year():
                     logistics_enabled=assignment.logistics_enabled,
                     logistics_type=normalize_assignment_logistics_type(
                         getattr(assignment, "logistics_type", ""),
-                        assignment.logistics_enabled,
-                    ),
+                        False,
+                    ) or 'Does not apply',
                     manual_fee_override=assignment.manual_fee_override,
                     km=assignment.km,
                     start_time=assignment.start_time,

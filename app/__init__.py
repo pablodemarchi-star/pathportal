@@ -1228,6 +1228,8 @@ def create_app():
             table_columns = {
                 row[1] for row in db.session.execute(text(f"PRAGMA table_info({table_name})"))
             }
+            migrate_legacy_logistics = bool(table_columns and 'logistics_type' not in table_columns
+                and table_name != 'exam_session_intern_assignment')
             for column_name, column_type in device_dep_columns.items():
                 if table_columns and column_name not in table_columns:
                     db.session.execute(text(f"ALTER TABLE {table_name} ADD COLUMN {column_name} {column_type}"))
@@ -1253,7 +1255,9 @@ def create_app():
                 db.session.execute(text(f"ALTER TABLE {table_name} ADD COLUMN staffing_role_check_verified BOOLEAN NOT NULL DEFAULT 0"))
                 db.session.commit()
                 table_columns.add("staffing_role_check_verified")
-            if table_columns and "logistics_type" in table_columns and "logistics_enabled" in table_columns:
+            # Backfill the old boolean only when introducing logistics_type.
+            # Intern logistics_enabled signals assignment, not an Uber request.
+            if migrate_legacy_logistics and "logistics_enabled" in table_columns:
                 db.session.execute(
                     text(
                         f"UPDATE {table_name} "
@@ -1347,6 +1351,8 @@ def create_app():
             if provider_columns and column_name not in provider_columns:
                 db.session.execute(text(f"ALTER TABLE provider ADD COLUMN {column_name} {column_type}"))
         db.session.commit()
+        from app.schema_migrations import migrate_intern_logistics_defaults
+        migrate_intern_logistics_defaults()
         from app.staff_logistics import migrate as migrate_staff_logistics
         migrate_staff_logistics()
         from app.shared_staff_report import discard_legacy_checks
