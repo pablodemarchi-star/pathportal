@@ -30,6 +30,8 @@ class ReturnShippingLabelsTest(unittest.TestCase):
             team_member_id=self.person.id, participation_status='Confirmed', is_shipment_recipient=True)
         db.session.add(self.assignment); db.session.commit()
         self.select('immediate_dispatch')
+        self.control().return_estimated_arrival_date = self.record.session_date.replace(month=12, day=31)
+        db.session.commit()
 
     def select(self, method, **fields):
         return self.client.post(f'/pre-session-control-tower/sessions/{self.record.id}/return-materials',

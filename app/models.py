@@ -1478,6 +1478,7 @@ class ExamSessionSinapsisControl(db.Model):
     return_review_required = db.Column(db.Boolean, nullable=False, default=False, server_default=db.false())
     return_reviewed_at = db.Column(db.DateTime(timezone=True), nullable=True)
     return_completed_at = db.Column(db.DateTime(timezone=True), nullable=True)
+    return_estimated_arrival_date = db.Column(db.Date, nullable=True)
     return_instructions_title = db.Column(db.String(200), nullable=False, default='', server_default='')
     return_instructions_html = db.Column(db.Text, nullable=False, default='', server_default='')
     return_shipping_label_id = db.Column(db.String(160), db.ForeignKey('return_shipping_label.file_id'), nullable=True)

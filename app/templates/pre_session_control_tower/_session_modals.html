@@ -2190,7 +2190,7 @@ This stage has already been marked as complete. Reopening it may affect package 
               {% set combined_selection.complete = true %}
             {% endif %}
           {% endfor %}
-          <form method="post" action="{{ url_for('staff.update_return_materials_method', session_id=session.id) }}" class="sinapsis-checklist-list" data-return-materials-form data-return-review-required="{{ 'true' if view.final_checks_gate.review_required else 'false' }}" data-return-enabled="{{ 'true' if view.final_checks_gate.return_enabled else 'false' }}" data-session-id="{{ session.id }}" data-linked-session-ids="{{ (view.sinapsis.control.combined_return_session_ids if view.sinapsis.control else [])|tojson|forceescape }}" data-saved-method="{{ return_method or '' }}">
+          <form method="post" action="{{ url_for('staff.update_return_materials_method', session_id=session.id) }}" class="sinapsis-checklist-list" data-return-materials-form data-return-arrival-complete="{{ 'true' if view.sinapsis.control and return_arrival_complete(session, view.sinapsis.control) else 'false' }}" data-return-review-required="{{ 'true' if view.final_checks_gate.review_required else 'false' }}" data-return-enabled="{{ 'true' if view.final_checks_gate.return_enabled else 'false' }}" data-session-id="{{ session.id }}" data-linked-session-ids="{{ (view.sinapsis.control.combined_return_session_ids if view.sinapsis.control else [])|tojson|forceescape }}" data-saved-method="{{ return_method or '' }}">
             <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
             {% for option in return_materials_options %}
               <div class="sinapsis-checklist-item return-material-option{% if return_method == option.key %} is-selected{% if (option.key == 'combined_location_drop_off' and (not view.sinapsis.combined_return_drop_off_address_valid or not combined_selection.complete)) or (option.key == 'location_drop_off' and not view.sinapsis.return_drop_off_address_valid) or (option.key == 'immediate_dispatch' and (not view.sinapsis.control or not view.sinapsis.control.return_shipping_label)) or (option.key == 'combined_dispatch' and (not view.sinapsis.control or not view.sinapsis.control.combined_return_shipping_label or not combined_selection.complete)) or view.final_checks_gate.review_required or (option.key == 'staff_handover' and (not view.sinapsis.control or not view.sinapsis.control.return_handover_staff_id)) %} needs-label{% endif %}{% endif %}">
@@ -2261,6 +2261,7 @@ This stage has already been marked as complete. Reopening it may affect package 
 
             <p data-return-materials-feedback role="status" hidden></p>
           </form>
+          <div class="return-instructions-tools">
           <form method="post" action="{{ url_for('staff.update_return_instructions', session_id=session.id) }}" class="return-instructions-panel" data-logistics-concept-row data-return-instructions-row data-session-id="{{ session.id }}">
             <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
             <input type="hidden" name="logistics_concept_id_return_{{ session.id }}" value="{{ session.id }}">
@@ -2268,6 +2269,14 @@ This stage has already been marked as complete. Reopening it may affect package 
             <input type="hidden" value="{{ view.sinapsis.control.return_instructions_html or '' if view.sinapsis.control else '' }}" data-logistics-instructions-value>
             <button type="button" class="return-instructions-chip" data-logistics-instructions-open data-return-instructions-open data-instructions-url="{{ url_for('staff.update_return_instructions', session_id=session.id) }}">Instructions (<em>{{ 'added' if view.sinapsis.control and view.sinapsis.control.return_instructions_html else 'empty' }}</em>)</button>
           </form>
+          {% set arrival = return_arrival_payload(session, view.sinapsis.control) %}
+          <form method="post" action="{{ url_for('return_arrival.save', session_id=session.id) }}" class="return-arrival-field" data-return-arrival-form data-session-id="{{ session.id }}" data-minimum="{{ arrival.minimum }}" data-maximum="{{ arrival.maximum }}" data-incompatible="{{ 'true' if arrival.incompatible else 'false' }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <label for="return-arrival-{{ session.id }}">Estimated arrival time:</label>
+            <div class="return-arrival-control"><span aria-hidden="true"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4M17 3v4M3 11h18M8 15h2M14 15h2"/></svg></span><input id="return-arrival-{{ session.id }}" type="text" name="estimated_arrival_date" inputmode="numeric" autocomplete="off" placeholder="dd/mm/yyyy" maxlength="10" required value="{{ arrival.value }}" data-return-arrival-date aria-describedby="return-arrival-message-{{ session.id }}"><small data-return-arrival-status>{{ 'Saved' if arrival.value else 'Required' }}</small></div>
+            <p id="return-arrival-message-{{ session.id }}" class="return-arrival-message" data-return-arrival-message role="status"{% if not arrival.incompatible %} hidden{% endif %}>Combined sessions must be in the same year. Adjust the combination first.</p>
+          </form>
+          </div>
           {% if view.final_checks_gate.review_required %}
           <form method="post" action="{{ url_for('staff.confirm_return_review', session_id=session.id) }}" class="return-review-confirmation">
             <input type="hidden" name="csrf_token" value="{{ csrf_token }}">

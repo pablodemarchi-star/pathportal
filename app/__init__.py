@@ -175,6 +175,8 @@ def create_app():
     app.jinja_env.globals['logistics_card_views'] = logistics_card_views
     from app.return_labels import return_labels_bp
     app.register_blueprint(return_labels_bp)
+    from app.return_arrival import bp as return_arrival_bp
+    app.register_blueprint(return_arrival_bp)
     from app.shared_staff_report import bp as shared_staff_report_bp
     app.register_blueprint(shared_staff_report_bp)
     from app.announcements import bp as announcements_bp

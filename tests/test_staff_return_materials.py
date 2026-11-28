@@ -32,6 +32,7 @@ class StaffReturnMaterialsTest(unittest.TestCase):
         if control is None:
             control = m.ExamSessionSinapsisControl(exam_session_id=self.record.id)
             db.session.add(control)
+        control.return_estimated_arrival_date = self.record.session_date.replace(month=12, day=31)
         control.return_materials_method = method
         db.session.commit()
         return control
@@ -148,6 +149,7 @@ class StaffReturnMaterialsTest(unittest.TestCase):
         label = m.ReturnShippingLabel(file_id='combined-label', destination_key='return_shipping_labels', filename='combined.pdf', mime_type='application/pdf')
         db.session.add(label); control.combined_return_shipping_label = label
         control.combined_return_session_ids_json = json.dumps([peer.id])
+        db.session.add(m.ExamSessionSinapsisControl(exam_session_id=peer.id, status='Not reviewed', return_estimated_arrival_date=self.record.session_date.replace(month=12, day=31)))
         db.session.commit()
         with self.app.test_request_context(), patch('app.routes.combined_return_session_options', return_value=[peer]), patch('app.routes.combined_return_selectable', return_value=True):
             info = return_view(self.record, assignment, share)

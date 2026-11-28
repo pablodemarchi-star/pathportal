@@ -57,6 +57,9 @@ def return_configuration_complete(record, control):
     from app.routes import is_valid_url
     if not control or control.return_review_required:
         return False
+    from app.return_arrival import complete as arrival_complete
+    if record.format == 'Onsite' and not arrival_complete(record, control):
+        return False
     method = control.return_materials_method
     if method == 'immediate_dispatch':
         return bool(control.return_shipping_label)
@@ -182,7 +185,7 @@ def final_checks_state(record, control=None, today=None):
     events = events_cache.get(record.id, []) if record.id in events_cache else (control.events if control else [])
     activity_types = {'checklist_checked', 'checklist_unchecked', 'checklist_updated', 'checklist_issue',
                       'return_materials_method', 'return_review_confirmed', 'return_instructions_updated'}
-    has_activity = bool((not online and control and (control.return_materials_method or control.reviewed_at or control.return_reviewed_at or control.return_instructions_html))
+    has_activity = bool((not online and control and (control.return_materials_method or control.reviewed_at or control.return_reviewed_at or control.return_instructions_html or control.return_estimated_arrival_date))
                         or any(item.is_checked or item.note or item.needs_review for item in items)
                         or any(event.event_type in (activity_types - {'return_materials_method', 'return_review_confirmed', 'return_instructions_updated'} if online else activity_types) for event in events))
     pen_applicable = bool(record.pen_enabled)
@@ -196,9 +199,12 @@ def final_checks_state(record, control=None, today=None):
     def return_action(department, description):
         actions.append({'department': department, 'description': description, 'section': 'sinapsis',
                         'overdue': bool(deadline and today > deadline), 'deadline': deadline})
+    from app.return_arrival import complete as arrival_complete
     if enabled and not complete:
         if control and control.return_review_required:
             return_action('MANAGEMENT', 'Review package return due to staff change')
+        elif control and not arrival_complete(record, control):
+            return_action('MANAGEMENT', 'Configure estimated arrival time for exam material return')
         elif control and control.return_materials_method == 'combined_dispatch':
             if not combined_sessions_selected(record, control):
                 return_action('MANAGEMENT', 'Select sessions for combined return')

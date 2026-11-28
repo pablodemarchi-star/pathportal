@@ -13878,7 +13878,7 @@ const syncReturnMaterialsOptions = (form) => {
     const upload = box.querySelector('[data-return-label-upload]');
     const hasLabel = upload ? upload.dataset.filePresent === 'true' : validSavedUrl;
     const complete = handover ? Boolean(savedStaff) : hasLabel && (!["combined_dispatch", "combined_location_drop_off"].includes(radio.value) || hasSavedSession);
-    box.classList.toggle("needs-label", radio.checked && (form.dataset.returnReviewRequired === 'true' || Boolean(urlField || handover || upload) && !complete));
+    box.classList.toggle("needs-label", radio.checked && (form.dataset.returnArrivalComplete === 'false' || form.dataset.returnReviewRequired === 'true' || Boolean(urlField || handover || upload) && !complete));
     const field = box.querySelector("[data-return-label-field], [data-return-handover-field]");
     if (field) field.hidden = !radio.checked;
     const shipping = box.querySelector('[data-return-shipping-info]');
@@ -13980,6 +13980,7 @@ document.addEventListener("change", async (event) => {
       if (!response.ok || !result.saved) throw new Error(result.error || "The return method could not be saved.");
       window.refreshReturnLabels?.();
       if (result.return_instructions) window.syncReturnInstructions?.(result.return_instructions);
+      if (result.arrival) window.syncReturnArrival?.(result.arrival);
       form.dataset.savedMethod = result.method;
       form.dataset.linkedSessionIds = JSON.stringify(result.linked_session_ids || []);
       form.querySelectorAll('input[type="radio"]').forEach((radio) => {

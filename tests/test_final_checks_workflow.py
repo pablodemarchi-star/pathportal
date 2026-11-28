@@ -26,6 +26,10 @@ class FinalChecksWorkflowTest(unittest.TestCase):
         assignment = ExamSessionSupervisorAssignment(exam_session_id=self.session_record.id,
             team_member_id=person.id, participation_status=status, is_shipment_recipient=True)
         db.session.add(assignment); db.session.commit()
+        control = ExamSessionSinapsisControl.query.filter_by(exam_session_id=self.session_record.id).first()
+        if control:
+            control.return_estimated_arrival_date = self.session_record.session_date.replace(month=12, day=31)
+            db.session.commit()
         return assignment
 
     def control(self):
@@ -33,6 +37,8 @@ class FinalChecksWorkflowTest(unittest.TestCase):
         if not control:
             control = ExamSessionSinapsisControl(exam_session_id=self.session_record.id, status='Not reviewed')
             db.session.add(control)
+        if control.return_estimated_arrival_date is None:
+            control.return_estimated_arrival_date = self.session_record.session_date.replace(month=12, day=31)
         ensure_sinapsis_checklist_items(control)
         db.session.commit()
         return control

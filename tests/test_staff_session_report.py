@@ -35,6 +35,7 @@ class StaffSessionReportTest(unittest.TestCase):
         if control is None:
             control = m.ExamSessionSinapsisControl(exam_session_id=self.record.id)
             db.session.add(control)
+        control.return_estimated_arrival_date = self.record.session_date.replace(month=12, day=31)
         control.return_materials_method = 'location_drop_off'
         control.return_drop_off_address_url = 'https://maps.example.com/materials-return'
         db.session.commit()

@@ -9,7 +9,7 @@ from app import db
 def migrate_final_checks_workflow():
     from sqlalchemy import inspect
     columns = {column['name'] for column in inspect(db.engine).get_columns('exam_session_sinapsis_control')}
-    definitions = {'return_started_on': 'DATE', 'return_recipient_ref': 'VARCHAR(80)',
+    definitions = {'return_estimated_arrival_date': 'DATE', 'return_started_on': 'DATE', 'return_recipient_ref': 'VARCHAR(80)',
                    'return_recipient_confirmed_on': 'DATE',
                    'return_review_required': 'BOOLEAN NOT NULL DEFAULT FALSE',
                    'return_reviewed_at': 'TIMESTAMP', 'return_completed_at': 'TIMESTAMP',
@@ -20,6 +20,8 @@ def migrate_final_checks_workflow():
     for field, definition in definitions.items():
         if field not in columns:
             db.session.execute(text(f'ALTER TABLE exam_session_sinapsis_control ADD COLUMN {field} {definition}'))
+    if 'return_estimated_arrival_date' not in columns:
+        db.session.execute(text("UPDATE exam_session_sinapsis_control SET return_completed_at = NULL WHERE exam_session_id IN (SELECT id FROM exam_session WHERE format = 'Onsite')"))
     if 'return_shipping_label_id' not in columns:
         db.session.execute(text("UPDATE exam_session_sinapsis_control SET return_materials_label_url = NULL, combined_return_materials_label_url = NULL, return_completed_at = CASE WHEN return_materials_method IN ('immediate_dispatch', 'combined_dispatch') THEN NULL ELSE return_completed_at END WHERE return_materials_label_url IS NOT NULL OR combined_return_materials_label_url IS NOT NULL"))
     if 'return_recipient_confirmed_on' not in columns:

@@ -138,6 +138,8 @@ from app.validators import (
     validate_potential_form,
 )
 
+from app.return_arrival import payload as return_arrival_payload, complete as return_arrival_complete
+
 staff_bp = Blueprint("staff", __name__)
 LOCAL_TZ = timezone(timedelta(hours=-3))
 SHIPMENT_SHIPPING_LABEL_DRIVE_FOLDER_URL = "https://drive.google.com/drive/folders/1DVzYQDQFFyotWxQH-Z5DTnjRkJ5Z2Thh?usp=drive_link"
@@ -19623,6 +19625,8 @@ def pre_session_control_tower(_count_only=False):
         return_materials_options=RETURN_MATERIALS_OPTIONS,
         return_handover_staff_options=AcademicStaff.query.order_by(AcademicStaff.full_name.asc(), AcademicStaff.id.asc()).all(),
         combined_return_examiner_confirmed=combined_return_examiner_confirmed,
+        return_arrival_payload=return_arrival_payload,
+        return_arrival_complete=return_arrival_complete,
         combined_return_selectable=combined_return_selectable,
         combined_return_same_recipient=combined_return_same_recipient,
         combined_return_options_by_session={view["session"].id: combined_return_session_options(view["session"]) for view in modal_views},
@@ -21855,6 +21859,9 @@ def update_return_materials_method(session_id):
                 peer.updated_by = session.get("user")
                 synced_controls.append(peer)
         synced_controls.append(control)
+    from app.return_arrival import reconcile as reconcile_arrival, payload as arrival_payload
+    if session_record.format == 'Onsite':
+        reconcile_arrival(session_record, control)
     try:
         db.session.commit()
     except Exception:
@@ -21864,6 +21871,8 @@ def update_return_materials_method(session_id):
     result = {"saved": True, "method": control.return_materials_method, "linked_session_ids": control.combined_return_session_ids, "handover_staff_id": control.return_handover_staff_id}
     from app.final_checks import return_instructions_payload
     result['return_instructions'] = return_instructions_payload(session_record, control)
+    if session_record.format == 'Onsite':
+        result['arrival'] = arrival_payload(session_record, control)
     if synced_controls:
         result["synced_sessions"] = [{"session_id": record.exam_session_id,
             "method": record.return_materials_method,
