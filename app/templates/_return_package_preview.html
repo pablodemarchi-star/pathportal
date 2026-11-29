@@ -1,0 +1,46 @@
+{% macro return_package_gate(gate, summary=false) -%}
+<span class="packages-gate-chip packages-gate-{{ gate|lower }}" {% if summary %}data-rp-summary-gate hidden{% else %}data-rp-gate{% endif %} aria-label="Return package gate {{ gate|lower }}">
+  <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10" width="14" height="10" rx="2"></rect><path data-rp-gate-path d="{{ 'M8 10V7a4 4 0 0 1 8 0v3' if gate == 'BLOCKED' else 'M8 10V7a4 4 0 0 1 7.4-2.1' }}"></path><path data-rp-gate-tail d="M16 7v3"{% if gate != 'SEMI-UNBLOCKED' %} style="display:none"{% endif %}></path></svg>
+  <span data-rp-gate-label>{{ gate }}</span>
+</span>
+{%- endmacro %}
+{% macro return_package_cell(record, components, peers, state) -%}
+<button type="button" class="contextual-cell-trigger rp-trigger" data-return-package-open data-url="{{ url_for('return_package.manage', session_id=record.id) }}" data-session-id="{{ record.id }}" data-session-name="{{ record.exam_session_name }}" data-session-context="{{ record.session_date.strftime('%d/%m/%Y') }} · {{ record.format }}{% for id in components.get(record.id,[])|sort if id!=record.id and id in peers %} · Concatenated: {{ peers[id].exam_session_name }} ({{ peers[id].session_date.strftime('%d/%m/%Y') }}){% endfor %}" aria-label="View Return package for {{ record.exam_session_name }}">
+  <span class="logistics-summary-cell rp-cell">
+    {{ return_package_gate(state.gate) }}
+    <span class="badge rp-progress" title="Progress has not been defined">—<span class="rp-visually-hidden"> Progress not defined</span></span>
+    <small>Return controls: <span>—</span></small>
+    <span class="rp-deadline">Estimated arrival <span data-rp-estimate>{{ state.estimated or '—' }}</span></span><small class="rp-received" data-rp-received{% if not state.received %} hidden{% endif %}>Received · {{ state.received }} · {{ state.received_location }}</small><span class="badge rp-delayed" data-rp-delayed{% if not state.overdue %} hidden{% endif %}>Delayed</span>
+  </span>
+</button>
+{%- endmacro %}
+{% macro return_package_dialog() -%}
+<dialog class="pa-dialog rp-dialog" data-return-package-dialog aria-labelledby="return-package-title" aria-describedby="return-package-context">
+  <header class="pa-header rp-header"><div><p class="eyebrow">RETURN PACKAGE</p><h2 id="return-package-title" data-return-package-title>Return package</h2><p id="return-package-context" data-return-package-context></p></div><button type="button" class="icon-button" data-return-package-close aria-label="Close Return package">×</button></header>
+  <div class="rp-summary" role="group" aria-label="Return package overview"><div><span>Availability</span>{{ return_package_gate('BLOCKED', summary=true) }}</div><div><span>Progress</span><strong>—</strong></div><div><span>Return controls</span><strong>—</strong></div><div><span>Estimated arrival date</span><strong data-rp-summary-estimate>—</strong></div></div>
+  <p class="pa-save-status" data-rp-status role="status" aria-live="polite"></p>
+  <div class="pa-body rp-body">
+    <aside class="rp-notice" data-rp-message role="note"></aside>
+    <aside class="rp-delay-warning" data-rp-overdue hidden><strong>Return package delayed</strong><p>The estimated arrival date has passed and receipt has not been confirmed. Record receipt or provide a new estimated arrival date below.</p></aside>
+    <div class="rp-combined" data-rp-combined hidden></div>
+    <section class="pa-section rp-receipt-section"><header class="pa-section-heading"><h3>Package receipt</h3><span class="badge rp-receipt-pending" data-rp-receipt-status>Pending</span></header>
+      <p class="rp-receipt-saved" data-rp-receipt-saved hidden></p>
+      <form data-rp-update-form><fieldset data-rp-update-fields disabled>
+        <div class="rp-outcome-options" role="group" aria-label="Return package update">
+          <label class="rp-outcome"><input type="radio" name="action" value="early" required data-rp-choice><span>I confirm that the return package arrived before the estimated arrival date.</span></label>
+          <label class="rp-outcome"><input type="radio" name="action" value="receive" required data-rp-choice><span>I confirm that the return package has arrived.</span></label>
+          <label class="rp-outcome"><input type="radio" name="action" value="delay" required data-rp-choice><span>I confirm that the delivery of the return package is delayed.</span></label>
+        </div>
+        <p class="rp-date-help" data-rp-choice-help></p>
+        <div data-rp-actual-fields hidden><label class="rp-date-field">Actual arrival date<input type="text" name="actual_arrival_date" inputmode="numeric" placeholder="dd/mm/yyyy" maxlength="10" autocomplete="off" disabled></label><small class="rp-date-help" data-rp-actual-help></small></div>
+        <div data-rp-location-fields hidden><label class="rp-place-field">Arrival location<select name="received_location" disabled><option value="">Select location</option><option value="Depot">Depot</option><option value="Delivery point">Delivery point</option></select></label></div>
+        <div data-rp-delay-fields hidden><label class="rp-date-field">Update estimated arrival date<input type="text" name="estimated_arrival_date" inputmode="numeric" placeholder="dd/mm/yyyy" maxlength="10" autocomplete="off" disabled></label><small class="rp-date-help" data-rp-delay-help></small></div>
+      </fieldset></form>
+    </section>
+    <details class="rp-history"><summary>History</summary><ol data-rp-history></ol></details>
+  </div>
+</dialog>
+
+<dialog class="pa-small-dialog rp-early-dialog" data-rp-early-dialog aria-labelledby="rp-early-title"><header class="pa-header"><div><p class="eyebrow">EARLY ARRIVAL</p><h2 id="rp-early-title">Reconfirm package receipt</h2></div></header><div class="pa-body"><p data-rp-early-message></p><p>The new estimated arrival date will also be applied to Final checks and all sessions in this combined return.</p><div class="pa-actions"><button type="button" class="secondary-button" data-rp-early-cancel>Cancel</button><button type="button" class="primary-button" data-rp-early-confirm>Confirm receipt and update date</button></div></div></dialog>
+
+{%- endmacro %}

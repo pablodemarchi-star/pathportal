@@ -18,11 +18,13 @@
     form.dispatchEvent(new CustomEvent('return-arrival:state', {bubbles:true, detail:{dirty:Boolean(current?.dirty || current?.busy)}}));
   };
   window.syncReturnArrival = payload => {
+    try { localStorage.setItem('return-arrival-updated', String(Date.now())); } catch (_) { }
     forms.filter(form => payload.session_ids.includes(Number(form.dataset.sessionId))).forEach(form => {
       const state = states.get(form);
       const input = form.querySelector('[data-return-arrival-date]');
       form.dataset.minimum = payload.minimum; form.dataset.maximum = payload.maximum;
       form.dataset.incompatible = String(payload.incompatible);
+      form.dataset.extended = String(Boolean(payload.extended));
       const materials = document.querySelector(`[data-return-materials-form][data-session-id="${form.dataset.sessionId}"]`);
       if (materials) {
         materials.dataset.returnArrivalComplete = String(payload.complete);
@@ -42,6 +44,7 @@
       const value = number(input.value);
       if (value === null) return 'Enter a valid date in dd/mm/yyyy format.';
       if (form.dataset.incompatible === 'true') return 'Combined sessions must be in the same year. Adjust the combination first.';
+      if (form.dataset.extended === 'true' && input.value === input.defaultValue) return '';
       if (value < number(form.dataset.minimum) || value > number(form.dataset.maximum)) return `Use a date between ${form.dataset.minimum} and ${form.dataset.maximum}, inclusive.`;
       return '';
     };

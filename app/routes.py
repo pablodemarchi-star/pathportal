@@ -13916,7 +13916,7 @@ def visible_department_chip_action_rows(bundle_views, pending_shipment_bundle, s
 
 
 MY_ACTION_SECTIONS = {"shipments": "Shipment", "schedule": "Schedule", "staffing": "Staffing",
-                      "packages": "Package", "logistics": "Logistics", "finance": "Finance", "sinapsis": "Final checks", "attendance":"Attendance"}
+                      "packages": "Package", "logistics": "Logistics", "finance": "Finance", "sinapsis": "Final checks", "attendance":"Attendance", "return_package":"Return package"}
 
 
 def current_action_department():
@@ -13990,6 +13990,16 @@ def department_my_actions(schedule_views, bundle_views, pending_bundle, staffing
             if tracking['department']=='ADMIN' and sid in views:
                 views[sid]['attendance']=attendance
                 add(views[sid],{'department':'ADMIN','description':tracking['action'],'overdue':tracking['overdue']},'attendance')
+        from app.return_package import presentation as return_presentation
+        from app.return_arrival import group as return_group
+        for record in eligible:
+            state=return_presentation(record,today=today,history=False)
+            if state['action_due']:
+                members=[item for item,_ in return_group(record)]
+                views[record.id]['return_package']=state
+                add(views[record.id],{'department':'ADMIN','description':state['action_description'],'overdue':state['overdue']},
+                    'return_package',identity=('return_package',tuple(item.id for item in members)),sessions=members)
+
 
     # Shipment actions belong to the bundle: show each pending step once.
     for bundle in bundle_views:
@@ -19574,7 +19584,7 @@ def pre_session_control_tower(_count_only=False):
         department_actions_query=department_actions_query,
         department_actions_overdue=department_actions_overdue,
         department_actions_section=department_actions_section,
-        department_actions_sections=[(key, MY_ACTION_SECTIONS[key]) for key in ("schedule", "staffing", "packages", "shipments", "logistics", "finance", "sinapsis", "attendance")],
+        department_actions_sections=[(key, MY_ACTION_SECTIONS[key]) for key in ("schedule", "staffing", "packages", "shipments", "logistics", "finance", "sinapsis", "attendance", "return_package")],
         department_actions_sort=department_actions_sort,
         department_actions_order=department_actions_order,
         department_actions_count=department_my_actions_count(department_all_rows) if is_my_actions_page else None,

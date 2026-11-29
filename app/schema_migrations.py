@@ -9,7 +9,9 @@ from app import db
 def migrate_final_checks_workflow():
     from sqlalchemy import inspect
     columns = {column['name'] for column in inspect(db.engine).get_columns('exam_session_sinapsis_control')}
-    definitions = {'return_estimated_arrival_date': 'DATE', 'return_started_on': 'DATE', 'return_recipient_ref': 'VARCHAR(80)',
+    definitions = {'return_arrival_year_override': 'BOOLEAN NOT NULL DEFAULT FALSE', 'return_received_date': 'DATE',
+                   'return_received_at': 'TIMESTAMP', 'return_received_by': 'VARCHAR(120)', 'return_received_location': 'VARCHAR(32)',
+                   'return_estimated_arrival_date': 'DATE', 'return_started_on': 'DATE', 'return_recipient_ref': 'VARCHAR(80)',
                    'return_recipient_confirmed_on': 'DATE',
                    'return_review_required': 'BOOLEAN NOT NULL DEFAULT FALSE',
                    'return_reviewed_at': 'TIMESTAMP', 'return_completed_at': 'TIMESTAMP',

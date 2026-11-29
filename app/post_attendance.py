@@ -488,8 +488,10 @@ def render_index(online=False):
     from app.routes import exam_session_concat_component_map
     components=exam_session_concat_component_map()
     peers={item.id:item for item in m.ExamSession.query.filter(m.ExamSession.id.in_(set().union(*(components.get(r.id,set()) for r in records)))).all()} if records else {}
+    from app.return_package import presentation as return_package_presentation
+    return_packages = {record.id:return_package_presentation(record, today=local_today(), history=False) for record in records} if not online else {}
     response=current_app.make_response(render_template('post_attendance.html',is_online_tower=online,tower_title='Online session control tower' if online else 'Onsite session control tower',tower_endpoint='staff.pre_online_session_control_tower' if online else 'staff.pre_session_control_tower',records=records,controls=values,progress_by_session=progress,selected_year=year,years=years,today=local_today(),
-        components=components,peers=peers,csrf_token=session.setdefault('csrf_token',secrets.token_hex(32))))
+        return_packages=return_packages,components=components,peers=peers,csrf_token=session.setdefault('csrf_token',secrets.token_hex(32))))
     response.headers['Cache-Control']='private, no-store'
     return response
 

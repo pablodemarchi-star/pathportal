@@ -136,7 +136,7 @@ class ReturnArrivalTest(unittest.TestCase):
 
     def test_modal_renders_compact_required_date_next_to_instructions(self):
         html=self.client.get(f'/pre-session-control-tower?session_year=2026&view=sessions&session_modal={self.record.id}&open_schedule_modal={self.record.id}&sinapsis_only=1').get_data(as_text=True)
-        self.assertIn('Estimated arrival time:',html)
+        self.assertIn('Estimated arrival date:',html)
         self.assertIn('placeholder="dd/mm/yyyy" maxlength="10" required',html)
         self.assertIn('class="return-instructions-tools"',html)
-        self.assertLess(html.index('data-return-instructions-open'),html.index('Estimated arrival time:'))
+        self.assertLess(html.index('data-return-instructions-open'),html.index('Estimated arrival date:'))

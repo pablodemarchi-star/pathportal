@@ -75,7 +75,9 @@ def valid(value, members):
 def complete(record, control):
     members = group(record, control)
     value = control.return_estimated_arrival_date
-    return valid(value, members) and all(peer and peer.return_estimated_arrival_date == value for _, peer in members)
+    start, _ = bounds(members)
+    extension = bool(start and value and value >= start and value.year <= start.year+1 and all(peer and peer.return_arrival_year_override for _, peer in members))
+    return (valid(value, members) or extension) and all(peer and peer.return_estimated_arrival_date == value for _, peer in members)
 
 
 def payload(record, control):
@@ -84,7 +86,7 @@ def payload(record, control):
     return dict(session_ids=[item.id for item, _ in members], complete=bool(control and complete(record, control)),
         value=control.return_estimated_arrival_date.strftime('%d/%m/%Y') if control and control.return_estimated_arrival_date else '',
         minimum=start.strftime('%d/%m/%Y') if start else '', maximum=end.strftime('%d/%m/%Y') if end else '',
-        incompatible=not bool(start))
+        incompatible=not bool(start), extended=bool(control and control.return_arrival_year_override))
 
 
 def reconcile(record, control):
@@ -92,8 +94,11 @@ def reconcile(record, control):
     members = group(record, control)
     existing = {peer.return_estimated_arrival_date for _, peer in members if peer and peer.return_estimated_arrival_date}
     value = control.return_estimated_arrival_date or (next(iter(existing)) if len(existing) == 1 else None)
-    if not valid(value, members):
+    start, _ = bounds(members)
+    extension = bool(control.return_arrival_year_override or any(peer and peer.return_arrival_year_override and peer.return_estimated_arrival_date == value for _, peer in members))
+    if not valid(value, members) and not (extension and start and value and value >= start and value.year <= start.year+1):
         value = None
+        extension = False
     for member, peer in members:
         if peer is None:
             if value is None:
@@ -101,6 +106,7 @@ def reconcile(record, control):
             peer = ExamSessionSinapsisControl(exam_session_id=member.id, status='Not reviewed')
             db.session.add(peer)
         peer.return_estimated_arrival_date = value
+        peer.return_arrival_year_override = extension
 
 
 @bp.post('/pre-session-control-tower/sessions/<int:session_id>/return-estimated-arrival')
@@ -135,10 +141,12 @@ def save(session_id):
             peer = ExamSessionSinapsisControl(exam_session_id=member.id, status='Not reviewed')
             db.session.add(peer)
         if peer.return_estimated_arrival_date != value:
+            previous = peer.return_estimated_arrival_date.strftime('%d/%m/%Y') if peer.return_estimated_arrival_date else 'Not set'
             peer.return_estimated_arrival_date = value
             peer.updated_by = session.get('user')
             db.session.add(ExamSessionSinapsisEvent(sinapsis_control=peer, event_type='return_estimated_arrival_updated',
-                new_status=peer.status or 'Not reviewed', note=f'Estimated arrival time: {value:%d/%m/%Y}', created_by=session.get('user')))
+                new_status=peer.status or 'Not reviewed', note=f'Estimated arrival date: {previous} → {value:%d/%m/%Y}', created_by=session.get('user')))
+        peer.return_arrival_year_override = False
         if member.id == record.id:
             control = peer
     try:

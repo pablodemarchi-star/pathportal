@@ -234,9 +234,13 @@ class FinalChecksWorkflowTest(unittest.TestCase):
 
     def test_overall_progress_counts_return_and_checks_and_retains_history(self):
         self.assign(); control = self.control()
+        control.return_estimated_arrival_date = None
+        db.session.commit()
         self.assertEqual(self.state()['progress'], 'not_started')
         self.assertEqual(self.return_post().status_code, 200)
         self.assertEqual(self.state()['progress'], 'in_progress')
+        control.return_estimated_arrival_date = self.session_record.session_date
+        db.session.commit()
         self.label()
         self.assertEqual(self.state()['progress'], 'in_progress')
         for item in control.checklist_items:

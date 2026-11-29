@@ -1,0 +1,77 @@
+const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
+class Node{
+ constructor(){this.style={};this.attrs={};this.dataset={};this.events={};this.children=[];this.hidden=false;this.classList={toggle(){}};this.values={};}
+ setAttribute(k,v){this.attrs[k]=v;}
+ addEventListener(n,fn){this.events[n]=fn;}append(...nodes){this.children.push(...nodes);}replaceChildren(...nodes){this.children=nodes;}
+ querySelector(s){return(this.nodes||={})[s]||=((new Node()));}querySelectorAll(){return this.list||[];}closest(){return this.label||null;}
+ showModal(){this.open=true;}close(){this.open=false;this.events.close?.();}focus(){this.focused=true;}reportValidity(){return true;}reset(){this.values={};}
+ getBoundingClientRect(){return{left:10,right:100,top:10,bottom:100};}
+}
+const dialog=new Node(),confirmation=new Node(),button=new Node(),config=new Node(),events={},intervals=[];
+button.dataset={sessionId:'1',sessionName:'Session 1',sessionContext:'10/11/2026 · Onsite',url:'https://portal.test/return/1'};
+config.dataset={csrf:'token',returnPackageYear:'2026',returnPackageListUrl:'https://portal.test/returns'};
+const initial=()=>({id:1,name:'Session 1',date:'10/11/2026',format:'Onsite',gate:'SEMI-UNBLOCKED',estimated:'20/11/2026',received:'',received_location:'',overdue:false,can_edit:true,can_early:true,can_receive:false,can_delay:false,minimum_actual:'10/11/2026',maximum_actual:'15/11/2026',minimum_delay:'',maximum_delay:'31/12/2027',revision:'r1',history:[],message:'Awaiting receipt.',sessions:[{id:1,name:'Session 1',date:'10/11/2026'}]});
+const tableRow=new Node();tableRow.dataset.attendanceDepartment='ADMIN';button.label=tableRow;
+const form=dialog.querySelector('[data-rp-update-form]');
+const choices=['early','receive','delay'].map(value=>{const node=new Node();node.value=value;node.label=new Node();return node;});
+form.checkValidity=()=>Boolean(form.values.action&&(form.values.action==='delay'?form.values.estimated_arrival_date:form.values.received_location&&(form.values.action!=='early'||form.values.actual_arrival_date)));
+form.elements={namedItem:name=>({value:form.values[name]||''})};
+form.list=choices;form.reset=()=>{form.values={};choices.forEach(node=>node.checked=false);};
+for(const selector of ['[data-rp-actual-fields]','[data-rp-location-fields]','[data-rp-delay-fields]'])dialog.querySelector(selector).list=[new Node()];
+const choose=value=>{choices.forEach(node=>node.checked=node.value===value);choices.find(node=>node.value===value).events.change();form.values.action=value;};
+let server=initial(),fail=false,posts=[],timer;
+const setTimeout=fn=>{timer=fn;return 1;};const clearTimeout=()=>{timer=null;};
+class FormData{constructor(form){this.values={...form.values};}set(k,v){this.values[k]=v;}}
+const fetch=async(url,opts={})=>{
+ if(fail)return{ok:false,json:async()=>({ok:false,error:'Connection failed'})};
+ if(opts.method==='POST'){
+  const values=opts.body.values;posts.push({...values});
+  if(values.action==='early'&&!values.confirm_early)return{ok:false,json:async()=>({ok:false,confirmation_required:true,error:'Reconfirm early receipt and update estimate.'})};
+  if(values.action==='early'){server={...server,gate:'UNBLOCKED',received:values.actual_arrival_date,received_location:values.received_location,estimated:values.actual_arrival_date,can_early:false,can_receive:false,can_delay:false,history:[{date:'2026-11-15T12:00:00',by:'Manager',text:'20/11/2026 → 14/11/2026'}]};}
+  else if(values.action==='receive')server={...server,gate:'UNBLOCKED',received:'15/11/2026',received_location:values.received_location,can_early:false,can_receive:false,can_delay:false};
+  else server={...server,gate:'SEMI-UNBLOCKED',estimated:values.estimated_arrival_date,can_delay:false,overdue:false,action_due:false};
+  return{ok:true,json:async()=>({ok:true,state:structuredClone(server),states:[structuredClone(server)]})};
+ }
+ return{ok:true,json:async()=>String(url).endsWith('/returns?session_year=2026')?{ok:true,states:[structuredClone(server)]}:{ok:true,state:structuredClone(server)}};
+};
+const document={hidden:false,querySelector:s=>s==='[data-return-package-dialog]'?dialog:s==='[data-post-config]'?config:confirmation,
+ querySelectorAll:()=>[button],createElement:()=>new Node(),addEventListener(n,fn){events[n]=fn;}};
+const window={location:{href:'https://portal.test/post'},addEventListener(n,fn){events[n]=fn;}};
+vm.runInNewContext(fs.readFileSync('app/static/js/return_package.js','utf8'),{document,window,fetch,FormData,Date,Intl,URL,setTimeout,clearTimeout,localStorage:{setItem(){}},confirm:()=>true,setInterval:fn=>intervals.push(fn)});
+const settle=()=>new Promise(resolve=>setImmediate(resolve));
+const autosave=async()=>{form.events.change();const run=timer;timer=null;run?.();await settle();};
+(async()=>{
+ button.events.click();await settle();assert(dialog.open);assert.equal(dialog.querySelector('[data-rp-summary-gate]').querySelector('[data-rp-gate-label]').textContent,'SEMI-UNBLOCKED');
+ dialog.querySelector('[data-return-package-close]').events.click();
+ server={...initial(),estimated:'',can_early:false,message:'Set the estimated arrival date in Final checks.'};button.events.click();await settle();
+ assert.equal(form.querySelector('fieldset').disabled,true);assert(choices.every(node=>node.disabled));
+ assert.equal(dialog.querySelector('[data-rp-message]').attrs.role,'alert');
+ dialog.querySelector('[data-return-package-close]').events.click();server=initial();button.events.click();await settle();
+ assert.equal(form.querySelector('fieldset').disabled,false);assert.equal(dialog.querySelector('[data-rp-message]').attrs.role,'note');
+ const receive=form;assert.equal(dialog.querySelector('[data-rp-receipt-status]').textContent,'Pending');assert.match(dialog.querySelector('[data-rp-receipt-status]').className,/rp-receipt-pending/);assert(choices[1].disabled);assert(choices[2].disabled);choose('early');assert.equal(dialog.querySelector('[data-rp-actual-fields]').hidden,false);assert.equal(dialog.querySelector('[data-rp-location-fields]').hidden,false);receive.values={action:'early',actual_arrival_date:'14/11/2026',received_location:'Depot'};
+ receive.values.received_location='';await autosave();assert.equal(posts.length,0);receive.values.received_location='Depot';await autosave();assert(confirmation.open);assert.equal(server.received,'');
+ confirmation.querySelector('[data-rp-early-cancel]').events.click();await settle();assert.equal(server.received,'');assert.equal(receive.values.actual_arrival_date,'14/11/2026');
+ await autosave();confirmation.querySelector('[data-rp-early-confirm]').events.click();await settle();
+ assert.equal(posts.at(-1).confirm_early,'1');assert.equal(server.received,'14/11/2026');
+ assert.equal(dialog.querySelector('[data-rp-receipt-status]').textContent,'Completed');assert.match(dialog.querySelector('[data-rp-receipt-status]').className,/rp-receipt-completed/);assert.equal(posts.at(-1).received_location,'Depot');assert.match(dialog.querySelector('[data-rp-receipt-saved]').textContent,/at Depot/);
+ assert.equal(dialog.querySelector('[data-rp-summary-gate]').className,'packages-gate-chip packages-gate-unblocked');
+ assert.equal(dialog.querySelector('[data-rp-summary-gate]').querySelector('[data-rp-gate-path]').attrs.d,'M8 10V7a4 4 0 0 1 7.4-2.1');
+ assert.equal(dialog.querySelector('[data-rp-summary-gate]').querySelector('[data-rp-gate-tail]').style.display,'none');
+ assert.equal(dialog.querySelector('[data-rp-summary-gate]').querySelector('[data-rp-gate-label]').textContent,'UNBLOCKED');assert.equal(button.querySelector('[data-rp-estimate]').textContent,'14/11/2026');
+ dialog.querySelector('[data-return-package-close]').events.click();assert(!dialog.open);assert(button.focused);
+ server={...initial(),estimated:'12/11/2026',overdue:true,can_delay:true,action_due:true};button.events.click();await settle();
+ assert.deepEqual(tableRow.querySelector('[data-post-department]').children.map(node=>node.textContent),['ADMIN','ADMIN']);
+ assert.equal(choices[2].disabled,false);choose('delay');assert.equal(dialog.querySelector('[data-rp-delay-fields]').hidden,false);assert.equal(dialog.querySelector('[data-rp-location-fields]').hidden,true);
+ const delay=form;delay.values={action:'delay',estimated_arrival_date:'03/01/2027'};await autosave();
+ assert.deepEqual(tableRow.querySelector('[data-post-department]').children.map(node=>node.textContent),['ADMIN']);assert.equal(button.querySelector('[data-rp-estimate]').textContent,'03/01/2027');assert.equal(dialog.querySelector('[data-rp-delay-fields]').hidden,true);
+ dialog.querySelector('[data-return-package-close]').events.click();
+ server={...initial(),estimated:'12/11/2026',can_receive:true,can_delay:true};button.events.click();await settle();
+ choose('receive');form.values={action:'receive'};const before=posts.length;await autosave();assert.equal(posts.length,before);
+ form.values.received_location='Delivery point';await autosave();assert.equal(posts.length,before+1);assert.equal(server.received_location,'Delivery point');assert.equal(dialog.querySelector('[data-rp-receipt-status]').textContent,'Completed');
+ dialog.querySelector('[data-return-package-close]').events.click();server=initial();button.events.click();await settle();
+ choose('delay');form.values={action:'delay',estimated_arrival_date:'03/01/202'};const partial=posts.length;await autosave();assert.equal(posts.length,partial);
+ form.reset();dialog.querySelector('[data-return-package-close]').events.click();button.events.click();await settle();
+ server={...initial(),estimated:'21/11/2026'};await intervals[0]();assert.equal(button.querySelector('[data-rp-estimate]').textContent,'21/11/2026');
+ fail=true;choose('early');receive.values={action:'early',actual_arrival_date:'14/11/2026',received_location:'Depot'};await autosave();assert.equal(receive.values.actual_arrival_date,'14/11/2026');assert.equal(dialog.querySelector('[data-rp-status]').textContent,'Connection failed');
+ console.log('Return package autosave UI: modal, early reconfirmation/cancel, dates, delay, cross-year display, live refresh, errors and focus passed.');
+})().catch(error=>{console.error(error);process.exitCode=1;});

@@ -1,5 +1,6 @@
 {% extends "pre_session_control_tower/modal_base.html" if modal_session_id else "base.html" %}
 {% from "staff/_badges.html" import role_badge %}
+{% from "_return_package_preview.html" import return_package_gate %}
 {% from "finance_requests/_payment_form_fields.html" import payment_form_fields with context %}
 
 {% macro package_stage_state(record, status, stage) -%}
@@ -1870,7 +1871,9 @@
           <td>{{ bundle_detail_departments_cell(action.actions|default([action])) }}</td>
           <td>{{ bundle_detail_action_descriptions_cell(action.actions|default([action])) }}</td>
           <td>
-            {% if action.section=='attendance' %}
+            {% if action.section=='return_package' %}
+              <a class="contextual-cell-trigger" href="{{ url_for('staff.pre_session_control_tower',view='post',session_year=session.session_date.year,open_return_package=session.id) }}"><strong class="my-action-section-label">Return package ↗</strong>{{ return_package_gate(view.return_package.gate) }}<small>Estimated arrival date: {{ view.return_package.estimated }}</small></a>
+            {% elif action.section=='attendance' %}
               <a class="contextual-cell-trigger" href="{{ url_for('staff.pre_session_control_tower',view='post',session_year=session.session_date.year,open_attendance=session.id) }}"><strong class="my-action-section-label">Attendance ↗</strong><span class="badge logistics-control-status-{{ view.attendance.flow.attendance_progress|lower|replace(' ','-') }}">{{ view.attendance.flow.attendance_progress }}</span><small>{{ view.attendance.tracking.controls_completed }}/{{ view.attendance.tracking.controls_total }} attendance controls completed</small></a>
             {% else %}
             {% set target = 'schedule-actions' if action.section == 'schedule' else action.section %}
@@ -2247,5 +2250,5 @@
 <link rel="stylesheet" href="{{ url_for('static', filename='css/shipment_reassignment.css', v='20261128-1') }}">
 <script src="{{ url_for('static', filename='js/shipment_reassignment.js', v='20261128-1') }}"></script>
 <link rel="stylesheet" href="{{ url_for('static', filename='css/return_arrival.css', v='20261128-1') }}">
-<script src="{{ url_for('static', filename='js/return_arrival.js', v='20261128-save-state-2') }}"></script>
+<script src="{{ url_for('static', filename='js/return_arrival.js', v='20261129-arrival-date-1') }}"></script>
 {% endblock %}
