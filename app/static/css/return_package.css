@@ -48,3 +48,23 @@
 .rp-outcome.is-disabled{color:var(--color-muted);background:#f8fafb;border-color:#e6ebef;cursor:not-allowed}
 
 .rp-notice.is-warning{background:var(--badge-yellow-bg);color:var(--badge-yellow-text);border-color:var(--path-ochre);font-weight:600}
+
+.rp-submitted-steps{margin:4px 0 20px;padding-left:24px;color:var(--color-text);font-size:13px;line-height:1.7}
+.rp-submitted-steps li{padding:5px 0 5px 4px}.rp-submitted-supervisors{display:inline-flex;gap:5px;flex-wrap:wrap;vertical-align:middle}
+.rp-submitted-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,270px),1fr));gap:14px}
+.rp-submitted-card{min-width:0;padding:16px;border:1px solid var(--color-border);border-radius:10px;background:#f8fafb}
+.rp-submitted-card header{margin-bottom:14px}.rp-submitted-session{display:block;color:var(--color-muted);font-size:11px;line-height:1.5;overflow-wrap:anywhere}.rp-submitted-card h4{margin:5px 0 0;font-size:14px;color:var(--color-primary-dark)}
+.rp-submitted-card fieldset{margin:0}.rp-submitted-drop{margin:0;display:grid;gap:5px;padding:18px 12px;text-align:center;background:#fff;border-width:1px;border-style:dashed}.rp-submitted-drop strong{font-size:12px}.rp-submitted-drop span,.rp-submitted-drop small{font-size:11px;color:var(--color-muted)}
+.rp-submitted-file{display:flex;align-items:center;gap:6px;margin-top:10px;font-size:11px;line-height:1.5}.rp-submitted-file a{flex:1;min-width:0;overflow-wrap:anywhere;text-decoration:underline;color:var(--path-blue-303up)}.rp-submitted-remove{flex:0 0 25px;padding:0;width:25px;height:25px;font-size:18px}
+.rp-submitted-count{display:grid;gap:7px;font-size:12px;margin-top:15px;font-weight:600}.rp-submitted-count input{width:130px;max-width:100%;padding:8px 10px;font-size:13px}.rp-submitted-save{font-size:11px;color:var(--color-muted);margin:12px 0 0;min-height:17px;line-height:1.5}.rp-submitted-save.is-error{color:var(--badge-red-text)}.rp-submitted-retry{font-size:12px;margin-top:6px}
+
+.rp-submitted-card label.rp-submitted-drop{display:flex;flex-direction:column;align-items:center;gap:5px}
+.rp-submitted-card .rp-submitted-drop>strong,.rp-submitted-card .rp-submitted-drop>span,.rp-submitted-card .rp-submitted-drop>small{display:block;width:100%;margin:0;text-align:center}
+
+.rp-submitted-card .rp-submitted-drop>span{white-space:nowrap;font-size:10px;font-weight:400;letter-spacing:0}
+
+.rp-submitted-section[data-locked="true"]{background:#f3f4f5;filter:grayscale(1);opacity:.6;pointer-events:none;user-select:text}
+.rp-submitted-section[data-locked="true"] .rp-submitted-card,.rp-submitted-section[data-locked="true"] .rp-submitted-drop{background:#f3f4f5}
+.rp-submitted-section[data-locked="true"] fieldset:disabled{opacity:1;filter:none}
+
+.rp-cell [data-rp-submitted-deadline][hidden]{display:none!important}

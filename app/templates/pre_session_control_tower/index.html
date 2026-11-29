@@ -1871,7 +1871,9 @@
           <td>{{ bundle_detail_departments_cell(action.actions|default([action])) }}</td>
           <td>{{ bundle_detail_action_descriptions_cell(action.actions|default([action])) }}</td>
           <td>
-            {% if action.section=='return_package' %}
+            {% if action.section=='submitted_exams' %}
+              <a class="contextual-cell-trigger" href="{{ url_for('staff.pre_session_control_tower',view='post',session_year=session.session_date.year,open_return_package=session.id) }}"><strong class="my-action-section-label">Submitted exam records ↗</strong>{{ return_package_gate(view.return_package.gate) }}<span class="workflow-deadline-chip workflow-deadline-{{ view.return_package.submitted_action.deadline_status }}">Deadline {{ view.return_package.submitted_action.deadline }}</span></a>
+            {% elif action.section=='return_package' %}
               <a class="contextual-cell-trigger" href="{{ url_for('staff.pre_session_control_tower',view='post',session_year=session.session_date.year,open_return_package=session.id) }}"><strong class="my-action-section-label">Return package ↗</strong>{{ return_package_gate(view.return_package.gate) }}<small>Estimated arrival date: {{ view.return_package.estimated }}</small></a>
             {% elif action.section=='attendance' %}
               <a class="contextual-cell-trigger" href="{{ url_for('staff.pre_session_control_tower',view='post',session_year=session.session_date.year,open_attendance=session.id) }}"><strong class="my-action-section-label">Attendance ↗</strong><span class="badge logistics-control-status-{{ view.attendance.flow.attendance_progress|lower|replace(' ','-') }}">{{ view.attendance.flow.attendance_progress }}</span><small>{{ view.attendance.tracking.controls_completed }}/{{ view.attendance.tracking.controls_total }} attendance controls completed</small></a>

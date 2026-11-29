@@ -43,6 +43,7 @@ def version(members):
 
 def presentation(record, today=None, history=True):
     from app.routes import user_can_edit
+    from app.submitted_exams import presentation as submitted_presentation, tracking as submitted_tracking
     today = today or local_today()
     members = group(record)
     last_exam = max((item.session_date for item,_ in members if item.session_date), default=None)
@@ -52,7 +53,8 @@ def presentation(record, today=None, history=True):
         and peer.return_received_location in LOCATIONS else (None, None) for _,peer in members}
     received, location = next(iter(receipts)) if len(receipts)==1 else (None, None)
     after_exam = bool(last_exam and today > last_exam)
-    gate = 'BLOCKED' if not after_exam else 'UNBLOCKED' if received and estimate and today >= estimate else 'SEMI-UNBLOCKED'
+    submitted=submitted_tracking(record,today=today,enabled=after_exam)
+    gate = 'BLOCKED' if not after_exam else 'UNBLOCKED' if received and estimate and today >= estimate and submitted['completed'] else 'SEMI-UNBLOCKED'
     action_due = bool(estimate and today >= estimate and not received)
     overdue = bool(action_due and today > estimate)
     events = []
@@ -70,12 +72,15 @@ def presentation(record, today=None, history=True):
         minimum_delay=formatted(max(today,estimate+timedelta(days=1))) if estimate else '',
         maximum_delay=formatted(date(min(last_exam.year+1,9999),12,31)) if last_exam else '',
         revision=version(members),history=events,
+        submitted_action=submitted,
+        submitted_exams=submitted_presentation(record,today=today) if history else None,
         sessions=[dict(id=item.id,name=item.exam_session_name,date=formatted(item.session_date)) for item,_ in members],
         message='Set the estimated arrival date in Final checks.' if not estimate else
             'Return package becomes available the day after the last exam session.' if not after_exam else
-            'Package received and estimated arrival date reached.' if gate=='UNBLOCKED' else
+            'Package received, estimated arrival date reached and submitted exam records completed.' if gate=='UNBLOCKED' else
             'The estimated arrival date has passed. Confirm receipt or update the estimate.' if overdue else
             'Set the estimated arrival date in Final checks.' if not estimate else
+            'Receipt is recorded. Complete Submitted exam records in Sinapsis to unlock Return package.' if received and not submitted['completed'] else
             'Receipt is recorded. Waiting for the estimated arrival date.' if received else 'Confirm receipt when the package arrives.')
 
 

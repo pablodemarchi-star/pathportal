@@ -9,8 +9,9 @@
   <span class="logistics-summary-cell rp-cell">
     {{ return_package_gate(state.gate) }}
     <span class="badge rp-progress" title="Progress has not been defined">—<span class="rp-visually-hidden"> Progress not defined</span></span>
-    <small>Return controls: <span>—</span></small>
-    <span class="rp-deadline">Estimated arrival <span data-rp-estimate>{{ state.estimated or '—' }}</span></span><small class="rp-received" data-rp-received{% if not state.received %} hidden{% endif %}>Received · {{ state.received }} · {{ state.received_location }}</small><span class="badge rp-delayed" data-rp-delayed{% if not state.overdue %} hidden{% endif %}>Delayed</span>
+    <small>Estimated arrival <span data-rp-estimate>{{ state.estimated or '—' }}</span></small>
+    <span class="pa-deadline-item" data-rp-submitted-deadline{% if not state.submitted_action.active %} hidden{% endif %}><small>Submitted exam records</small><span class="workflow-deadline-chip workflow-deadline-{{ state.submitted_action.deadline_status }}" data-rp-submitted-deadline-chip>Deadline {{ state.submitted_action.deadline }}</span></span>
+    <small class="rp-received" data-rp-received{% if not state.received %} hidden{% endif %}>Received · {{ state.received }} · {{ state.received_location }}</small><span class="badge rp-delayed" data-rp-delayed{% if not state.overdue %} hidden{% endif %}>Delayed</span>
   </span>
 </button>
 {%- endmacro %}
@@ -23,6 +24,16 @@
     <aside class="rp-notice" data-rp-message role="note"></aside>
     <aside class="rp-delay-warning" data-rp-overdue hidden><strong>Return package delayed</strong><p>The estimated arrival date has passed and receipt has not been confirmed. Record receipt or provide a new estimated arrival date below.</p></aside>
     <div class="rp-combined" data-rp-combined hidden></div>
+    <section class="pa-section rp-submitted-section" data-submitted-exams>
+      <header class="pa-section-heading"><h3>Submitted exam records in Sinapsis</h3><span class="badge rp-receipt-pending" data-submitted-status>Pending</span></header>
+      <ol class="rp-submitted-steps">
+        <li><strong>Access Sinapsis as the Exam session Supervisor</strong> <span class="rp-submitted-supervisors" data-submitted-supervisors></span>.</li>
+        <li><strong>Navigate to the Module supervision menu</strong> and select the corresponding exam session.</li>
+        <li>For each module included in the session, apply the <strong>Submitted</strong> filter, download the corresponding candidate list and upload it below, indicating the <strong>total number of submitted exams for each module</strong>.</li>
+      </ol>
+      <p class="rp-date-help" data-submitted-locked>Available when Return package is SEMI-UNBLOCKED.</p>
+      <div class="rp-submitted-cards" data-submitted-cards></div>
+    </section>
     <section class="pa-section rp-receipt-section"><header class="pa-section-heading"><h3>Package receipt</h3><span class="badge rp-receipt-pending" data-rp-receipt-status>Pending</span></header>
       <p class="rp-receipt-saved" data-rp-receipt-saved hidden></p>
       <form data-rp-update-form><fieldset data-rp-update-fields disabled>

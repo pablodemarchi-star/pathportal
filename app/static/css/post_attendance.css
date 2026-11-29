@@ -145,3 +145,9 @@
 .pa-delete-password input{min-width:0;width:100%;box-sizing:border-box;padding:9px 10px;border:1px solid #ccdce4;border-radius:7px}
 .pa-delete-dialog [hidden]{display:none!important}
 .pa-delete-dialog [data-candidate-delete-status]{color:#a23b42}
+
+/* Matching task slots keep repeated department chips on their own aligned rows. */
+.pa-table [data-post-actions],.pa-table .pa-department-stack{display:grid;gap:12px;align-content:start;min-width:0}
+.pa-table [data-action-slot],.pa-table [data-department-slot]{display:block;min-width:0;line-height:1.5}
+.pa-table [data-action-slot][hidden],.pa-table [data-department-slot][hidden]{display:none!important}
+.pa-table [data-department-slot] .responsible-chip{margin:0;vertical-align:top}

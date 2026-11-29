@@ -5,6 +5,15 @@
   const confirmation=document.querySelector('[data-rp-early-dialog]');
   const form=dialog.querySelector('[data-rp-update-form]');
   const choices=[...form.querySelectorAll('[data-rp-choice]')];
+  const submitted=window.ReturnSubmittedExams?.create(dialog,config,(latest,packageState)=>{if(current){
+    current.submitted_action=latest.action;
+    if(packageState){
+      Object.assign(current,{gate:packageState.gate,message:packageState.message,revision:packageState.revision});
+      gate(dialog.querySelector('[data-rp-summary-gate]'),current.gate);
+      dialog.querySelector('[data-rp-message]').textContent=current.message;
+    }
+    row(current);
+  }});
   const status=dialog.querySelector('[data-rp-status]');
   let opener,current,busy=false,dirty=false,reading=false,confirmResolve,loadSequence=0,writeEpoch=0,saveTimer;
   const make=(tag,text,className)=>{const node=document.createElement(tag);if(text!==undefined)node.textContent=text;if(className)node.className=className;return node;};
@@ -34,19 +43,26 @@
     const tableRow=button.closest('[data-post-row]');
     if(tableRow){
       tableRow.dataset.returnPackageDue=state.action_due?'1':'0';
+      tableRow.dataset.submittedExamsDue=state.submitted_action?.active?'1':'0';
       const departments=tableRow.querySelector('[data-post-department]');departments.replaceChildren();
-      const names=[tableRow.dataset.attendanceDepartment,state.action_due?'ADMIN':''].filter(value=>value&&value!=='-');
+      const names=[tableRow.dataset.attendanceDepartment,state.action_due?'ADMIN':'',state.submitted_action?.active?'ADMIN':''].filter(value=>value&&value!=='-');
       names.forEach(name=>departments.append(make('span',name,'responsible-chip users-department-chip')));
       if(!names.length)departments.textContent=tableRow.dataset.attendanceDepartment||'';
+      const submittedAction=tableRow.querySelector('[data-submitted-exams-action]');submittedAction.replaceChildren();
+      if(state.submitted_action?.active){const task=state.submitted_action;submittedAction.append(make('span',task.description));if(task.overdue)submittedAction.append(make('span','Overdue','bundle-action-overdue-chip'));}
       const action=tableRow.querySelector('[data-return-package-action]');action.replaceChildren();
-      if(state.action_due){action.append(make('span',state.action_description));if(state.overdue)action.append(make('span','Overdue','badge bg-danger'));}
+      if(state.action_due){action.append(make('span',state.action_description));if(state.overdue)action.append(make('span','Overdue','bundle-action-overdue-chip'));}
+      window.syncPostActionDepartments?.(tableRow);
     }
     const chip=button.querySelector('[data-rp-gate]');gate(chip,state.gate);
     button.querySelector('[data-rp-estimate]').textContent=state.estimated||'—';
+    const deadline=button.querySelector('[data-rp-submitted-deadline]');deadline.hidden=!state.submitted_action?.active;
+    if(state.submitted_action?.active){const chip=button.querySelector('[data-rp-submitted-deadline-chip]');chip.textContent='Deadline '+state.submitted_action.deadline;chip.className='workflow-deadline-chip workflow-deadline-'+state.submitted_action.deadline_status;}
     const received=button.querySelector('[data-rp-received]');received.hidden=!state.received;received.textContent=state.received?'Received · '+state.received+' · '+state.received_location:'';
     button.querySelector('[data-rp-delayed]').hidden=!state.overdue;
   });
   const render=state=>{
+    submitted?.render(state.submitted_exams);
     current=state;dialog.querySelector('.pa-body').hidden=false;
     dialog.querySelector('[data-return-package-title]').textContent=state.name;
     dialog.querySelector('[data-return-package-context]').textContent=opener.dataset.sessionContext;
@@ -75,7 +91,7 @@
     return result;
   };
   const load=async button=>{
-    if(dialog.open)return;clearTimeout(saveTimer);const sequence=++loadSequence;opener=button;current=null;dirty=false;form.reset();
+    if(dialog.open)return;clearTimeout(saveTimer);const sequence=++loadSequence;opener=button;submitted?.reset();current=null;dirty=false;form.reset();
     dialog.querySelector('[data-return-package-title]').textContent=button.dataset.sessionName;
     dialog.querySelector('[data-return-package-context]').textContent=button.dataset.sessionContext;
     form.querySelector('fieldset').disabled=true;
@@ -117,25 +133,26 @@
   choices.forEach(input=>input.addEventListener('change',()=>{dirty=true;syncChoice();scheduleSave();}));
   form.addEventListener('change',()=>{dirty=true;scheduleSave();});
   dialog.addEventListener('input',event=>{
+    if(!form.contains(event.target))return;
     if(event.target.matches('input[type="text"]'))event.target.value=event.target.value.replace(/\D/g,'').slice(0,8).replace(/^(\d{2})(\d)/,'$1/$2').replace(/^(\d{2}\/\d{2})(\d)/,'$1/$2');
     dirty=true;scheduleSave();
   });
-  const close=()=>{if(busy)return;if(dirty&&!confirm('Close Return package? Your unsaved entries will be discarded.'))return;clearTimeout(saveTimer);dialog.close();};
+  const close=()=>{if(busy||submitted?.isBusy())return;if((dirty||submitted?.hasPending())&&!confirm('Close Return package? Your unsaved entries will be discarded.'))return;clearTimeout(saveTimer);dialog.close();};
   dialog.querySelector('[data-return-package-close]').addEventListener('click',close);
   dialog.addEventListener('cancel',event=>{event.preventDefault();close();});
   dialog.addEventListener('click',event=>{if(event.target!==dialog)return;const box=dialog.getBoundingClientRect();if(event.clientX<box.left||event.clientX>box.right||event.clientY<box.top||event.clientY>box.bottom)close();});
   dialog.addEventListener('close',()=>{clearTimeout(saveTimer);loadSequence++;current=null;opener?.focus();});
   const refresh=async()=>{
-    if(document.hidden||reading||busy)return;reading=true;const epoch=writeEpoch;
+    if(document.hidden||reading||busy)return;reading=true;const epoch=writeEpoch,submittedEpoch=submitted?.epoch();
     try{
       const url=new URL(config.dataset.returnPackageListUrl,window.location.href);url.searchParams.set('session_year',config.dataset.returnPackageYear);
       const result=await request(url.href);if(busy||epoch!==writeEpoch)return;(result.states||[]).forEach(row);
-      if(dialog.open&&!dirty&&opener&&current){const target=opener;const latest=await request(target.dataset.url);if(dialog.open&&opener===target&&!dirty&&!busy&&epoch===writeEpoch)render(latest.state);}
+      if(dialog.open&&!dirty&&!submitted?.hasPending()&&opener&&current){const target=opener;const latest=await request(target.dataset.url);if(dialog.open&&opener===target&&!dirty&&!busy&&epoch===writeEpoch&&!submitted?.hasPending()&&submittedEpoch===submitted?.epoch())render(latest.state);}
     }catch(_){ }finally{reading=false;}
   };
   setInterval(refresh,30000);
   window.addEventListener('focus',refresh);
   window.addEventListener('storage',event=>{if(event.key==='return-arrival-updated')refresh();});
   document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh();});
-  window.addEventListener('beforeunload',event=>{if(dirty||busy){event.preventDefault();event.returnValue='';}});
+  window.addEventListener('beforeunload',event=>{if(dirty||busy||submitted?.hasPending()){event.preventDefault();event.returnValue='';}});
 })();

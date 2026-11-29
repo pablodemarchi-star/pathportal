@@ -36,7 +36,8 @@ const fetch=async(url,opts={})=>{
 };
 const document={hidden:false,querySelector:s=>s==='[data-return-package-dialog]'?dialog:s==='[data-post-config]'?config:confirmation,
  querySelectorAll:()=>[button],createElement:()=>new Node(),addEventListener(n,fn){events[n]=fn;}};
-const window={location:{href:'https://portal.test/post'},addEventListener(n,fn){events[n]=fn;}};
+let submittedUpdated;
+const window={ReturnSubmittedExams:{create(dialog,config,onUpdate){submittedUpdated=onUpdate;return{render(){},reset(){},hasPending:()=>false,isBusy:()=>false,epoch:()=>0};}},location:{href:'https://portal.test/post'},addEventListener(n,fn){events[n]=fn;}};
 vm.runInNewContext(fs.readFileSync('app/static/js/return_package.js','utf8'),{document,window,fetch,FormData,Date,Intl,URL,setTimeout,clearTimeout,localStorage:{setItem(){}},confirm:()=>true,setInterval:fn=>intervals.push(fn)});
 const settle=()=>new Promise(resolve=>setImmediate(resolve));
 const autosave=async()=>{form.events.change();const run=timer;timer=null;run?.();await settle();};
@@ -72,6 +73,16 @@ const autosave=async()=>{form.events.change();const run=timer;timer=null;run?.()
  choose('delay');form.values={action:'delay',estimated_arrival_date:'03/01/202'};const partial=posts.length;await autosave();assert.equal(posts.length,partial);
  form.reset();dialog.querySelector('[data-return-package-close]').events.click();button.events.click();await settle();
  server={...initial(),estimated:'21/11/2026'};await intervals[0]();assert.equal(button.querySelector('[data-rp-estimate]').textContent,'21/11/2026');
+ server.submitted_action={active:true,description:"Complete session's submitted exam records",deadline:'16/11/2026',deadline_status:'on-track',overdue:false};await intervals[0]();
+ assert.deepEqual(tableRow.querySelector('[data-post-department]').children.map(node=>node.textContent),['ADMIN','ADMIN']);
+ assert.equal(button.querySelector('[data-rp-submitted-deadline]').hidden,false);assert.equal(button.querySelector('[data-rp-submitted-deadline-chip]').textContent,'Deadline 16/11/2026');assert.equal(tableRow.querySelector('[data-submitted-exams-action]').children.length,1);
+ assert.equal(tableRow.dataset.submittedExamsDue,'1');assert.equal(tableRow.querySelector('[data-submitted-exams-action]').children[0].textContent,"Complete session's submitted exam records");
+ server.submitted_action.overdue=true;server.submitted_action.deadline_status='overdue';await intervals[0]();assert.equal(tableRow.querySelector('[data-submitted-exams-action]').children[1].textContent,'Overdue');assert.match(button.querySelector('[data-rp-submitted-deadline-chip]').className,/workflow-deadline-overdue/);
+ server.submitted_action={active:false};await intervals[0]();assert.deepEqual(tableRow.querySelector('[data-post-department]').children.map(node=>node.textContent),['ADMIN']);assert.equal(tableRow.querySelector('[data-submitted-exams-action]').children.length,0);assert.equal(button.querySelector('[data-rp-submitted-deadline]').hidden,true);
+ submittedUpdated({action:{active:false}},{gate:'UNBLOCKED',message:'All requirements met.',revision:'latest'});
+ assert.equal(button.querySelector('[data-rp-gate]').querySelector('[data-rp-gate-label]').textContent,'UNBLOCKED');assert.equal(dialog.querySelector('[data-rp-summary-gate]').querySelector('[data-rp-gate-label]').textContent,'UNBLOCKED');
+ submittedUpdated({action:{active:true}},{gate:'SEMI-UNBLOCKED',message:'Complete submitted records.',revision:'newer'});
+ assert.equal(button.querySelector('[data-rp-gate]').querySelector('[data-rp-gate-label]').textContent,'SEMI-UNBLOCKED');assert.equal(dialog.querySelector('[data-rp-summary-gate]').querySelector('[data-rp-gate-label]').textContent,'SEMI-UNBLOCKED');
  fail=true;choose('early');receive.values={action:'early',actual_arrival_date:'14/11/2026',received_location:'Depot'};await autosave();assert.equal(receive.values.actual_arrival_date,'14/11/2026');assert.equal(dialog.querySelector('[data-rp-status]').textContent,'Connection failed');
  console.log('Return package autosave UI: modal, early reconfirmation/cancel, dates, delay, cross-year display, live refresh, errors and focus passed.');
 })().catch(error=>{console.error(error);process.exitCode=1;});

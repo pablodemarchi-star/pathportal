@@ -179,6 +179,8 @@ def create_app():
     app.register_blueprint(return_arrival_bp)
     from app.return_package import bp as return_package_bp
     app.register_blueprint(return_package_bp)
+    from app.submitted_exams import bp as submitted_exams_bp
+    app.register_blueprint(submitted_exams_bp)
     from app.shared_staff_report import bp as shared_staff_report_bp
     app.register_blueprint(shared_staff_report_bp)
     from app.announcements import bp as announcements_bp

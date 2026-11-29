@@ -31,6 +31,7 @@ class ReturnPackageTest(unittest.TestCase):
         return self.client.post(self.url,data={'csrf_token':'test','revision':revision,'action':action,'confirm_receipt':'1','received_location':'Depot',**fields})
 
     def test_gate_boundaries_estimate_and_receipt_are_both_required(self):
+        self.complete_records()
         self.assertEqual(presentation(self.record,today=date(2026,11,10))['gate'],'BLOCKED')
         self.assertEqual(presentation(self.record,today=date(2026,11,11))['gate'],'SEMI-UNBLOCKED')
         self.assertEqual(presentation(self.record,today=date(2026,11,20))['gate'],'SEMI-UNBLOCKED')
@@ -51,7 +52,7 @@ class ReturnPackageTest(unittest.TestCase):
         self.assertEqual(self.control.return_estimated_arrival_date,date(2026,11,20))
         accepted=self.post('early',actual_arrival_date='14/11/2026',confirm_early='1')
         self.assertEqual(accepted.status_code,200,accepted.json)
-        self.assertEqual(accepted.json['state']['gate'],'UNBLOCKED')
+        self.assertEqual(accepted.json['state']['gate'],'SEMI-UNBLOCKED')
         self.assertEqual(self.control.return_received_date,date(2026,11,14))
         self.assertEqual(self.control.return_estimated_arrival_date,date(2026,11,14))
         self.assertIn('20/11/2026 → 14/11/2026',accepted.json['state']['history'][0]['text'])
@@ -66,14 +67,14 @@ class ReturnPackageTest(unittest.TestCase):
         self.assertEqual(result.status_code,200,result.json)
         self.assertEqual(other.return_received_date,date(2026,11,13))
         self.assertEqual(other.return_estimated_arrival_date,date(2026,11,13))
-        self.assertEqual({row['gate'] for row in result.json['states']},{'UNBLOCKED'})
+        self.assertEqual({row['gate'] for row in result.json['states']},{'SEMI-UNBLOCKED'})
 
     def test_late_receipt_does_not_rewrite_the_estimate(self):
         self.control.return_estimated_arrival_date=date(2026,11,12);db.session.commit()
         self.assertTrue(self.state()['overdue'])
         result=self.post('receive',actual_arrival_date='01/01/2000')
         self.assertEqual(result.status_code,200,result.json)
-        self.assertEqual(result.json['state']['gate'],'UNBLOCKED')
+        self.assertEqual(result.json['state']['gate'],'SEMI-UNBLOCKED')
         self.assertFalse(result.json['state']['overdue'])
         self.assertEqual(self.control.return_estimated_arrival_date,date(2026,11,12))
         self.assertEqual(self.post('delay',estimated_arrival_date='20/11/2026').status_code,400)
@@ -125,6 +126,7 @@ class ReturnPackageTest(unittest.TestCase):
             self.assertEqual(self.client.get(self.url).status_code,404)
 
     def test_prechecks_changes_and_exam_day_estimate_update_gate(self):
+        self.complete_records()
         self.control.return_received_date=self.record.session_date
         self.control.return_received_at=datetime.now(timezone.utc)
         self.control.return_received_location='Depot'
@@ -253,3 +255,41 @@ class ReturnPackageTest(unittest.TestCase):
         self.assertEqual(response.status_code,200)
         html=response.get_data(as_text=True)
         self.assertEqual(html.count('Confirm return package arrival with Logistics/Management'),1)
+
+    def complete_records(self, record=None):
+        from app.post_attendance import modules
+        record=record or self.record
+        for module in modules(record):
+            document=m.AttendanceDocument(file_id=f'gate-{record.id}-{module}',folder_id='test',filename='Submitted.xlsx',mime_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+            db.session.add(document)
+            db.session.add(m.ReturnSubmittedExam(exam_session_id=record.id,module=module,candidates=1,document=document))
+        db.session.commit()
+
+    def test_unblocked_requires_own_documents_and_reopens_if_a_document_is_removed(self):
+        self.control.return_estimated_arrival_date=date(2026,11,12)
+        self.control.return_received_date=date(2026,11,14)
+        self.control.return_received_at=datetime.now(timezone.utc)
+        self.control.return_received_location='Depot'
+        db.session.commit()
+        self.assertEqual(self.state()['gate'],'SEMI-UNBLOCKED')
+        self.complete_records()
+        self.assertEqual(self.state()['gate'],'UNBLOCKED')
+        item=m.ReturnSubmittedExam.query.filter_by(exam_session_id=self.record.id).one()
+        item.candidates=None;db.session.commit()
+        self.assertEqual(self.state()['gate'],'SEMI-UNBLOCKED')
+        item.candidates=1;item.document=None;db.session.commit()
+        self.assertEqual(self.state()['gate'],'SEMI-UNBLOCKED')
+
+    def test_combined_return_unlocks_each_session_using_only_its_own_documents(self):
+        peer,other=self.peer(date(2026,11,13))
+        for control in [self.control,other]:
+            control.return_estimated_arrival_date=date(2026,11,14)
+            control.return_received_date=date(2026,11,14)
+            control.return_received_at=datetime.now(timezone.utc)
+            control.return_received_location='Delivery point'
+        db.session.commit()
+        self.complete_records()
+        self.assertEqual(self.state()['gate'],'UNBLOCKED')
+        self.assertEqual(presentation(peer,today=date(2026,11,15))['gate'],'SEMI-UNBLOCKED')
+        self.complete_records(peer)
+        self.assertEqual(presentation(peer,today=date(2026,11,15))['gate'],'UNBLOCKED')

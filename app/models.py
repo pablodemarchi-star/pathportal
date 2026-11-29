@@ -3275,3 +3275,16 @@ class StaffSharedSessionReportDraft(db.Model):
     revision = db.Column(db.Integer, nullable=False, default=1)
     exam_session = db.relationship('ExamSession', backref=db.backref('shared_report_draft', uselist=False, cascade='all, delete-orphan'))
     __mapper_args__ = {'version_id_col': revision}
+
+
+class ReturnSubmittedExam(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    exam_session_id = db.Column(db.Integer, db.ForeignKey('exam_session.id'), nullable=False, index=True)
+    module = db.Column(db.String(60), nullable=False)
+    document_id = db.Column(db.String(160), db.ForeignKey('attendance_document.file_id'), nullable=True)
+    document = db.relationship('AttendanceDocument')
+    candidates = db.Column(db.Integer, nullable=True)
+    updated_at = db.Column(db.DateTime(timezone=True), nullable=True)
+    updated_by = db.Column(db.String(120), nullable=True)
+    __table_args__ = (db.UniqueConstraint('exam_session_id','module',name='uq_return_submitted_exam_module'),
+                      db.CheckConstraint('candidates IS NULL OR candidates >= 1', name='ck_return_submitted_candidates_positive'))
