@@ -22,7 +22,7 @@ window.PackageReview={create(root,config){
   })[number];
   const renderMain=()=>{
     if(!data)return;columns.replaceChildren();section.dataset.locked=data.enabled?'false':'true';section.setAttribute('aria-disabled',String(!data.enabled));
-    const badge=section.querySelector('[data-review-status]');badge.textContent=data.started?'In progress':'Pending';badge.className='badge '+(data.started?'pr-progress':'rp-receipt-pending');
+    const badge=section.querySelector('[data-review-status]');badge.textContent=data.completed?'Completed':data.started?'In progress':'Pending';badge.className='badge '+(data.completed?'rp-receipt-completed':data.started?'pr-progress':'rp-receipt-pending');
     section.querySelector('[data-review-locked]').hidden=data.enabled;
     for(const item of data.controls){
       const panel=make('article',undefined,'pr-column');const header=make('header',undefined,'pr-module-heading');header.append(make('h4',item.label+' module'),make('span',`${item.checked}/7 checked`,'pr-module-count'));panel.append(header);
@@ -54,6 +54,10 @@ window.PackageReview={create(root,config){
         }
         panel.append(group);
       }
+      const addition=item.addition;
+      if(addition){const footer=make('div',undefined,'pr-addition');const add=make('button',addition.added?'Added to bundle '+addition.bundle_code:addition.bundle_code?'Add to digitalisation bundle '+addition.bundle_code:'Add to digitalisation bundle','pr-add-bundle'+(addition.added?' is-added':''));add.type='button';add.disabled=mainBusy||!data.can_edit||!data.enabled||!item.source_ready||!addition.can_add;
+        add.addEventListener('click',async()=>{if(mainBusy)return;mainBusy=true;epoch++;renderMain();const feedback=section.querySelector('[data-review-feedback]');feedback.textContent='Saving…';try{const body=new FormData();body.set('csrf_token',config.dataset.csrf);body.set('group',item.key);body.set('action','add_to_bundle');body.set('revision',addition.revision);const response=await fetch(data.url,{method:'POST',body,headers:{Accept:'application/json'}});const result=await response.json();if(!response.ok||!result.ok)throw new Error(result.error||'The module could not be added.');data=result.review;feedback.textContent='Saved';}catch(error){feedback.textContent=error.message;}finally{mainBusy=false;epoch++;renderMain();}});
+        footer.append(add);if(!addition.bundle_id)footer.append(make('p','Assign this session to a digitalisation bundle first.'));panel.append(footer);}
       columns.append(panel);
     }
   };

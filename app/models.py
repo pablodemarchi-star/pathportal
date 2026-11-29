@@ -3343,6 +3343,9 @@ class DigitalisationYearCounter(db.Model):
 
 
 class DigitalisationBundle(db.Model):
+    shipment_address = db.Column(db.Text, nullable=False, default='', server_default='')
+    shipped_at = db.Column(db.DateTime(timezone=True), nullable=True)
+    shipped_by = db.Column(db.String(120), nullable=True)
     id = db.Column(db.Integer, primary_key=True)
     year = db.Column(db.Integer, nullable=False, index=True)
     number = db.Column(db.Integer, nullable=False)
@@ -3366,4 +3369,49 @@ class DigitalisationBundleEvent(db.Model):
     action = db.Column(db.String(40), nullable=False)
     payload = db.Column(db.Text, nullable=False, default='{}')
     created_by = db.Column(db.String(120), nullable=True)
+    created_at = db.Column(db.DateTime(timezone=True), nullable=False, default=lambda: datetime.now(timezone.utc))
+
+
+class DigitalisationAddition(db.Model):
+    exam_session_id = db.Column(db.Integer, db.ForeignKey('exam_session.id'), primary_key=True)
+    module_group = db.Column(db.String(10), primary_key=True)
+    bundle_id = db.Column(db.Integer, db.ForeignKey('digitalisation_bundle.id'), nullable=False)
+    signature = db.Column(db.String(64), nullable=False)
+    added_at = db.Column(db.DateTime(timezone=True), nullable=False, default=lambda: datetime.now(timezone.utc))
+    added_by = db.Column(db.String(120), nullable=True)
+
+
+class DigitalisationProcessShare(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    token = db.Column(db.String(100), nullable=False, unique=True)
+    enabled = db.Column(db.Boolean, nullable=False, default=True)
+
+
+class DigitalisationProcessRow(db.Model):
+    id = db.Column(db.String(36), primary_key=True)
+    bundle_id = db.Column(db.Integer, db.ForeignKey('digitalisation_bundle.id'), nullable=False, index=True)
+    exam_session_id = db.Column(db.Integer, db.ForeignKey('exam_session.id'), nullable=False)
+    module_group = db.Column(db.String(10), nullable=False)
+    snapshot = db.Column(db.Text, nullable=False)
+    status = db.Column(db.String(20), nullable=False, default='Pending')
+    external_open = db.Column(db.Boolean, nullable=False, default=True)
+    revision = db.Column(db.Integer, nullable=False, default=1)
+    __table_args__ = (db.UniqueConstraint('bundle_id','exam_session_id','module_group',name='uq_digitalisation_process_row'),)
+    __mapper_args__ = {'version_id_col': revision}
+
+
+class DigitalisationProcessFile(db.Model):
+    id = db.Column(db.String(36), primary_key=True)
+    row_id = db.Column(db.String(36), db.ForeignKey('digitalisation_process_row.id'), nullable=False, index=True)
+    kind = db.Column(db.String(20), nullable=False)
+    document_id = db.Column(db.String(160), db.ForeignKey('attendance_document.file_id'), nullable=False)
+    document = db.relationship('AttendanceDocument')
+
+
+class DigitalisationProcessEvent(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    row_id = db.Column(db.String(36), db.ForeignKey('digitalisation_process_row.id'), nullable=False, index=True)
+    action = db.Column(db.String(40), nullable=False)
+    payload = db.Column(db.Text, nullable=False, default='{}')
+    actor = db.Column(db.String(120), nullable=False)
     created_at = db.Column(db.DateTime(timezone=True), nullable=False, default=lambda: datetime.now(timezone.utc))

@@ -8,6 +8,10 @@ from app import db
 
 def migrate_final_checks_workflow():
     from sqlalchemy import inspect
+    if inspect(db.engine).has_table('digitalisation_bundle'):
+        existing={column['name'] for column in inspect(db.engine).get_columns('digitalisation_bundle')}
+        for name,definition in {'shipped_at':'TIMESTAMP','shipped_by':'VARCHAR(120)','shipment_address':"TEXT NOT NULL DEFAULT ''"}.items():
+            if name not in existing:db.session.execute(text(f'ALTER TABLE digitalisation_bundle ADD COLUMN {name} {definition}'))
     for table in ('return_package_discrepancy','return_package_review_event'):
         if inspect(db.engine).has_table(table) and 'step_no' not in {column['name'] for column in inspect(db.engine).get_columns(table)}:
             db.session.execute(text(f'ALTER TABLE {table} ADD COLUMN step_no INTEGER NOT NULL DEFAULT 1'))

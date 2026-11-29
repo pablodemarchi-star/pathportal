@@ -1,0 +1,11 @@
+const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
+const make=(id,order,complete,arrival)=>({id,dataset:{postOriginalOrder:String(order),attendanceComplete:String(complete),arrivalSort:arrival}});
+const rows=[make('pending older',2,0,'2026-12-09'),make('complete later',0,1,'2026-12-05'),make('pending recent',1,0,'2026-12-01'),make('complete missing',3,1,'9999-12-31')];
+const body={querySelectorAll:()=>rows,append(row){rows.splice(rows.indexOf(row),1);rows.push(row);}};
+const table={querySelector:()=>body},window={};
+const source=fs.readFileSync('app/static/js/post_action_alignment.js','utf8');
+vm.runInNewContext(source.slice(0,source.indexOf('  const slots='))+'})();',{window,document:{querySelector:()=>table}});
+window.sortPostRows();assert.deepEqual(rows.map(row=>row.id),['pending recent','pending older','complete later','complete missing']);
+rows[0].dataset.attendanceComplete='1';window.sortPostRows();assert.deepEqual(rows.map(row=>row.id),['pending older','pending recent','complete later','complete missing']);
+rows.find(row=>row.id==='complete later').dataset.attendanceComplete='0';window.sortPostRows();assert.deepEqual(rows.map(row=>row.id),['complete later','pending older','pending recent','complete missing']);
+console.log('Post controls sort: pending order is preserved; completed sessions follow arrival date; missing dates are last; live changes reorder correctly.');

@@ -13916,7 +13916,7 @@ def visible_department_chip_action_rows(bundle_views, pending_shipment_bundle, s
 
 
 MY_ACTION_SECTIONS = {"shipments": "Shipment", "schedule": "Schedule", "staffing": "Staffing",
-                      "packages": "Package", "logistics": "Logistics", "finance": "Finance", "sinapsis": "Final checks", "attendance":"Attendance", "return_package":"Return package", "submitted_exams":"Submitted exam records"}
+                      "packages": "Package", "logistics": "Logistics", "finance": "Finance", "sinapsis": "Final checks", "attendance":"Attendance", "return_package":"Return package", "submitted_exams":"Submitted exam records", "digitalisation_shipment":"Digitalisation bundling", "digitalisation_bundling":"Digitalisation bundling"}
 
 
 def current_action_department():
@@ -13935,7 +13935,7 @@ def shipment_bundle_priority_key(bundle):
     return (rank, first_date, sequence, bundle["id"])
 
 
-def department_my_actions(schedule_views, bundle_views, pending_bundle, staffing_contracts, today=None):
+def department_my_actions(schedule_views, bundle_views, pending_bundle, staffing_contracts, today=None, year=None):
     department = current_action_department()
     if department not in {"ADMIN", "FINANCE", "LOGISTICS", "MANAGEMENT"}:
         return []
@@ -14005,6 +14005,29 @@ def department_my_actions(schedule_views, bundle_views, pending_bundle, staffing
                     'return_package',identity=('return_package',tuple(item.id for item in members)),sessions=members)
 
 
+    if department=='MANAGEMENT':
+        from types import SimpleNamespace
+        from app.models import DigitalisationBundleSession, DigitalisationBundle
+        action_today=today or datetime.now(LOCAL_TZ).date()
+        action_year=year or action_today.year
+        assigned=db.session.query(DigitalisationBundleSession.exam_session_id).join(DigitalisationBundle,DigitalisationBundle.id==DigitalisationBundleSession.bundle_id).filter(DigitalisationBundle.deleted.is_(False))
+        unassigned=ExamSession.query.filter(ExamSession.format=='Onsite',ExamSession.session_date>=date(action_year,1,1),ExamSession.session_date<date(action_year+1,1,1),ExamSession.session_date<=action_today,~ExamSession.id.in_(assigned)).order_by(ExamSession.session_date,ExamSession.id).all()
+        if unassigned:
+            anchor=SimpleNamespace(id=-100000000-action_year,exam_session_name='Digitalisation bundling',session_date=unassigned[0].session_date,format='Onsite')
+            view={'session':anchor,'digitalisation_bundling_year':action_year}
+            add(view,{'department':'MANAGEMENT','description':'Complete digitalisation bundling'},'digitalisation_bundling',identity=('digitalisation_bundling',action_year),sessions=unassigned)
+
+    if department=='LOGISTICS':
+        from types import SimpleNamespace
+        from app.digitalisation_bundles import shipment_alerts
+        from app.models import DigitalisationBundleSession
+        for alert in shipment_alerts(year or (today or datetime.now(LOCAL_TZ).date()).year,today=today):
+            member_ids=[item.exam_session_id for item in DigitalisationBundleSession.query.filter_by(bundle_id=alert['id']).all()]
+            members=ExamSession.query.filter(ExamSession.id.in_(member_ids)).order_by(ExamSession.session_date,ExamSession.id).all() if member_ids else []
+            anchor=SimpleNamespace(id=-alert['id'],exam_session_name='Bundle '+alert['code'],session_date=date.fromisoformat(alert['date_iso']),format='Onsite')
+            view={'session':anchor,'digitalisation_alert':alert,'status':alert['color']}
+            add(view,{'department':'LOGISTICS','description':alert['message'],'overdue':alert['overdue'],'preserve_period':True},'digitalisation_shipment',identity=('digitalisation_shipment',alert['id']),sessions=members)
+
     # Shipment actions belong to the bundle: show each pending step once.
     for bundle in bundle_views:
         records = bundle.get("included_sessions") or []
@@ -14035,7 +14058,7 @@ def filter_department_my_actions(rows, query="", section="", overdue=False):
     return [row for row in rows
             if (not section or row["section"] == section)
             and (not overdue or any(action.get("overdue") for action in row.get("actions", [row])))
-            and (not query or any(query in record.exam_session_name.casefold()
+            and (not query or query in row.get('view',{}).get('digitalisation_alert',{}).get('code','').casefold() or any(query in record.exam_session_name.casefold()
                                  for record in row.get("sessions", [row["session"]])))]
 
 
@@ -19310,7 +19333,7 @@ def pre_session_control_tower(_count_only=False):
     all_schedule_views = list(schedule_views)
     if is_my_actions_page:
         department_rows = department_my_actions(all_schedule_views, all_bundle_views, pending_shipment_bundle,
-            staffing_contracts_by_session, today=today)
+            staffing_contracts_by_session, today=today, year=selected_year)
         department_rows = sort_department_my_actions(department_rows, department_actions_sort, department_actions_order)
 
         if _count_only:
@@ -19588,7 +19611,7 @@ def pre_session_control_tower(_count_only=False):
         department_actions_query=department_actions_query,
         department_actions_overdue=department_actions_overdue,
         department_actions_section=department_actions_section,
-        department_actions_sections=[(key, MY_ACTION_SECTIONS[key]) for key in ("schedule", "staffing", "packages", "shipments", "logistics", "finance", "sinapsis", "attendance", "return_package", "submitted_exams")],
+        department_actions_sections=[(key, MY_ACTION_SECTIONS[key]) for key in ("schedule", "staffing", "packages", "shipments", "logistics", "finance", "sinapsis", "attendance", "return_package", "submitted_exams", "digitalisation_shipment", "digitalisation_bundling")],
         department_actions_sort=department_actions_sort,
         department_actions_order=department_actions_order,
         department_actions_count=department_my_actions_count(department_all_rows) if is_my_actions_page else None,

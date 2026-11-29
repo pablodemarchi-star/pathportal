@@ -44,6 +44,7 @@
   const row=state=>document.querySelectorAll(`[data-return-package-open][data-session-id="${state.id}"]`).forEach(button=>{
     const tableRow=button.closest('[data-post-row]');
     if(tableRow){
+      tableRow.dataset.arrivalSort=state.estimated?state.estimated.split('/').reverse().join('-'):'9999-12-31';
       tableRow.dataset.returnPackageDue=state.action_due?'1':'0';
       tableRow.dataset.submittedExamsDue=state.submitted_action?.active?'1':'0';
       const departments=tableRow.querySelector('[data-post-department]');departments.replaceChildren();
@@ -54,7 +55,7 @@
       if(state.submitted_action?.active){const task=state.submitted_action;submittedAction.append(make('span',task.description));if(task.overdue)submittedAction.append(make('span','Overdue','bundle-action-overdue-chip'));}
       const action=tableRow.querySelector('[data-return-package-action]');action.replaceChildren();
       if(state.action_due){action.append(make('span',state.action_description));if(state.overdue)action.append(make('span','Overdue','bundle-action-overdue-chip'));}
-      window.syncPostActionDepartments?.(tableRow);
+      window.syncPostActionDepartments?.(tableRow);window.sortPostRows?.();
     }
     const chip=button.querySelector('[data-rp-gate]');gate(chip,state.gate);
     button.querySelector('[data-rp-estimate]').textContent=state.estimated||'—';

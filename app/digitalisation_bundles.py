@@ -34,6 +34,54 @@ def session_data(records):
         format=record.format,arrival=formatted(arrivals.get(record.id)),arrival_iso=arrivals[record.id].isoformat() if arrivals.get(record.id) else '') for record in records}
 
 
+def shipment_alert(bundle,today=None):
+    from app.return_package import local_today
+    from app.routes import argentina_subtract_business_days
+    from flask import url_for
+    if bundle.deleted or bundle.shipped_at:return None
+    today=today or local_today();due=bundle.shipment_date
+    if today<argentina_subtract_business_days(due,3):return None
+    overdue=today>due
+    if overdue:color='red';message=f'Bundle {code(bundle)} should have been shipped by {formatted(due)}'
+    elif today==due:color='red';message=f'Bundle {code(bundle)} must be shipped today.'
+    else:
+        color='yellow' if today>=argentina_subtract_business_days(due,1) else 'green'
+        message=f'Bundle {code(bundle)} must be shipped by {formatted(due)}.'
+    return dict(id=bundle.id,code=code(bundle),year=bundle.year,date=formatted(due),date_iso=due.isoformat(),color=color,message=message,overdue=overdue,department='LOGISTICS',
+        href=url_for('staff.pre_session_control_tower',view='post',session_year=bundle.year,open_digitalisation=bundle.id) if has_request_context() else f'/pre-session-control-tower?view=post&session_year={bundle.year}&open_digitalisation={bundle.id}')
+
+
+def shipment_alerts(year,today=None):
+    bundles=m.DigitalisationBundle.query.filter_by(year=year,deleted=False).filter(m.DigitalisationBundle.shipped_at.is_(None)).all()
+    alerts=[value for bundle in bundles if (value:=shipment_alert(bundle,today))]
+    return sorted(alerts,key=lambda item:(not item['overdue'],item['date_iso'],item['id']))
+
+
+@bp.get('/pre-session-control-tower/post/digitalisation-bundling/alerts')
+@login_required
+def alert_listing():
+    from app.routes import require_menu_view
+    require_menu_view('pre_session_control_tower')
+    try:year=year_value()
+    except ValueError as error:return jsonify(ok=False,error=str(error)),400
+    return jsonify(ok=True,alerts=shipment_alerts(year))
+
+
+def ship_readiness(bundle,members):
+    from app.return_package import local_today,presentation as package_presentation
+    from app.package_review import presentation as review_presentation
+    reasons=[]
+    if not (bundle.shipment_address or '').strip():reasons.append('Configure Shipment address before confirming Shipped.')
+    if not members:reasons.append('Add at least one session.')
+    if local_today()<bundle.shipment_date:reasons.append('Shipment date has not been reached.')
+    for item in members:
+        record=db.session.get(m.ExamSession,item['id'])
+        package=package_presentation(record,history=False)
+        review=review_presentation(record,package['gate']=='UNBLOCKED',False)
+        if package['gate']!='UNBLOCKED' or not review['completed']:reasons.append(item['name']+': complete every Return package section and add all modules to this bundle.')
+    return reasons
+
+
 def bundle_data(bundle,members=None):
     if members is None:
         ids=[item.exam_session_id for item in m.DigitalisationBundleSession.query.filter_by(bundle_id=bundle.id).all()]
@@ -44,8 +92,10 @@ def bundle_data(bundle,members=None):
     incompatible=any(item['format']!='Onsite' or item['year']!=bundle.year for item in members)
     early=bool(latest and bundle.shipment_date.isoformat()<latest)
     warning='Configure Estimated arrival date for every session in this bundle.' if missing else 'Remove sessions that no longer belong to this Onsite session year.' if incompatible else 'Shipment date is earlier than the latest Estimated arrival date. Update Shipment date.' if early else ''
-    revision=hashlib.sha256(json.dumps([bundle.revision,bundle.deleted,bundle.shipment_date.isoformat(),members],sort_keys=True).encode()).hexdigest()
-    return dict(id=bundle.id,code=code(bundle),year=bundle.year,shipment_date=formatted(bundle.shipment_date),shipment_iso=bundle.shipment_date.isoformat(),
+    revision=hashlib.sha256(json.dumps([bundle.revision,bundle.deleted,str(bundle.shipped_at),bundle.shipment_date.isoformat(),bundle.shipment_address,members],sort_keys=True).encode()).hexdigest()
+    ship_reasons=[] if bundle.shipped_at else ship_readiness(bundle,members)
+    if warning:ship_reasons.insert(0,warning)
+    return dict(shipment_address=bundle.shipment_address or '',shipped=bool(bundle.shipped_at),can_ship=not bundle.shipped_at and not ship_reasons,ship_reasons=ship_reasons,id=bundle.id,code=code(bundle),year=bundle.year,shipment_date=formatted(bundle.shipment_date),shipment_iso=bundle.shipment_date.isoformat(),
         minimum_date=formatted(date.fromisoformat(latest)) if latest else '',minimum_iso=latest,needs_review=bool(warning),warning=warning,
         revision=revision,sessions=members)
 
@@ -65,9 +115,9 @@ def state(year):
     sessions=[]
     for record in records:
         item=dict(data[record.id]);owner=known.get(memberships.get(record.id))
-        item.update(bundle_id=owner['id'] if owner else None,bundle_code=owner['code'] if owner else '',owner_revision=owner['revision'] if owner else '',can_assign=bool(item['arrival_iso']))
+        item.update(bundle_id=owner['id'] if owner else None,bundle_code=owner['code'] if owner else '',bundle_shipped=bool(owner and owner['shipped']),owner_revision=owner['revision'] if owner else '',can_assign=bool(item['arrival_iso'] and not owner))
         sessions.append(item)
-    return dict(year=year,can_edit=bool(has_request_context() and user_can_edit('pre_session_control_tower')),sessions=sessions,bundles=[known[bundle.id] for bundle in bundles if bundle.year==year])
+    return dict(alerts=shipment_alerts(year),year=year,can_edit=bool(has_request_context() and user_can_edit('pre_session_control_tower')),sessions=sessions,bundles=[known[bundle.id] for bundle in bundles if bundle.year==year])
 
 
 def lock_year(year):
@@ -114,7 +164,7 @@ def manage():
     try:
         counter=lock_year(year)
         action=request.form.get('action')
-        if action not in {'create','move','remove','date','delete'}:raise ValueError('Select a valid bundling action.')
+        if action not in {'create','move','remove','date','address','delete','ship'}:raise ValueError('Select a valid bundling action.')
         request_key=request.form.get('request_key','')
         if request_key and not re.fullmatch(r'[A-Za-z0-9-]{16,100}',request_key):raise ValueError('Invalid bundle creation request.')
         if action=='create' and request_key:
@@ -140,9 +190,20 @@ def manage():
             item=locked.get(ident)
             if not item or item.deleted or revisions.get(str(ident))!=bundle_data(item)['revision']:
                 db.session.rollback();return jsonify(ok=False,error='Bundle details changed. Review the latest dates and try again.',state=state(year)),409
+        if any(item.shipped_at for item in locked.values()):raise ValueError('Shipped bundles are locked. Their shipment date and session assignments cannot be changed.')
         target=locked.get(target_id)
         if action!='create' and (not target or target.year!=year):raise ValueError('Select a bundle from the current session year.')
-        if action in {'create','move'}:
+        if action=='ship':
+            view=bundle_data(target)
+            if not view['can_ship']:raise ValueError(' '.join(view['ship_reasons']))
+            if request.form.get('confirmed')!='1':raise ValueError('Reconfirm that this bundle has been shipped.')
+            from app.digitalisation_process import create_rows
+            create_rows(target)
+            from datetime import timezone
+            target.shipped_at=datetime.now(timezone.utc);target.shipped_by=session.get('user');target.revision+=1
+            audit(target,'shipped',shipment_date=target.shipment_date)
+        elif action in {'create','move'}:
+            if owners:raise ValueError('Remove assigned sessions from their current bundle before assigning them again.')
             if not selected:raise ValueError('Select at least one session.')
             shipment=parse(request.form.get('shipment_date',''))
             existing_ids=[item.exam_session_id for item in m.DigitalisationBundleSession.query.filter_by(bundle_id=target.id).all()] if target else []
@@ -167,6 +228,11 @@ def manage():
                 else:db.session.add(m.DigitalisationBundleSession(exam_session_id=record.id,bundle_id=target.id))
             for ident in changed_sources:locked[ident].revision+=1
             audit(target,'group_sessions',session_ids=selected,shipment_date=shipment)
+        elif action=='address':
+            address=request.form.get('shipment_address','').strip()
+            if len(address)>2000:raise ValueError('Shipment address must not exceed 2,000 characters.')
+            audit(target,'shipment_address',previous=target.shipment_address,new=address)
+            target.shipment_address=address;target.revision+=1
         elif action=='date':
             shipment=parse(request.form.get('shipment_date',''))
             member_ids=[item.exam_session_id for item in m.DigitalisationBundleSession.query.filter_by(bundle_id=target.id).all()]

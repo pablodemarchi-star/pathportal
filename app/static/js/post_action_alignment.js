@@ -1,5 +1,6 @@
 /* Keep the department for each task aligned with its description's full height. */
 (() => {
+  window.sortPostRows=()=>{const table=document.querySelector('[data-post-sort-arrival]');if(!table)return;const body=table.querySelector('tbody');const rows=[...body.querySelectorAll('[data-post-row]')];rows.sort((a,b)=>Number(a.dataset.attendanceComplete)-Number(b.dataset.attendanceComplete)||(a.dataset.attendanceComplete==='1'?a.dataset.arrivalSort.localeCompare(b.dataset.arrivalSort):0)||Number(a.dataset.postOriginalOrder)-Number(b.dataset.postOriginalOrder));rows.forEach(row=>body.append(row));};
   const slots=['attendance','receipt','submitted'];
   const selectors={'attendance':'[data-post-action]','receipt':'[data-return-package-action]','submitted':'[data-submitted-exams-action]'};
   const align=row=>{

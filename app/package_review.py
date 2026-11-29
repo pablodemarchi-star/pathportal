@@ -73,6 +73,28 @@ def discrepancy_data(item):
 
 
 
+def clear_additions(session_id,key=None):
+    query=m.DigitalisationAddition.query.filter_by(exam_session_id=session_id)
+    if key:query=query.filter_by(module_group=key)
+    for item in query.all():db.session.delete(item)
+
+
+def addition_data(record,key,points):
+    membership=db.session.get(m.DigitalisationBundleSession,record.id)
+    bundle=db.session.get(m.DigitalisationBundle,membership.bundle_id) if membership else None
+    if bundle and bundle.deleted:bundle=None
+    saved=m.ReturnPackageReview.query.filter_by(exam_session_id=record.id,module_group=key).first()
+    signatures=[(point.step_no,point.status,point.source_signature,point.reset_required) for point in m.ReturnPackageReviewPoint.query.filter_by(review_id=saved.id).order_by(m.ReturnPackageReviewPoint.step_no).all()] if saved else []
+    signature=digest(signatures)
+    addition=db.session.get(m.DigitalisationAddition,(record.id,key))
+    ready=len(points)==7 and all(point['status']=='Checked' for point in points)
+    added=bool(ready and bundle and addition and addition.bundle_id==bundle.id and addition.signature==signature)
+    from app.digitalisation_bundles import code
+    return dict(bundle_id=bundle.id if bundle else None,bundle_code=code(bundle) if bundle else '',added=added,signature=signature,
+        can_add=bool(ready and bundle and not added),shipped=bool(bundle and bundle.shipped_at),
+        revision=digest([signature,bundle.id if bundle else None,bundle.revision if bundle else 0,added]))
+
+
 def review_data(record,key,unlocked,can_edit):
     evidence=source(record,key)
     control=m.ReturnPackageReview.query.filter_by(exam_session_id=record.id,module_group=key).first()
@@ -96,12 +118,13 @@ def review_data(record,key,unlocked,can_edit):
             discrepancies=[discrepancy_data(item) for item in rows],
             history=[dict(payload=json.loads(item.payload or '{}'),note=item.note,by=item.created_by or 'System',date=item.created_at.isoformat()) for item in events if item.step_no==number]))
         previous_checked=previous_checked and status=='Checked'
-    return dict(key=key,label=LABELS[key],modules=groups(record)[key],points=points,files=evidence['files'],no_absents=evidence['no_absents'],source_ready=evidence['ready'],total=evidence['total'],checked=sum(item['status']=='Checked' for item in points))
+    addition=addition_data(record,key,points)
+    return dict(addition=addition,key=key,label=LABELS[key],modules=groups(record)[key],points=points,files=evidence['files'],no_absents=evidence['no_absents'],source_ready=evidence['ready'],total=evidence['total'],checked=sum(item['status']=='Checked' for item in points))
 
 
 def presentation(record,unlocked,can_edit):
     controls=[review_data(record,key,unlocked,can_edit) for key in groups(record)]
-    return dict(enabled=unlocked,can_edit=can_edit,completed=False,started=any(item['checked'] or any(point['discrepancies'] for point in item['points']) for item in controls),
+    return dict(enabled=unlocked,can_edit=can_edit,completed=bool(controls and all(item['addition']['added'] for item in controls)),started=any(item['checked'] or any(point['discrepancies'] for point in item['points']) for item in controls),
         controls=controls,staff=staff_options(record),url=f'/pre-session-control-tower/post/sessions/{record.id}/package-review')
 
 
@@ -110,6 +133,7 @@ def audit(control,number,note,payload=None):
 
 
 def cascade_reset(control,start,reason):
+    clear_additions(control.exam_session_id,control.module_group)
     for point in m.ReturnPackageReviewPoint.query.filter(m.ReturnPackageReviewPoint.review_id==control.id,m.ReturnPackageReviewPoint.step_no>=start).all():
         before=point.status
         point.status='Pending';point.reset_required=True;point.reset_reason=reason
@@ -131,6 +155,18 @@ def update(session_id):
         record=m.ExamSession.query.filter_by(id=session_id,format='Onsite').with_for_update().first_or_404()
         unlocked=package_presentation(record,history=False)['gate']=='UNBLOCKED'
         key=request.form.get('group');number=request.form.get('step',type=int);action=request.form.get('action')
+        if key in groups(record) and action=='add_to_bundle':
+            column=review_data(record,key,unlocked,True);addition=column['addition']
+            if not unlocked or not column['source_ready'] or not addition['can_add']:return jsonify(ok=False,error='Complete all seven points and assign a digitalisation bundle first.'),403
+            if request.form.get('revision')!=addition['revision']:return jsonify(ok=False,error='The review or bundle assignment changed. Review the current information and try again.'),409
+            item=db.session.get(m.DigitalisationAddition,(record.id,key))
+            if item is None:item=m.DigitalisationAddition(exam_session_id=record.id,module_group=key);db.session.add(item)
+            item.bundle_id=addition['bundle_id'];item.signature=addition['signature'];item.added_by=session.get('user')
+            from datetime import datetime,timezone
+            item.added_at=datetime.now(timezone.utc)
+            control=m.ReturnPackageReview.query.filter_by(exam_session_id=record.id,module_group=key).one()
+            audit(control,7,'Module added to digitalisation bundle '+addition['bundle_code']+'.')
+            db.session.commit();return jsonify(ok=True,review=presentation(record,unlocked,True))
         if key not in groups(record) or number not in range(1,8):raise ValueError('Select an enabled module and a valid review point.')
         current=next(item for item in review_data(record,key,unlocked,True)['points'] if item['number']==number)
         if not (current['can_reopen'] if action=='reopen' else current['can_edit']):
@@ -210,6 +246,7 @@ def reset_after_source_changes(unit,flush_context,instances):
         elif isinstance(obj,m.AttendanceInstitution) and obj in unit.deleted:
             for row in unit.query(m.AttendanceModule).filter_by(institution_id=obj.id).all():
                 if row.document_id:mark(obj.exam_session_id,module_group(row.module))
+        elif isinstance(obj,m.DigitalisationBundleSession):clear_additions(obj.exam_session_id)
         elif isinstance(obj,m.ReturnSubmittedExam) and changed(obj,['candidates']):totals.add(obj.exam_session_id)
         elif isinstance(obj,m.ExamSession) and obj not in unit.new and changed(obj,['modules']):
             for key in LABELS:mark(obj.id,key)

@@ -76,6 +76,12 @@ class DigitalisationBundlesTest(unittest.TestCase):
 
     def test_move_remove_delete_and_single_membership(self):
         first=self.create();second=self.create([self.peer_record.id])
+        self.assertFalse(next(item for item in self.state()['sessions'] if item['id']==self.record.id)['can_assign'])
+        response=self.post('move',ids=[self.record.id],bundle_id=second['id'],shipment_date='16/12/2026')
+        self.assertEqual(response.status_code,400,response.json)
+        self.assertEqual(self.post(ids=[self.record.id],shipment_date='16/12/2026').status_code,400)
+        self.assertEqual(self.post('remove',ids=[self.record.id],bundle_id=first['id']).status_code,200)
+        self.assertTrue(next(item for item in self.state()['sessions'] if item['id']==self.record.id)['can_assign'])
         response=self.post('move',ids=[self.record.id],bundle_id=second['id'],shipment_date='16/12/2026')
         self.assertEqual(response.status_code,200,response.json)
         self.assertEqual(m.DigitalisationBundleSession.query.filter_by(exam_session_id=self.record.id).count(),1)
@@ -106,9 +112,10 @@ class DigitalisationBundlesTest(unittest.TestCase):
 
     def test_move_validates_destination_latest_arrival_and_can_update_date_atomically(self):
         first=self.create(when='20/11/2026');second=self.create([self.peer_record.id])
+        self.assertEqual(self.post('remove',bundle_id=second['id'],ids=[self.peer_record.id]).status_code,200)
         invalid=self.post('move',bundle_id=first['id'],ids=[self.peer_record.id],shipment_date='20/11/2026')
         self.assertEqual(invalid.status_code,400)
-        self.assertEqual(db.session.get(m.DigitalisationBundleSession,self.peer_record.id).bundle_id,second['id'])
+        self.assertIsNone(db.session.get(m.DigitalisationBundleSession,self.peer_record.id))
         result=self.post('move',bundle_id=first['id'],ids=[self.peer_record.id],shipment_date='01/01/2027')
         self.assertEqual(result.status_code,200,result.json)
         self.assertEqual(result.json['state']['bundles'][0]['shipment_date'],'01/01/2027')
@@ -157,7 +164,7 @@ class DigitalisationBundlesTest(unittest.TestCase):
     def test_failed_creation_rolls_back_memberships_and_sequence(self):
         first=self.create()
         with patch.object(db.session,'commit',side_effect=RuntimeError('Database unavailable')):
-            failed=self.post(ids=[self.record.id,self.peer_record.id],shipment_date='20/12/2026')
+            failed=self.post(ids=[self.peer_record.id],shipment_date='20/12/2026')
         self.assertEqual(failed.status_code,500)
         self.assertEqual(len(self.state()['bundles']),1)
         self.assertEqual(db.session.get(m.DigitalisationBundleSession,self.record.id).bundle_id,first['id'])
@@ -175,3 +182,27 @@ class DigitalisationBundlesTest(unittest.TestCase):
         response=self.post('remove',bundle_id=bundle['id'],ids=[self.record.id])
         self.assertEqual(response.status_code,200,response.json)
         self.assertFalse(response.json['state']['bundles'][0]['needs_review'])
+
+    def test_address_edit_preserves_dates_sessions_and_rejects_stale_overwrite(self):
+        bundle=self.create([self.record.id,self.peer_record.id])
+        old_revision=bundle['revision']
+        changed=self.post('address',bundle_id=bundle['id'],shipment_address='  Destination\nStreet 123  ')
+        self.assertEqual(changed.status_code,200,changed.json)
+        updated=changed.json['state']['bundles'][0]
+        self.assertEqual(updated['shipment_address'],'Destination\nStreet 123')
+        self.assertEqual(updated['shipment_date'],bundle['shipment_date'])
+        self.assertEqual([item['id'] for item in updated['sessions']],[item['id'] for item in bundle['sessions']])
+        stale=self.post('address',bundle_id=bundle['id'],shipment_address='Overwritten',revisions=json.dumps({str(bundle['id']):old_revision}))
+        self.assertEqual(stale.status_code,409)
+        self.assertEqual(db.session.get(m.DigitalisationBundle,bundle['id']).shipment_address,updated['shipment_address'])
+
+    def test_existing_bundle_schema_upgrade_adds_empty_address_without_losing_data(self):
+        from sqlalchemy import text
+        from app.schema_migrations import migrate_final_checks_workflow
+        bundle=self.create()
+        db.session.execute(text('ALTER TABLE digitalisation_bundle DROP COLUMN shipment_address'));db.session.commit()
+        migrate_final_checks_workflow();migrate_final_checks_workflow();db.session.expire_all()
+        saved=db.session.get(m.DigitalisationBundle,bundle['id'])
+        self.assertEqual(saved.shipment_address,'')
+        self.assertEqual(saved.shipment_date,date(2026,12,15))
+        self.assertEqual(m.DigitalisationBundleSession.query.filter_by(bundle_id=saved.id).count(),1)

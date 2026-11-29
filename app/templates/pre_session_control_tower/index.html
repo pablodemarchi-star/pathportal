@@ -1854,6 +1854,7 @@
   </table>
 </section>
 {% elif is_my_actions_page %}
+<link rel="stylesheet" href="{{ url_for('static',filename='css/digitalisation_alerts.css',v='20261129-1') }}">
 <section class="table-wrap control-tower-table-wrap my-actions-workspace" aria-label="My actions">
   <table class="control-tower-table my-actions-table">
     <thead><tr>{{ department_actions_sort_header('session', 'Exam session') }}<th>Department</th>{{ department_actions_sort_header('description', 'Action description') }}{{ department_actions_sort_header('section', 'Section') }}</tr></thead>
@@ -1862,7 +1863,7 @@
         {% set view = action.view %}
         {% set session = action.session %}
         <tr data-my-action-section="{{ action.section }}" data-my-action-session="{{ session.id }}">
-          <td>{% for row_session in action.sessions %}<span class="shipment-summary-cell bundle-session-name-cell control-tower-session-name-cell">
+          <td>{% if action.section=='digitalisation_shipment' %}<span class="shipment-summary-cell"><strong>Bundle {{ view.digitalisation_alert.code }}</strong><small>Shipment {{ view.digitalisation_alert.date }}</small></span>{% endif %}{% for row_session in action.sessions if action.section!='digitalisation_shipment' or row_session.id>0 %}<span class="shipment-summary-cell bundle-session-name-cell control-tower-session-name-cell">
             <strong>{{ row_session.exam_session_name }}</strong>
             {{ session_concat_indicator(row_session.id) }}
             <small class="bundle-session-date">{{ row_session.session_date|session_date }}</small>
@@ -1871,7 +1872,11 @@
           <td>{{ bundle_detail_departments_cell(action.actions|default([action])) }}</td>
           <td>{{ bundle_detail_action_descriptions_cell(action.actions|default([action])) }}</td>
           <td>
-            {% if action.section=='submitted_exams' %}
+            {% if action.section=='digitalisation_bundling' %}
+              <a class="contextual-cell-trigger" href="{{ url_for('staff.pre_session_control_tower',view='post',session_year=view.digitalisation_bundling_year,open_digitalisation='all') }}"><strong class="my-action-section-label">Digitalisation bundling ↗</strong></a>
+            {% elif action.section=='digitalisation_shipment' %}
+              <a class="contextual-cell-trigger" href="{{ view.digitalisation_alert.href }}"><strong class="my-action-section-label">Digitalisation bundling ↗</strong><span class="dsa-section-chip dsa-{{ view.digitalisation_alert.color }}">{{ view.digitalisation_alert.code }} · Shipment {{ view.digitalisation_alert.date }}</span></a>
+            {% elif action.section=='submitted_exams' %}
               <a class="contextual-cell-trigger" href="{{ url_for('staff.pre_session_control_tower',view='post',session_year=session.session_date.year,open_return_package=session.id) }}"><strong class="my-action-section-label">Submitted exam records ↗</strong>{{ return_package_gate(view.return_package.gate) }}<span class="workflow-deadline-chip workflow-deadline-{{ view.return_package.submitted_action.deadline_status }}">Deadline {{ view.return_package.submitted_action.deadline }}</span></a>
             {% elif action.section=='return_package' %}
               <a class="contextual-cell-trigger" href="{{ url_for('staff.pre_session_control_tower',view='post',session_year=session.session_date.year,open_return_package=session.id) }}"><strong class="my-action-section-label">Return package ↗</strong>{{ return_package_gate(view.return_package.gate) }}<small>Estimated arrival date: {{ view.return_package.estimated }}</small></a>

@@ -1,0 +1,83 @@
+(() => {
+  const root=document.querySelector('[data-digital-process]');if(!root)return;
+  const external=root.dataset.external==='1',opener=document.querySelector('[data-digital-process-open]');
+  const nav=root.querySelector('[data-dpp-bundles]'),body=root.querySelector('[data-dpp-rows]'),feedback=root.querySelector('[data-dpp-feedback]'),reopen=root.querySelector('[data-dpp-reopen-dialog]');
+  let state,selected,pending=0,serial=Promise.resolve(),epoch=0,reading=false,reopenId;
+  const busy=new Set(),errors=new Map();
+  const make=(tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n;};
+  const inform=(text,error=false)=>{feedback.textContent=text;feedback.classList.toggle('is-error',error);};
+  const getRow=id=>state?.bundles.flatMap(bundle=>bundle.rows).find(row=>row.id===id);
+  const badge=status=>make('span',status,'dpp-status '+(status==='Completed'?'is-completed':'is-pending'));
+  const request=async(url,options={})=>{
+    const response=await fetch(url,{cache:'no-store',headers:{Accept:'application/json'},...options});let result;
+    try{result=await response.json();}catch(_){throw new Error(external&&response.status===404?'This portal link is no longer available. Please contact Path Examinations.':'The record could not be loaded. Please retry.');}
+    if(!response.ok||!result.ok){const error=new Error(result.error||'The record could not be saved.');error.row=result.row;throw error;}return result;
+  };
+  const setRow=row=>{for(const bundle of state.bundles){const index=bundle.rows.findIndex(item=>item.id===row.id);if(index>=0){bundle.rows[index]=row;bundle.status=bundle.rows.every(item=>item.status==='Completed')?'Completed':'Pending';}}};
+  const render=()=>{
+    if(!state)return;nav.replaceChildren();body.replaceChildren();
+    if(!state.bundles.some(bundle=>bundle.id===selected))selected=state.bundles[0]?.id;
+    for(const bundle of state.bundles){const button=make('button',undefined,'dpp-bundle'+(bundle.id===selected?' is-active':''));button.type='button';button.setAttribute('aria-pressed',String(bundle.id===selected));button.append(make('strong',bundle.code),badge(bundle.status),make('small','Shipment '+bundle.shipment_date));button.addEventListener('click',()=>{selected=bundle.id;render();});nav.append(button);}
+    const bundle=state.bundles.find(item=>item.id===selected),heading=root.querySelector('[data-dpp-heading]');heading.replaceChildren();
+    if(!bundle){heading.append(make('h3','No shipped bundles yet'),make('p','Bundles appear here after the internal team confirms Shipped.'));}
+    else{heading.append(make('h3',bundle.code),badge(bundle.status),make('span',bundle.rows.filter(row=>row.status==='Completed').length+'/'+bundle.rows.length+' rows completed · Shipment '+bundle.shipment_date));}
+    for(const row of bundle?.rows||[]){
+      const tr=make('tr',undefined,row.status==='Completed'?'is-completed':'');
+      const cell=(...nodes)=>{const td=make('td');td.append(...nodes);tr.append(td);return td;};
+      cell(make('strong',row.name),make('small',row.date));cell(make('span',row.module,'dpp-module'));
+      const submitted=cell();row.submitted.forEach(file=>{const link=make('a',file.name,'dpp-submitted');link.href=file.url;link.target='_blank';link.rel='noopener noreferrer';submitted.append(link);});
+      const folder=cell();if(row.folder){const link=make('a','Access folder ↗','dpp-folder');link.href=row.folder;link.target='_blank';link.rel='noopener noreferrer';folder.append(link);}else folder.append(make('small','Not configured'));
+      for(const kind of ['marking','results']){
+        const td=cell();
+        for(const file of row[kind]){
+          const line=make('div',undefined,'dpp-file');const link=make('a',file.name);link.href=file.url;link.target='_blank';link.rel='noopener noreferrer';line.append(link);
+          if(row.can_edit){
+            const replace=make('button','↻','dpp-file-action');replace.type='button';replace.disabled=busy.has(row.id);replace.setAttribute('aria-label','Replace '+file.name);
+            const picker=make('input');picker.type='file';picker.accept='.xlsx,.xls';picker.hidden=true;picker.addEventListener('change',()=>{const files=[...picker.files];if(files.length&&confirm('Replace '+file.name+'? The previous file will be moved to the Drive trash.'))upload(row,kind,files,'replace',file.id);});replace.addEventListener('click',()=>picker.click());line.append(replace,picker);
+            const remove=make('button','×','dpp-file-action');remove.type='button';remove.disabled=busy.has(row.id);remove.setAttribute('aria-label','Delete '+file.name);remove.addEventListener('click',()=>{if(confirm('Delete '+file.name+'? It will be moved to the Drive trash.'))enqueue(row.id,{action:'delete',kind,file_id:file.id,confirmed:'1'});});line.append(remove);
+          }td.append(line);
+        }
+        if(row.can_edit){const drop=make('label',undefined,'dpp-drop');drop.append(make('strong','+ Upload Excel'),make('small','Drop files or click to browse'));
+          const input=make('input');input.type='file';input.accept='.xlsx,.xls';input.multiple=true;input.disabled=busy.has(row.id);input.setAttribute('aria-label',(kind==='marking'?'Marking record':'Results record')+' — '+row.name+' — '+row.module);input.addEventListener('change',()=>upload(row,kind,[...input.files]));drop.append(input);
+          ['dragenter','dragover'].forEach(type=>drop.addEventListener(type,event=>{event.preventDefault();if(!busy.has(row.id))drop.classList.add('is-over');}));['dragleave','drop'].forEach(type=>drop.addEventListener(type,event=>{event.preventDefault();drop.classList.remove('is-over');}));drop.addEventListener('drop',event=>{if(!busy.has(row.id))upload(row,kind,[...event.dataTransfer.files]);});td.append(drop);
+        }
+      }
+      const controls=cell();const select=make('select');select.setAttribute('aria-label','Sinapsis results — '+row.name+' — '+row.module);
+      for(const status of ['Pending','Completed']){const option=make('option',status);option.value=status;if(status==='Completed')option.disabled=!row.can_complete;select.append(option);}select.value=row.status;select.disabled=!row.can_edit||busy.has(row.id);select.addEventListener('change',()=>{if(select.value==='Completed')enqueue(row.id,{action:'complete'});});controls.append(select);
+      if(!external&&row.can_reopen){const button=make('button',row.status==='Completed'?'Reopen':'External access','dpp-reopen');button.type='button';button.disabled=busy.has(row.id);button.addEventListener('click',()=>{reopenId=row.id;reopen.querySelector('[data-dpp-reopen-name]').textContent=row.name+' · '+row.module;reopen.querySelector('[data-dpp-reopen-external]').checked=false;reopen.showModal();});controls.append(button);}
+      if(!external&&row.status==='Pending'&&!row.external_open)controls.append(make('small','External portal: locked'));
+      if(busy.has(row.id))controls.append(make('small','Saving…','dpp-save'));
+      const error=errors.get(row.id);if(error){controls.append(make('small',error.message,'dpp-error'));if(error.retry&&row.can_edit){const retry=make('button','Retry','dpp-reopen');retry.type='button';retry.disabled=busy.has(row.id);retry.addEventListener('click',error.retry);controls.append(retry);}}
+      body.append(tr);
+    }
+    if(!external){const share=state.share;root.querySelector('[data-dpp-share-url]').value=share?.url||'';root.querySelector('[data-dpp-share-state]').textContent=share?.enabled?'Active':'Inactive';root.querySelector('[data-dpp-copy]').disabled=!share?.enabled||pending>0;
+      root.querySelectorAll('[data-dpp-share-action]').forEach(button=>{button.disabled=!state.can_edit||pending>0;button.hidden=button.dataset.dppShareAction==='generate'?share?.enabled:!share?.enabled;});}
+  };
+  const enqueue=(id,fields,files=[],requestKey=crypto.randomUUID())=>{
+    if(busy.has(id))return Promise.resolve(false);pending++;epoch++;busy.add(id);errors.delete(id);render();inform('Saving…');
+    const job=serial.then(async()=>{
+      try{const body=new FormData();body.set('csrf_token',root.dataset.csrf);body.set('revision',getRow(id).revision);body.set('request_key',requestKey);for(const [key,value] of Object.entries(fields))body.set(key,value);files.forEach(file=>body.append('documents',file));const result=await request(root.dataset.rowBase.replace('__row__',encodeURIComponent(id)),{method:'POST',body});setRow(result.row);inform('Saved');return true;}
+      catch(error){if(error.row)setRow(error.row);errors.set(id,{message:error.message,retry:()=>enqueue(id,fields,files,requestKey)});inform(error.message,true);return false;}
+      finally{pending--;epoch++;busy.delete(id);render();}
+    });serial=job.then(()=>{});return job;
+  };
+  const upload=(row,kind,files,action='upload',fileId='')=>{
+    if(!files.length)return;if(files.some(file=>!(/\.(xlsx|xls)$/i.test(file.name)))||action==='replace'&&files.length!==1){errors.set(row.id,{message:'Select Excel files (.xlsx or .xls); replacement requires one file.'});render();return;}
+    enqueue(row.id,{action,kind,file_id:fileId,confirmed:action==='replace'?'1':''},files);
+  };
+  const load=async()=>{const token=++epoch;inform('Loading shipped bundles…');try{const result=await request(root.dataset.api);if(token===epoch&&(external||root.open)){state=result.state;render();inform('');}}catch(error){if(token===epoch)inform(error.message,true);}};
+  if(opener)opener.addEventListener('click',()=>{if(root.open)return;root.showModal();load();});else load();
+  if(!external){
+    root.querySelector('[data-dpp-copy]').addEventListener('click',async()=>{try{await navigator.clipboard.writeText(state.share.url);inform('Link copied');}catch(_){root.querySelector('[data-dpp-share-url]').select();inform('Select and copy the external link.');}});
+    root.querySelectorAll('[data-dpp-share-action]').forEach(button=>button.addEventListener('click',()=>{
+      if(pending)return;const action=button.dataset.dppShareAction;if(action!=='generate'&&!confirm('The current external link will stop working. Continue?'))return;
+      pending++;epoch++;render();inform('Saving…');
+      const task=serial.then(async()=>{try{const body=new FormData();body.set('csrf_token',root.dataset.csrf);body.set('action',action);body.set('year',root.dataset.year);const result=await request(root.dataset.shareApi,{method:'POST',body});state=result.state;inform('Saved');}catch(error){inform(error.message,true);}finally{pending--;epoch++;render();}});serial=task.then(()=>{});
+    }));
+    const close=()=>{if(pending){inform('Saving… Please wait.');return;}epoch++;root.close();};root.querySelector('[data-dpp-close]').addEventListener('click',close);root.addEventListener('cancel',event=>{event.preventDefault();close();});root.addEventListener('click',event=>{if(event.target!==root)return;const r=root.getBoundingClientRect();if(event.clientX<r.left||event.clientX>r.right||event.clientY<r.top||event.clientY>r.bottom)close();});
+  }
+  const closeReopen=()=>{if(!pending)reopen.close();};reopen.querySelector('[data-dpp-reopen-cancel]').addEventListener('click',closeReopen);reopen.querySelector('[data-dpp-reopen-close]').addEventListener('click',closeReopen);reopen.addEventListener('click',event=>{if(event.target!==reopen)return;const r=reopen.getBoundingClientRect();if(event.clientX<r.left||event.clientX>r.right||event.clientY<r.top||event.clientY>r.bottom)closeReopen();});reopen.addEventListener('cancel',event=>{if(pending)event.preventDefault();});
+  reopen.querySelector('[data-dpp-reopen-form]').addEventListener('submit',async event=>{event.preventDefault();if(pending)return;const ok=await enqueue(reopenId,{action:'reopen',external_open:reopen.querySelector('[data-dpp-reopen-external]').checked?'1':'0'});if(ok)reopen.close();});
+  const refresh=async()=>{if(pending||reading||document.hidden||opener&&!root.open||reopen.open)return;reading=true;const token=epoch;try{const result=await request(root.dataset.api);if(!pending&&epoch===token){state=result.state;render();}}catch(_){ }finally{reading=false;}};
+  setInterval(refresh,30000);window.addEventListener('focus',refresh);window.addEventListener('beforeunload',event=>{if(pending){event.preventDefault();event.returnValue='';}});
+})();

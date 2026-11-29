@@ -1,0 +1,3 @@
+<aside class="dsa-alerts" data-digitalisation-alerts data-url="{{ url_for('digitalisation_bundles.alert_listing',year=selected_year) }}" aria-label="Digitalisation shipment reminders" aria-live="polite"{% if not shipment_alerts %} hidden{% endif %}>
+{% for alert in shipment_alerts %}<a class="dsa-alert dsa-{{ alert.color }}" href="{{ alert.href }}" data-dsa-bundle="{{ alert.id }}"><span class="responsible-chip users-department-chip">LOGISTICS</span><strong>{{ alert.message }}</strong>{% if alert.overdue %}<span class="bundle-action-overdue-chip">Overdue</span>{% endif %}<span class="dsa-arrow" aria-hidden="true">↗</span></a>{% endfor %}
+</aside>
