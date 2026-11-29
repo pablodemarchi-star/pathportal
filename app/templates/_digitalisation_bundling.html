@@ -1,0 +1,16 @@
+<dialog class="pa-dialog dbd-dialog" data-digitalisation-dialog data-year="{{ selected_year }}" data-csrf="{{ csrf_token }}" aria-labelledby="dbd-title">
+  <header class="pa-header dbd-header"><div><p class="eyebrow">EXAM OPERATIONS <span>ONSITE · {{ selected_year }}</span></p><h2 id="dbd-title">Digitalisation bundling</h2><p>Organise exam sessions into shipments for the correction company.</p></div><button type="button" class="icon-button" data-dbd-close aria-label="Close digitalisation bundling">×</button></header>
+  <div class="dbd-toolbar"><span class="dbd-autosave-label">Changes save automatically</span><p data-dbd-status role="status" aria-live="polite"></p></div>
+  <div class="pa-body dbd-body" data-dbd-body hidden>
+    <section class="dbd-session-panel"><header class="dbd-panel-header"><div class="dbd-panel-title"><span class="dbd-step">01</span><div><h3>Select exam sessions</h3><p>Choose the sessions you want to group.</p></div></div><span class="dbd-counter" data-dbd-selected>0 selected</span></header>
+      <label class="dbd-search"><span class="rp-visually-hidden">Search sessions</span><input type="search" data-dbd-search placeholder="Search exam sessions…" autocomplete="off"></label>
+      <div class="dbd-list-head"><span>Exam session</span><span>Estimated arrival</span></div>
+      <div class="dbd-session-list" data-dbd-sessions></div>
+      <p class="dbd-hint"><span aria-hidden="true">ⓘ</span> A session needs an Estimated arrival date in Final checks before it can be added.</p>
+    </section>
+    <section class="dbd-bundle-panel"><header class="dbd-panel-header"><div class="dbd-panel-title"><span class="dbd-step">02</span><div><h3>Build your shipments</h3><p>Create a bundle or add sessions to an existing one.</p></div></div></header>
+      <div class="dbd-create"><div class="dbd-create-heading"><span class="dbd-plus" aria-hidden="true">+</span><div><strong>New digitalisation bundle</strong><p>Your bundle number will be assigned automatically.</p></div></div><div class="dbd-create-fields"><label>Shipment date <span aria-hidden="true">*</span><input type="text" data-dbd-create-date inputmode="numeric" placeholder="dd/mm/yyyy" maxlength="10" autocomplete="off" aria-required="true"></label><button type="button" class="primary-button" data-dbd-create>Create bundle</button></div><small data-dbd-create-help></small></div>
+      <div class="dbd-bundles" data-dbd-bundles></div>
+    </section>
+  </div>
+</dialog>

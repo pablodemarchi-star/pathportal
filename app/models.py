@@ -3288,3 +3288,82 @@ class ReturnSubmittedExam(db.Model):
     updated_by = db.Column(db.String(120), nullable=True)
     __table_args__ = (db.UniqueConstraint('exam_session_id','module',name='uq_return_submitted_exam_module'),
                       db.CheckConstraint('candidates IS NULL OR candidates >= 1', name='ck_return_submitted_candidates_positive'))
+
+
+class ReturnPackageReview(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    exam_session_id = db.Column(db.Integer, db.ForeignKey('exam_session.id'), nullable=False, index=True)
+    module_group = db.Column(db.String(10), nullable=False)
+    status = db.Column(db.String(30), nullable=False, default='Pending')
+    source_signature = db.Column(db.String(64), nullable=False, default='')
+    reset_required = db.Column(db.Boolean, nullable=False, default=False)
+    reset_reason = db.Column(db.Text, nullable=False, default='')
+    revision = db.Column(db.Integer, nullable=False, default=1)
+    __table_args__ = (db.UniqueConstraint('exam_session_id','module_group',name='uq_return_package_review_module'),)
+    __mapper_args__ = {'version_id_col': revision}
+
+
+class ReturnPackageDiscrepancy(db.Model):
+    step_no = db.Column(db.Integer, nullable=False, default=1, server_default='1')
+    id = db.Column(db.String(36), primary_key=True)
+    review_id = db.Column(db.Integer, db.ForeignKey('return_package_review.id'), nullable=False, index=True)
+    description = db.Column(db.Text, nullable=False)
+    sinapsis_changes = db.Column(db.String(30), nullable=False)
+    staff_json = db.Column(db.Text, nullable=False, default='[]')
+    notes = db.Column(db.Text, nullable=False, default='')
+    status = db.Column(db.String(30), nullable=False, default='In process')
+    deleted = db.Column(db.Boolean, nullable=False, default=False)
+    created_at = db.Column(db.DateTime(timezone=True), nullable=False, default=lambda: datetime.now(timezone.utc))
+
+
+class ReturnPackageReviewEvent(db.Model):
+    step_no = db.Column(db.Integer, nullable=False, default=1, server_default='1')
+    id = db.Column(db.Integer, primary_key=True)
+    review_id = db.Column(db.Integer, db.ForeignKey('return_package_review.id'), nullable=False, index=True)
+    note = db.Column(db.Text, nullable=False)
+    payload = db.Column(db.Text, nullable=False, default='{}')
+    created_by = db.Column(db.String(120), nullable=True)
+    created_at = db.Column(db.DateTime(timezone=True), nullable=False, default=lambda: datetime.now(timezone.utc))
+
+
+class ReturnPackageReviewPoint(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    review_id = db.Column(db.Integer, db.ForeignKey('return_package_review.id'), nullable=False, index=True)
+    step_no = db.Column(db.Integer, nullable=False)
+    status = db.Column(db.String(30), nullable=False, default='Pending')
+    source_signature = db.Column(db.String(64), nullable=False, default='')
+    reset_required = db.Column(db.Boolean, nullable=False, default=False)
+    reset_reason = db.Column(db.Text, nullable=False, default='')
+    __table_args__ = (db.UniqueConstraint('review_id','step_no',name='uq_return_package_review_point'),)
+
+
+class DigitalisationYearCounter(db.Model):
+    year = db.Column(db.Integer, primary_key=True)
+    last_number = db.Column(db.Integer, nullable=False, default=0)
+
+
+class DigitalisationBundle(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    year = db.Column(db.Integer, nullable=False, index=True)
+    number = db.Column(db.Integer, nullable=False)
+    shipment_date = db.Column(db.Date, nullable=False)
+    deleted = db.Column(db.Boolean, nullable=False, default=False)
+    revision = db.Column(db.Integer, nullable=False, default=1)
+    created_by = db.Column(db.String(120), nullable=True)
+    created_at = db.Column(db.DateTime(timezone=True), nullable=False, default=lambda: datetime.now(timezone.utc))
+    __table_args__ = (db.UniqueConstraint('year','number',name='uq_digitalisation_bundle_number'),)
+    __mapper_args__ = {'version_id_col': revision}
+
+
+class DigitalisationBundleSession(db.Model):
+    exam_session_id = db.Column(db.Integer, db.ForeignKey('exam_session.id',ondelete='CASCADE'), primary_key=True)
+    bundle_id = db.Column(db.Integer, db.ForeignKey('digitalisation_bundle.id'), nullable=False, index=True)
+
+
+class DigitalisationBundleEvent(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    bundle_id = db.Column(db.Integer, db.ForeignKey('digitalisation_bundle.id'), nullable=False, index=True)
+    action = db.Column(db.String(40), nullable=False)
+    payload = db.Column(db.Text, nullable=False, default='{}')
+    created_by = db.Column(db.String(120), nullable=True)
+    created_at = db.Column(db.DateTime(timezone=True), nullable=False, default=lambda: datetime.now(timezone.utc))

@@ -44,6 +44,7 @@ def version(members):
 def presentation(record, today=None, history=True):
     from app.routes import user_can_edit
     from app.submitted_exams import presentation as submitted_presentation, tracking as submitted_tracking
+    from app.package_review import presentation as review_presentation
     today = today or local_today()
     members = group(record)
     last_exam = max((item.session_date for item,_ in members if item.session_date), default=None)
@@ -72,6 +73,7 @@ def presentation(record, today=None, history=True):
         minimum_delay=formatted(max(today,estimate+timedelta(days=1))) if estimate else '',
         maximum_delay=formatted(date(min(last_exam.year+1,9999),12,31)) if last_exam else '',
         revision=version(members),history=events,
+        package_review=review_presentation(record,gate=='UNBLOCKED',bool(has_request_context() and user_can_edit('pre_session_control_tower'))) if history else None,
         submitted_action=submitted,
         submitted_exams=submitted_presentation(record,today=today) if history else None,
         sessions=[dict(id=item.id,name=item.exam_session_name,date=formatted(item.session_date)) for item,_ in members],

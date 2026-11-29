@@ -5,9 +5,11 @@
   const confirmation=document.querySelector('[data-rp-early-dialog]');
   const form=dialog.querySelector('[data-rp-update-form]');
   const choices=[...form.querySelectorAll('[data-rp-choice]')];
+  const review=window.PackageReview?.create(dialog,config);
   const submitted=window.ReturnSubmittedExams?.create(dialog,config,(latest,packageState)=>{if(current){
     current.submitted_action=latest.action;
     if(packageState){
+      if(packageState.package_review)review?.render(packageState.package_review);else review?.setGate(packageState.gate==='UNBLOCKED');
       Object.assign(current,{gate:packageState.gate,message:packageState.message,revision:packageState.revision});
       gate(dialog.querySelector('[data-rp-summary-gate]'),current.gate);
       dialog.querySelector('[data-rp-message]').textContent=current.message;
@@ -62,6 +64,7 @@
     button.querySelector('[data-rp-delayed]').hidden=!state.overdue;
   });
   const render=state=>{
+    review?.render(state.package_review);
     submitted?.render(state.submitted_exams);
     current=state;dialog.querySelector('.pa-body').hidden=false;
     dialog.querySelector('[data-return-package-title]').textContent=state.name;
@@ -91,7 +94,7 @@
     return result;
   };
   const load=async button=>{
-    if(dialog.open)return;clearTimeout(saveTimer);const sequence=++loadSequence;opener=button;submitted?.reset();current=null;dirty=false;form.reset();
+    if(dialog.open)return;clearTimeout(saveTimer);const sequence=++loadSequence;opener=button;review?.reset();submitted?.reset();current=null;dirty=false;form.reset();
     dialog.querySelector('[data-return-package-title]').textContent=button.dataset.sessionName;
     dialog.querySelector('[data-return-package-context]').textContent=button.dataset.sessionContext;
     form.querySelector('fieldset').disabled=true;
@@ -137,22 +140,22 @@
     if(event.target.matches('input[type="text"]'))event.target.value=event.target.value.replace(/\D/g,'').slice(0,8).replace(/^(\d{2})(\d)/,'$1/$2').replace(/^(\d{2}\/\d{2})(\d)/,'$1/$2');
     dirty=true;scheduleSave();
   });
-  const close=()=>{if(busy||submitted?.isBusy())return;if((dirty||submitted?.hasPending())&&!confirm('Close Return package? Your unsaved entries will be discarded.'))return;clearTimeout(saveTimer);dialog.close();};
+  const close=()=>{if(busy||submitted?.isBusy()||review?.isBusy())return;if((dirty||submitted?.hasPending()||review?.hasPending())&&!confirm('Close Return package? Your unsaved entries will be discarded.'))return;clearTimeout(saveTimer);dialog.close();};
   dialog.querySelector('[data-return-package-close]').addEventListener('click',close);
   dialog.addEventListener('cancel',event=>{event.preventDefault();close();});
   dialog.addEventListener('click',event=>{if(event.target!==dialog)return;const box=dialog.getBoundingClientRect();if(event.clientX<box.left||event.clientX>box.right||event.clientY<box.top||event.clientY>box.bottom)close();});
   dialog.addEventListener('close',()=>{clearTimeout(saveTimer);loadSequence++;current=null;opener?.focus();});
   const refresh=async()=>{
-    if(document.hidden||reading||busy)return;reading=true;const epoch=writeEpoch,submittedEpoch=submitted?.epoch();
+    if(document.hidden||reading||busy)return;reading=true;const epoch=writeEpoch,submittedEpoch=submitted?.epoch(),reviewEpoch=review?.epoch();
     try{
       const url=new URL(config.dataset.returnPackageListUrl,window.location.href);url.searchParams.set('session_year',config.dataset.returnPackageYear);
       const result=await request(url.href);if(busy||epoch!==writeEpoch)return;(result.states||[]).forEach(row);
-      if(dialog.open&&!dirty&&!submitted?.hasPending()&&opener&&current){const target=opener;const latest=await request(target.dataset.url);if(dialog.open&&opener===target&&!dirty&&!busy&&epoch===writeEpoch&&!submitted?.hasPending()&&submittedEpoch===submitted?.epoch())render(latest.state);}
+      if(dialog.open&&!dirty&&!submitted?.hasPending()&&!review?.hasPending()&&!review?.isOpen()&&opener&&current){const target=opener;const latest=await request(target.dataset.url);if(dialog.open&&opener===target&&!dirty&&!busy&&epoch===writeEpoch&&!submitted?.hasPending()&&submittedEpoch===submitted?.epoch()&&!review?.hasPending()&&!review?.isOpen()&&reviewEpoch===review?.epoch())render(latest.state);}
     }catch(_){ }finally{reading=false;}
   };
   setInterval(refresh,30000);
   window.addEventListener('focus',refresh);
   window.addEventListener('storage',event=>{if(event.key==='return-arrival-updated')refresh();});
   document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh();});
-  window.addEventListener('beforeunload',event=>{if(dirty||busy||submitted?.hasPending()){event.preventDefault();event.returnValue='';}});
+  window.addEventListener('beforeunload',event=>{if(dirty||busy||submitted?.hasPending()||review?.hasPending()){event.preventDefault();event.returnValue='';}});
 })();

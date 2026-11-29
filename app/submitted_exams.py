@@ -129,5 +129,8 @@ def update(session_id):
         current_app.logger.exception('Submitted exam records update failed')
         return jsonify(ok=False,error='The submitted exam records could not be saved. Your entries have been kept; please retry.'),500
     from app.return_package import presentation as return_presentation
-    response=jsonify(ok=True,submitted_exams=presentation(record),return_package=return_presentation(record,history=False));response.headers['Cache-Control']='private, no-store'
+    from app.package_review import presentation as review_presentation
+    package_state=return_presentation(record,history=False)
+    package_state['package_review']=review_presentation(record,package_state['gate']=='UNBLOCKED',True)
+    response=jsonify(ok=True,submitted_exams=presentation(record),return_package=package_state);response.headers['Cache-Control']='private, no-store'
     return response

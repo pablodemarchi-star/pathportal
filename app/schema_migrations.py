@@ -8,6 +8,9 @@ from app import db
 
 def migrate_final_checks_workflow():
     from sqlalchemy import inspect
+    for table in ('return_package_discrepancy','return_package_review_event'):
+        if inspect(db.engine).has_table(table) and 'step_no' not in {column['name'] for column in inspect(db.engine).get_columns(table)}:
+            db.session.execute(text(f'ALTER TABLE {table} ADD COLUMN step_no INTEGER NOT NULL DEFAULT 1'))
     columns = {column['name'] for column in inspect(db.engine).get_columns('exam_session_sinapsis_control')}
     definitions = {'return_arrival_year_override': 'BOOLEAN NOT NULL DEFAULT FALSE', 'return_received_date': 'DATE',
                    'return_received_at': 'TIMESTAMP', 'return_received_by': 'VARCHAR(120)', 'return_received_location': 'VARCHAR(32)',

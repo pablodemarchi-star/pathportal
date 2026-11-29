@@ -48,10 +48,30 @@
         <div data-rp-delay-fields hidden><label class="rp-date-field">Update estimated arrival date<input type="text" name="estimated_arrival_date" inputmode="numeric" placeholder="dd/mm/yyyy" maxlength="10" autocomplete="off" disabled></label><small class="rp-date-help" data-rp-delay-help></small></div>
       </fieldset></form>
     </section>
+    <section class="pa-section pr-section" data-package-review>
+      <header class="pa-section-heading"><h3>Package review and processing</h3><span class="badge rp-receipt-pending" data-review-status>Pending</span></header>
+      <p class="rp-date-help" data-review-locked>Available when Return package is UNBLOCKED.</p>
+      <p class="pr-feedback" data-review-feedback role="status" aria-live="polite"></p>
+      <div class="pr-columns" data-review-columns></div>
+    </section>
     <details class="rp-history"><summary>History</summary><ol data-rp-history></ol></details>
   </div>
 </dialog>
 
 <dialog class="pa-small-dialog rp-early-dialog" data-rp-early-dialog aria-labelledby="rp-early-title"><header class="pa-header"><div><p class="eyebrow">EARLY ARRIVAL</p><h2 id="rp-early-title">Reconfirm package receipt</h2></div></header><div class="pa-body"><p data-rp-early-message></p><p>The new estimated arrival date will also be applied to Final checks and all sessions in this combined return.</p><div class="pa-actions"><button type="button" class="secondary-button" data-rp-early-cancel>Cancel</button><button type="button" class="primary-button" data-rp-early-confirm>Confirm receipt and update date</button></div></div></dialog>
 
+<dialog class="pa-dialog pr-dialog" data-discrepancy-dialog aria-labelledby="pr-discrepancy-title">
+  <header class="pa-header"><div><p class="eyebrow">PACKAGE REVIEW · DISCREPANCIES</p><h2 id="pr-discrepancy-title" data-discrepancy-title></h2><p>Record each discrepancy separately and track the changes required in Sinapsis.</p></div><button type="button" class="icon-button" data-discrepancy-close aria-label="Close discrepancies">×</button></header>
+  <div class="pa-body"><p class="pr-modal-notice" data-discrepancy-status role="status" aria-live="polite"></p>
+    <div class="pr-table-wrap"><table class="pr-table"><thead><tr><th>Discrepancy description <span aria-label="required">*</span></th><th>Sinapsis changes <span aria-label="required">*</span></th><th>Staff involved <small>Optional · select one or more</small></th><th>Additional notes <small>Optional</small></th><th>Status</th><th><span class="rp-visually-hidden">Actions</span></th></tr></thead><tbody data-discrepancy-rows></tbody></table></div>
+    <button type="button" class="secondary-button pr-add" data-discrepancy-add>+ Add discrepancy</button>
+    <details class="rp-history"><summary>Review history</summary><ol data-discrepancy-history></ol></details>
+  </div>
+</dialog>
+<dialog class="pa-small-dialog pr-reopen-dialog" data-review-reopen-dialog aria-labelledby="pr-reopen-title">
+  <header class="pa-header"><div><p class="eyebrow">PACKAGE REVIEW</p><h2 id="pr-reopen-title">Reopen review point</h2></div><button type="button" class="icon-button" data-review-reopen-close aria-label="Close authorisation">×</button></header>
+  <form class="pa-body"><p data-review-reopen-description></p><label class="pr-password-field">Authorisation password<input type="password" data-review-password required autocomplete="off"></label>
+    <p data-review-reopen-status role="status" aria-live="polite"></p><div class="pa-actions"><button type="button" class="secondary-button" data-review-reopen-cancel>Cancel</button><button type="submit" class="primary-button" data-review-reopen-confirm>Reopen</button></div>
+  </form>
+</dialog>
 {%- endmacro %}
