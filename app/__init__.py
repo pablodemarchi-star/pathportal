@@ -183,6 +183,8 @@ def create_app():
     app.register_blueprint(package_review_bp)
     from app.digitalisation_bundles import bp as digitalisation_bundles_bp
     app.register_blueprint(digitalisation_bundles_bp)
+    from app.shipped_packages import bp as shipped_packages_bp
+    app.register_blueprint(shipped_packages_bp)
     from app.digitalisation_process import bp as digitalisation_process_bp
     app.register_blueprint(digitalisation_process_bp)
     from app.submitted_exams import bp as submitted_exams_bp

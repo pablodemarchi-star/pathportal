@@ -40,6 +40,10 @@ class DigitalisationProcessTest(unittest.TestCase):
         db.session.add(document);return document
 
     def add(self,key):
+        # Existing workflow tests use complete package evidence before confirming a module.
+        if self.column(key)['checked']==7 and not self.column(key)['addition']['files']:
+            document=m.AttendanceDocument(file_id='package-evidence-'+key,folder_id='15FrVypkDavpXHu8P9GcCpe6NDD3D1eJt',filename='Submitted '+key+'.jpg',mime_type='image/jpeg')
+            db.session.add(m.ReturnPackageFile(id='evidence-'+key,exam_session_id=self.record.id,module_group=key,number=1,document=document));db.session.commit()
         return self.send('add_to_bundle',key=key,revision=self.column(key)['addition']['revision'])
 
     def prepare(self):
@@ -82,7 +86,7 @@ class DigitalisationProcessTest(unittest.TestCase):
     def test_added_requires_seven_points_and_all_columns_for_completion(self):
         self.assertEqual(self.add('rw').status_code,403)
         self.advance('rw')
-        self.assertTrue(self.column()['addition']['can_add'])
+        self.assertFalse(self.column()['addition']['can_add'])
         self.assertEqual(self.add('rw').status_code,200)
         self.assertTrue(self.column()['addition']['added'])
         self.assertFalse(self.review()['completed'])
@@ -217,7 +221,7 @@ class DigitalisationProcessTest(unittest.TestCase):
         self.assertEqual(self.process_state()['bundles'][0]['status'],'Pending')
         self.assertEqual(self.process_state(public,url)['bundles'][0]['status'],'Completed')
 
-    def test_post_controls_pending_attendance_first_then_arrival_date_missing_last(self):
+    def test_post_controls_bundle_priority_then_unassigned_attendance_and_arrival(self):
         import re
         self.attendance.verified=False
         rows=[]
@@ -231,7 +235,7 @@ class DigitalisationProcessTest(unittest.TestCase):
             response=self.client.get('/pre-session-control-tower?view=post&session_year=2026')
         self.assertEqual(response.status_code,200)
         ids=[int(value) for value in re.findall(r'<tr data-post-row [^>]*data-session-id="(\d+)"',response.get_data(as_text=True))]
-        self.assertEqual(ids,[rows[0].id,self.record.id,rows[2].id,rows[1].id,rows[3].id])
+        self.assertEqual(ids,[self.record.id,rows[0].id,rows[2].id,rows[1].id,rows[3].id])
 
     def test_address_is_required_for_shipped_autosaves_and_locks_after_shipping(self):
         self.prepare()

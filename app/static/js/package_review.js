@@ -55,11 +55,23 @@ window.PackageReview={create(root,config,onUpdate){
         panel.append(group);
       }
       const addition=item.addition;
+      if(addition&&(item.checked===7||addition.files?.length)){
+        const uploads=make('section',undefined,'pr-package-files');uploads.append(make('h5','Digitalisation bundles – Return packages to be shipped'));
+        const locked=mainBusy||!data.can_edit||!data.enabled||item.checked!==7||!item.source_ready||addition.shipped;
+        for(const file of addition.files||[]){const line=make('div',undefined,'pr-package-file'),link=make('a',file.name);link.href=file.url;link.target='_blank';link.rel='noopener noreferrer';line.append(link);const remove=make('button','×','icon-button');remove.type='button';remove.disabled=locked;remove.setAttribute('aria-label','Delete '+file.name);remove.addEventListener('click',()=>{if(confirm('Delete '+file.name+'? The file will be moved to the Drive trash.'))savePackageFiles(item,[],file.id);});line.append(remove);uploads.append(line);}
+        if(!addition.shipped){const drop=make('label',undefined,'pr-package-drop'+(locked?' is-disabled':''));drop.append(make('strong','Drag and drop files'),make('small','Any format · At least one file required'));const input=make('input');input.type='file';input.multiple=true;input.disabled=locked;input.setAttribute('aria-label','Return package files — '+item.label);input.addEventListener('change',()=>savePackageFiles(item,[...input.files]));drop.append(input);['dragenter','dragover','dragleave','drop'].forEach(type=>drop.addEventListener(type,event=>{event.preventDefault();drop.classList.toggle('is-over',!locked&&['dragenter','dragover'].includes(type));}));drop.addEventListener('drop',event=>{if(!locked)savePackageFiles(item,[...event.dataTransfer.files]);});uploads.append(drop);}
+        if(!addition.files?.length)uploads.append(make('small','Upload at least one file to enable Add to digitalisation bundle.'));panel.append(uploads);
+      }
+
       if(addition){const footer=make('div',undefined,'pr-addition');const add=make('button',addition.added?'Added to bundle '+addition.bundle_code:addition.bundle_code?'Add to digitalisation bundle '+addition.bundle_code:'Add to digitalisation bundle','pr-add-bundle'+(addition.added?' is-added':''));add.type='button';add.disabled=mainBusy||!data.can_edit||!data.enabled||!item.source_ready||!addition.can_add;
         add.addEventListener('click',async()=>{if(mainBusy)return;mainBusy=true;epoch++;renderMain();const feedback=section.querySelector('[data-review-feedback]');feedback.textContent='Saving…';try{const body=new FormData();body.set('csrf_token',config.dataset.csrf);body.set('group',item.key);body.set('action','add_to_bundle');body.set('revision',addition.revision);const response=await fetch(data.url,{method:'POST',body,headers:{Accept:'application/json'}});const result=await response.json();if(!response.ok||!result.ok)throw new Error(result.error||'The module could not be added.');data=result.review;onUpdate?.(result.return_package);feedback.textContent='Saved';}catch(error){feedback.textContent=error.message;}finally{mainBusy=false;epoch++;renderMain();}});
         footer.append(add);if(!addition.bundle_id)footer.append(make('p','Assign this session to a digitalisation bundle first.'));panel.append(footer);}
       columns.append(panel);
     }
+  };
+  const savePackageFiles=async(item,files,fileId)=>{
+    if(mainBusy||!files.length&&!fileId)return;mainBusy=true;epoch++;renderMain();const feedback=section.querySelector('[data-review-feedback]');feedback.textContent='Saving…';
+    try{const body=new FormData();body.set('csrf_token',config.dataset.csrf);body.set('group',item.key);body.set('revision',item.addition.revision);body.set('action',fileId?'delete':'upload');if(fileId){body.set('file_id',fileId);body.set('confirmed','1');}files.forEach(file=>body.append('documents',file));const response=await fetch(item.addition.files_url,{method:'POST',body,headers:{Accept:'application/json'}});const result=await response.json();if(!response.ok||!result.ok)throw new Error(result.error||'The files could not be saved.');data=result.review;onUpdate?.(result.return_package);feedback.textContent='Saved';}catch(error){feedback.textContent=error.message;}finally{mainBusy=false;epoch++;renderMain();}
   };
   const history=()=>{
     const list=modal.querySelector('[data-discrepancy-history]');list.replaceChildren();

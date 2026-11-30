@@ -14,6 +14,9 @@
     if(!response.ok||!result.ok){const error=new Error(result.error||'The record could not be saved.');error.row=result.row;throw error;}return result;
   };
   const setRow=row=>{for(const bundle of state.bundles){const index=bundle.rows.findIndex(item=>item.id===row.id);if(index>=0){bundle.rows[index]=row;bundle.status=bundle.rows.every(item=>item.status==='Completed')?'Completed':'Pending';}}};
+  const previewPackage=file=>{
+    const viewer=make('dialog',undefined,'dpp-package-viewer');viewer.setAttribute('aria-label',file.name);const header=make('header'),title=make('strong',file.name),close=make('button','×','icon-button');close.type='button';close.setAttribute('aria-label','Close file preview');header.append(title,close);const frame=make('iframe');frame.title=file.name;frame.src=file.preview;frame.setAttribute('sandbox','allow-scripts allow-same-origin allow-popups allow-downloads');frame.referrerPolicy='no-referrer';const fallback=make('a','Open in Drive / download ↗');fallback.href=file.url;fallback.target='_blank';fallback.rel='noopener noreferrer';viewer.append(header,frame,fallback);document.body.append(viewer);const dismiss=()=>{viewer.close();frame.src='about:blank';viewer.remove();};close.addEventListener('click',dismiss);viewer.addEventListener('cancel',event=>{event.preventDefault();dismiss();});viewer.addEventListener('click',event=>{if(event.target!==viewer)return;const box=viewer.getBoundingClientRect();if(event.clientX<box.left||event.clientX>box.right||event.clientY<box.top||event.clientY>box.bottom)dismiss();});viewer.showModal();
+  };
   const render=()=>{
     if(!state)return;nav.replaceChildren();body.replaceChildren();
     if(!state.bundles.some(bundle=>bundle.id===selected))selected=state.bundles[0]?.id;
@@ -25,6 +28,7 @@
       const tr=make('tr',undefined,row.status==='Completed'?'is-completed':'');
       const cell=(...nodes)=>{const td=make('td');td.append(...nodes);tr.append(td);return td;};
       cell(make('strong',row.name),make('small',row.date));cell(make('span',row.module,'dpp-module'));
+      const packages=cell();for(const file of row.shipped_packages||[]){const link=make('a',file.name,'dpp-submitted');link.href=file.url;link.addEventListener('click',event=>{event.preventDefault();previewPackage(file);});packages.append(link);}
       const submitted=cell();row.submitted.forEach(file=>{const link=make('a',file.name,'dpp-submitted');link.href=file.url;link.target='_blank';link.rel='noopener noreferrer';submitted.append(link);});
       const folder=cell();if(row.folder){const link=make('a','Access folder ↗','dpp-folder');link.href=row.folder;link.target='_blank';link.rel='noopener noreferrer';folder.append(link);}else folder.append(make('small','Not configured'));
       for(const kind of ['marking','results']){

@@ -39,7 +39,8 @@ def create_rows(bundle):
         submitted={item.module:item for item in m.ReturnSubmittedExam.query.filter_by(exam_session_id=record.id).all()}
         for key,modules in groups(record).items():
             files=[dict(name=submitted[module].document.filename,url=f'https://drive.google.com/file/d/{submitted[module].document_id}/view',module=module) for module in modules if module in submitted and submitted[module].document]
-            snapshot=dict(name=record.exam_session_name,date=record.session_date.strftime('%d/%m/%Y'),module=LABELS[key],submitted=files,folder=safe_url(record.digitalised_exams_url))
+            from app.shipped_packages import files_data
+            snapshot=dict(shipped_packages=files_data(record,key),name=record.exam_session_name,date=record.session_date.strftime('%d/%m/%Y'),module=LABELS[key],submitted=files,folder=safe_url(record.digitalised_exams_url))
             db.session.add(m.DigitalisationProcessRow(id=str(uuid.uuid4()),bundle_id=bundle.id,exam_session_id=record.id,module_group=key,snapshot=json.dumps(snapshot)))
 
 

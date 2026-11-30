@@ -3415,3 +3415,14 @@ class DigitalisationProcessEvent(db.Model):
     payload = db.Column(db.Text, nullable=False, default='{}')
     actor = db.Column(db.String(120), nullable=False)
     created_at = db.Column(db.DateTime(timezone=True), nullable=False, default=lambda: datetime.now(timezone.utc))
+
+
+class ReturnPackageFile(db.Model):
+    id = db.Column(db.String(36), primary_key=True)
+    exam_session_id = db.Column(db.Integer, db.ForeignKey('exam_session.id'), nullable=False, index=True)
+    module_group = db.Column(db.String(10), nullable=False)
+    number = db.Column(db.Integer, nullable=False)
+    document_id = db.Column(db.String(160), db.ForeignKey('attendance_document.file_id'), nullable=False)
+    document = db.relationship('AttendanceDocument')
+    deleted = db.Column(db.Boolean, nullable=False, default=False)
+    __table_args__ = (db.UniqueConstraint('exam_session_id','module_group','number',name='uq_return_package_file_number'),)

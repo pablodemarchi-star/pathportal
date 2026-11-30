@@ -402,7 +402,7 @@ class GoogleDriveTest(unittest.TestCase):
         from app.google_drive import DESTINATIONS
         from app.submitted_exams import FOLDER
         from app.digitalisation_process import FOLDERS
-        for key,ident in [('submitted_exams',FOLDER),('marking_records',FOLDERS['marking']),('results_records',FOLDERS['results'])]:
+        for key,ident in [('submitted_exams',FOLDER),('marking_records',FOLDERS['marking']),('results_records',FOLDERS['results']),('shipped_packages','15FrVypkDavpXHu8P9GcCpe6NDD3D1eJt')]:
             self.assertEqual(DESTINATIONS[key]['suggested_id'],ident)
             target='/integrations/google/drive/folders/'+key
             self.assertEqual(self.client.post(target,data={'csrf_token':'test','folder_id':'wrong-folder'}).status_code,400)
@@ -412,5 +412,5 @@ class GoogleDriveTest(unittest.TestCase):
         response=self.client.get('/integrations/google')
         self.assertEqual(response.status_code,200)
         html=response.get_data(as_text=True)
-        for key in ['submitted_exams','marking_records','results_records']:
+        for key in ['submitted_exams','marking_records','results_records','shipped_packages']:
             self.assertIn('data-drive-destination="'+key+'"',html)

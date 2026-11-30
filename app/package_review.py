@@ -88,11 +88,14 @@ def addition_data(record,key,points):
     signature=digest(signatures)
     addition=db.session.get(m.DigitalisationAddition,(record.id,key))
     ready=len(points)==7 and all(point['status']=='Checked' for point in points)
-    added=bool(ready and bundle and addition and addition.bundle_id==bundle.id and addition.signature==signature)
+    from app.shipped_packages import files_data
+    package_files=files_data(record,key)
+    added=bool(ready and package_files and bundle and addition and addition.bundle_id==bundle.id and addition.signature==signature)
     from app.digitalisation_bundles import code
     return dict(bundle_id=bundle.id if bundle else None,bundle_code=code(bundle) if bundle else '',added=added,signature=signature,
-        can_add=bool(ready and bundle and not added),shipped=bool(bundle and bundle.shipped_at),
-        revision=digest([signature,bundle.id if bundle else None,bundle.revision if bundle else 0,added]))
+        can_add=bool(ready and package_files and bundle and not added),shipped=bool(bundle and bundle.shipped_at),
+        files=package_files,files_url=f'/pre-session-control-tower/post/sessions/{record.id}/shipped-packages',
+        revision=digest([signature,bundle.id if bundle else None,bundle.revision if bundle else 0,added,[item['id'] for item in package_files]]))
 
 
 def review_data(record,key,unlocked,can_edit):
@@ -165,7 +168,7 @@ def update(session_id):
         key=request.form.get('group');number=request.form.get('step',type=int);action=request.form.get('action')
         if key in groups(record) and action=='add_to_bundle':
             column=review_data(record,key,unlocked,True);addition=column['addition']
-            if not unlocked or not column['source_ready'] or not addition['can_add']:return jsonify(ok=False,error='Complete all seven points and assign a digitalisation bundle first.'),403
+            if not unlocked or not column['source_ready'] or not addition['can_add']:return jsonify(ok=False,error='Complete all seven points, upload at least one package file and assign a digitalisation bundle first.'),403
             if request.form.get('revision')!=addition['revision']:return jsonify(ok=False,error='The review or bundle assignment changed. Review the current information and try again.'),409
             item=db.session.get(m.DigitalisationAddition,(record.id,key))
             if item is None:item=m.DigitalisationAddition(exam_session_id=record.id,module_group=key);db.session.add(item)
