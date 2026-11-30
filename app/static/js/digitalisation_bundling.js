@@ -21,7 +21,8 @@
   const render=()=>{
     if(!state)return;window.updateDigitalisationAlerts?.(state.alerts);
     const assignmentCodes=new Map(state.sessions.map(item=>[String(item.id),item.bundle_code||'']));
-    document.querySelectorAll('[data-post-digitalisation]').forEach(tag=>{if(!assignmentCodes.has(tag.dataset.postDigitalisation))return;const code=assignmentCodes.get(tag.dataset.postDigitalisation);tag.textContent=code||'Unassigned to Digitalisation bundle';tag.classList.toggle('is-unassigned',!code);});
+    document.querySelectorAll('[data-post-digitalisation]').forEach(tag=>{if(!assignmentCodes.has(tag.dataset.postDigitalisation))return;const code=assignmentCodes.get(tag.dataset.postDigitalisation);tag.textContent=code||'Unassigned to Digitalisation bundle';tag.classList.toggle('is-unassigned',!code);const row=tag.closest?.('[data-post-row]'),session=state.sessions.find(item=>String(item.id)===tag.dataset.postDigitalisation);if(row&&session){row.dataset.bundleSortRank=session.bundle_id?(session.bundle_shipped?'2':'0'):'1';row.dataset.bundleSortDate=session.bundle_shipment_iso||'';row.dataset.bundleSortId=String(session.bundle_id||0);}});
+    window.sortPostRows?.();
     const active=document.activeElement,bundleFocus=active?.dataset?.dbdBundleDate,addressFocus=active?.dataset?.dbdBundleAddress,sessionFocus=active?.dataset?.dbdSessionId,position=active?.selectionStart;
     for(const id of selected)if(!state.sessions.some(item=>item.id===id&&item.can_assign&&!item.bundle_id))selected.delete(id);
     dialog.querySelector('[data-dbd-body]').hidden=false;list.replaceChildren();bundles.replaceChildren();

@@ -224,3 +224,17 @@ class DigitalisationBundlesTest(unittest.TestCase):
             response=self.post('ship',bundle_id=bundle['id'],confirmed='1')
             self.assertEqual(response.status_code,400,response.json)
             self.assertIn('Shipment date',response.json['error'])
+
+    def test_post_controls_sorts_pending_bundles_before_unassigned_and_shipped(self):
+        from datetime import datetime
+        first=self.create(when='20/12/2026')
+        second=self.create([self.peer_record.id],when='21/12/2026')
+        def order():
+            html=self.client.get('/pre-session-control-tower?view=post&session_year=2026').get_data(as_text=True)
+            return html.index('data-post-digitalisation="'+str(self.record.id)+'"'),html.index('data-post-digitalisation="'+str(self.peer_record.id)+'"')
+        with patch('app.post_attendance.local_today',return_value=date(2026,12,31)):
+            a,b=order();self.assertLess(a,b)
+            db.session.get(m.DigitalisationBundle,first['id']).shipped_at=datetime(2026,12,20);db.session.commit()
+            a,b=order();self.assertLess(b,a)
+            m.DigitalisationBundleSession.query.filter_by(bundle_id=second['id']).delete();db.session.commit()
+            a,b=order();self.assertLess(b,a)

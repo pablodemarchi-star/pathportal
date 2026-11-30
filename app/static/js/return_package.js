@@ -46,6 +46,7 @@
   const row=state=>document.querySelectorAll(`[data-return-package-open][data-session-id="${state.id}"]`).forEach(button=>{
     const tableRow=button.closest('[data-post-row]');
     if(tableRow){
+      tableRow.dataset.bundleSortRank=state.bundle_id?(state.bundle_shipped?'2':'0'):'1';tableRow.dataset.bundleSortDate=state.bundle_shipment_iso||'';tableRow.dataset.bundleSortId=String(state.bundle_id||0);
       tableRow.dataset.arrivalSort=state.estimated?state.estimated.split('/').reverse().join('-'):'9999-12-31';
       tableRow.dataset.returnPackageDue=state.action_due?'1':'0';
       tableRow.dataset.packageDiscrepancyDue=state.discrepancy_action?.active?'1':'0';

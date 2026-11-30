@@ -84,6 +84,7 @@ def presentation(record, today=None, history=True):
             for event in ExamSessionSinapsisEvent.query.filter(ExamSessionSinapsisEvent.sinapsis_control_id==control.id,
                 ExamSessionSinapsisEvent.event_type.in_(EVENTS)).order_by(ExamSessionSinapsisEvent.created_at.desc(),ExamSessionSinapsisEvent.id.desc()).all()]
     return dict(id=record.id,name=record.exam_session_name,date=formatted(record.session_date),format=record.format,
+        bundle_id=bundle.id if bundle and not bundle.deleted else None,bundle_shipped=bool(bundle and not bundle.deleted and bundle.shipped_at),bundle_shipment_iso=due.isoformat() if due else '',
         progress=progress,completed_sections=completed_sections,total_sections=3,gate=gate,estimated=formatted(estimate),received=formatted(received),received_location=location or '',overdue=overdue,
         can_edit=bool(has_request_context() and user_can_edit('pre_session_control_tower')),
         can_early=bool(after_exam and estimate and not received),

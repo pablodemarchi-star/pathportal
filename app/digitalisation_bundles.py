@@ -119,7 +119,7 @@ def state(year):
     sessions=[]
     for record in records:
         item=dict(data[record.id]);owner=known.get(memberships.get(record.id))
-        item.update(bundle_id=owner['id'] if owner else None,bundle_code=owner['code'] if owner else '',bundle_shipped=bool(owner and owner['shipped']),owner_revision=owner['revision'] if owner else '',can_assign=bool(item['arrival_iso'] and not owner))
+        item.update(bundle_id=owner['id'] if owner else None,bundle_code=owner['code'] if owner else '',bundle_shipped=bool(owner and owner['shipped']),bundle_shipment_iso=owner['shipment_iso'] if owner else '',owner_revision=owner['revision'] if owner else '',can_assign=bool(item['arrival_iso'] and not owner))
         sessions.append(item)
     sessions.sort(key=lambda item:item['arrival_iso'] or '9999-12-31')
     return dict(alerts=shipment_alerts(year),year=year,can_edit=can_edit and not logistics,can_confirm_ship=can_edit or logistics,sessions=sessions,bundles=[known[bundle.id] for bundle in bundles if bundle.year==year])

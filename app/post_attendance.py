@@ -491,18 +491,24 @@ def render_index(online=False):
     from app.return_package import presentation as return_package_presentation
     return_packages = {record.id:return_package_presentation(record, today=local_today(), history=False) for record in records} if not online else {}
     digitalisation_assignments={}
+    digitalisation_sort={}
     if not online and ids:
         from app.digitalisation_bundles import code
         for link,bundle in db.session.query(m.DigitalisationBundleSession,m.DigitalisationBundle).join(m.DigitalisationBundle,m.DigitalisationBundle.id==m.DigitalisationBundleSession.bundle_id).filter(m.DigitalisationBundleSession.exam_session_id.in_(ids),m.DigitalisationBundle.deleted.is_(False)).all():
             digitalisation_assignments[link.exam_session_id]=code(bundle)
+            digitalisation_sort[link.exam_session_id]=dict(rank=2 if bundle.shipped_at else 0,date=bundle.shipment_date.isoformat(),id=bundle.id)
     original_order={record.id:index for index,record in enumerate(records)}
     if not online:
         from datetime import date
         arrivals={item.exam_session_id:item.return_estimated_arrival_date for item in m.ExamSessionSinapsisControl.query.filter(m.ExamSessionSinapsisControl.exam_session_id.in_(ids)).all()} if ids else {}
-        records.sort(key=lambda record:(1,arrivals.get(record.id) or date.max) if progress[record.id]['progress']=='Completed' else (0,date.min))
+        def priority(record):
+            bundle=digitalisation_sort.get(record.id,dict(rank=1,date='',id=0))
+            complete=progress[record.id]['progress']=='Completed'
+            return (bundle['rank'],bundle['date'],bundle['id'],int(complete),arrivals.get(record.id) or date.max if complete else date.min,original_order[record.id])
+        records.sort(key=priority)
     from app.digitalisation_bundles import shipment_alerts
     response=current_app.make_response(render_template('post_attendance.html',shipment_alerts=shipment_alerts(year) if not online else [],original_order=original_order,is_online_tower=online,tower_title='Online session control tower' if online else 'Onsite session control tower',tower_endpoint='staff.pre_online_session_control_tower' if online else 'staff.pre_session_control_tower',records=records,controls=values,progress_by_session=progress,selected_year=year,years=years,today=local_today(),
-        digitalisation_assignments=digitalisation_assignments,return_packages=return_packages,components=components,peers=peers,csrf_token=session.setdefault('csrf_token',secrets.token_hex(32))))
+        digitalisation_sort=digitalisation_sort,digitalisation_assignments=digitalisation_assignments,return_packages=return_packages,components=components,peers=peers,csrf_token=session.setdefault('csrf_token',secrets.token_hex(32))))
     response.headers['Cache-Control']='private, no-store'
     return response
 
