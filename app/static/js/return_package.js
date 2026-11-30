@@ -10,7 +10,7 @@
     current.submitted_action=latest.action;
     if(packageState){
       if(packageState.package_review)review?.render(packageState.package_review);else review?.setGate(packageState.gate==='UNBLOCKED');
-      Object.assign(current,{gate:packageState.gate,message:packageState.message,revision:packageState.revision,progress:packageState.progress,completed_sections:packageState.completed_sections,total_sections:packageState.total_sections});
+      Object.assign(current,{gate:packageState.gate,message:packageState.message,revision:packageState.revision,progress:packageState.progress,completed_sections:packageState.completed_sections,total_sections:packageState.total_sections,review_action:packageState.review_action});
       gate(dialog.querySelector('[data-rp-summary-gate]'),current.gate);
       dialog.querySelector('[data-rp-message]').textContent=current.message;
     }
@@ -48,9 +48,11 @@
     if(tableRow){
       tableRow.dataset.arrivalSort=state.estimated?state.estimated.split('/').reverse().join('-'):'9999-12-31';
       tableRow.dataset.returnPackageDue=state.action_due?'1':'0';
+      tableRow.dataset.packageReviewDue=state.review_action?.active?'1':'0';
+      const reviewAction=tableRow.querySelector('[data-package-review-action]');if(reviewAction){reviewAction.replaceChildren();if(state.review_action?.active){reviewAction.append(make('span',state.review_action.description));if(state.review_action.overdue)reviewAction.append(make('span','Overdue','bundle-action-overdue-chip'));}}
       tableRow.dataset.submittedExamsDue=state.submitted_action?.active?'1':'0';
       const departments=tableRow.querySelector('[data-post-department]');departments.replaceChildren();
-      const names=[tableRow.dataset.attendanceDepartment,state.action_due?'ADMIN':'',state.submitted_action?.active?'ADMIN':''].filter(value=>value&&value!=='-');
+      const names=[tableRow.dataset.attendanceDepartment,state.action_due?'ADMIN':'',state.submitted_action?.active?'ADMIN':'',state.review_action?.active?'LOGISTICS':''].filter(value=>value&&value!=='-');
       names.forEach(name=>departments.append(make('span',name,'responsible-chip users-department-chip')));
       if(!names.length)departments.textContent=tableRow.dataset.attendanceDepartment||'';
       const submittedAction=tableRow.querySelector('[data-submitted-exams-action]');submittedAction.replaceChildren();
@@ -63,6 +65,7 @@
     button.querySelector('[data-rp-estimate]').textContent=state.estimated||'—';
     const deadline=button.querySelector('[data-rp-submitted-deadline]');deadline.hidden=!state.submitted_action?.active;
     if(state.submitted_action?.active){const chip=button.querySelector('[data-rp-submitted-deadline-chip]');chip.textContent='Deadline '+state.submitted_action.deadline;chip.className='workflow-deadline-chip workflow-deadline-'+state.submitted_action.deadline_status;}
+    const reviewDeadline=button.querySelector('[data-rp-review-deadline]');if(reviewDeadline){reviewDeadline.hidden=!state.review_action?.deadline;if(state.review_action?.deadline){const chip=button.querySelector('[data-rp-review-deadline-chip]');chip.textContent='Deadline '+state.review_action.deadline;chip.className='workflow-deadline-chip workflow-deadline-'+state.review_action.deadline_status;}}
     const received=button.querySelector('[data-rp-received]');received.hidden=!state.received;received.textContent=state.received?'Received · '+state.received+' · '+state.received_location:'';
     button.querySelector('[data-rp-delayed]').hidden=!state.overdue;
   });

@@ -13916,7 +13916,7 @@ def visible_department_chip_action_rows(bundle_views, pending_shipment_bundle, s
 
 
 MY_ACTION_SECTIONS = {"shipments": "Shipment", "schedule": "Schedule", "staffing": "Staffing",
-                      "packages": "Package", "logistics": "Logistics", "finance": "Finance", "sinapsis": "Final checks", "attendance":"Attendance", "return_package":"Return package", "submitted_exams":"Submitted exam records", "digitalisation_shipment":"Digitalisation bundling", "digitalisation_bundling":"Digitalisation bundling"}
+                      "packages": "Package", "logistics": "Logistics", "finance": "Finance", "sinapsis": "Final checks", "attendance":"Attendance", "return_package":"Return package", "submitted_exams":"Submitted exam records", "package_review":"Package review and processing", "digitalisation_shipment":"Digitalisation bundling", "digitalisation_bundling":"Digitalisation bundling"}
 
 
 def current_action_department():
@@ -14018,6 +14018,15 @@ def department_my_actions(schedule_views, bundle_views, pending_bundle, staffing
             add(view,{'department':'MANAGEMENT','description':'Complete digitalisation bundling'},'digitalisation_bundling',identity=('digitalisation_bundling',action_year),sessions=unassigned)
 
     if department=='LOGISTICS':
+        from app.return_package import presentation as return_presentation
+        for view in schedule_views:
+            record=view['session']
+            if record.format!='Onsite' or not record.session_date or record.session_date>(today or datetime.now(LOCAL_TZ).date()):continue
+            state=return_presentation(record,today=today,history=False)
+            task=state['review_action']
+            if task['active']:
+                view['return_package']=state
+                add(view,{'department':'LOGISTICS','description':task['description'],'overdue':task['overdue']},'package_review')
         from types import SimpleNamespace
         from app.digitalisation_bundles import shipment_alerts
         from app.models import DigitalisationBundleSession
@@ -19611,7 +19620,7 @@ def pre_session_control_tower(_count_only=False):
         department_actions_query=department_actions_query,
         department_actions_overdue=department_actions_overdue,
         department_actions_section=department_actions_section,
-        department_actions_sections=[(key, MY_ACTION_SECTIONS[key]) for key in ("schedule", "staffing", "packages", "shipments", "logistics", "finance", "sinapsis", "attendance", "return_package", "submitted_exams", "digitalisation_shipment", "digitalisation_bundling")],
+        department_actions_sections=[(key, MY_ACTION_SECTIONS[key]) for key in ("schedule", "staffing", "packages", "shipments", "logistics", "finance", "sinapsis", "attendance", "return_package", "submitted_exams", "package_review", "digitalisation_shipment", "digitalisation_bundling")],
         department_actions_sort=department_actions_sort,
         department_actions_order=department_actions_order,
         department_actions_count=department_my_actions_count(department_all_rows) if is_my_actions_page else None,

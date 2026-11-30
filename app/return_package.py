@@ -61,6 +61,17 @@ def presentation(record, today=None, history=True):
     submitted_started=any(item.document_id or item.candidates is not None for item in ReturnSubmittedExam.query.filter_by(exam_session_id=record.id).all())
     completed_sections=sum([bool(submitted['completed']),bool(received and location),bool(review['completed'])])
     progress='Completed' if completed_sections==3 else 'In progress' if submitted_started or received or review['started'] else 'Not started'
+    from app.models import DigitalisationBundleSession,DigitalisationBundle,DigitalisationAddition
+    from app.routes import LOCAL_TZ
+    from app.attendance_tracking import aware
+    membership=db.session.get(DigitalisationBundleSession,record.id)
+    bundle=db.session.get(DigitalisationBundle,membership.bundle_id) if membership else None
+    due=bundle.shipment_date if bundle and not bundle.deleted else None
+    review_active=bool(gate=='UNBLOCKED' and not review['completed'])
+    review_overdue=bool(review_active and due and today>due)
+    finished=max((aware(item.added_at) for item in DigitalisationAddition.query.filter_by(exam_session_id=record.id).all()),default=None) if review['completed'] else None
+    review_deadline_status=('met' if finished.astimezone(LOCAL_TZ).date()<=due else 'missed') if due and finished else 'overdue' if review_overdue else 'on-track'
+    review_action=dict(active=review_active,department='LOGISTICS' if review_active else '',description='Review, sort and prepare return packages for digitalisation',overdue=review_overdue,deadline=formatted(due),deadline_status=review_deadline_status,completed=review['completed'])
     action_due = bool(estimate and today >= estimate and not received)
     overdue = bool(action_due and today > estimate)
     events = []
@@ -79,7 +90,7 @@ def presentation(record, today=None, history=True):
         maximum_delay=formatted(date(min(last_exam.year+1,9999),12,31)) if last_exam else '',
         revision=version(members),history=events,
         package_review=review if history else None,
-        submitted_action=submitted,
+        review_action=review_action,submitted_action=submitted,
         submitted_exams=submitted_presentation(record,today=today) if history else None,
         sessions=[dict(id=item.id,name=item.exam_session_name,date=formatted(item.session_date)) for item,_ in members],
         message='Set the estimated arrival date in Final checks.' if not estimate else

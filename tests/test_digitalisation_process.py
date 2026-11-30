@@ -271,3 +271,33 @@ class DigitalisationProcessTest(unittest.TestCase):
         result=self.send('reopen',step=7,password='EditOK')
         self.assertEqual(result.status_code,200,result.json)
         self.assertEqual(result.json['return_package']['progress'],'In progress')
+
+    def test_review_action_deadline_tracks_bundle_completion_and_reopening(self):
+        from app.return_package import presentation
+        from datetime import datetime,timezone
+        task=presentation(self.record,today=date(2026,11,15))['review_action']
+        self.assertTrue(task['active'])
+        self.assertFalse(task['overdue'])
+        self.assertEqual(task['deadline'],'15/11/2026')
+        self.assertTrue(presentation(self.record,today=date(2026,11,16))['review_action']['overdue'])
+        bundle=db.session.get(m.DigitalisationBundle,self.bundle_id)
+        bundle.shipment_date=date(2026,11,17);db.session.commit()
+        self.assertFalse(presentation(self.record,today=date(2026,11,16))['review_action']['overdue'])
+        self.prepare()
+        for addition in m.DigitalisationAddition.query.all():addition.added_at=datetime(2026,11,17,18,tzinfo=timezone.utc)
+        db.session.commit()
+        task=presentation(self.record,today=date(2026,11,18))['review_action']
+        self.assertFalse(task['active'])
+        self.assertEqual(task['deadline_status'],'met')
+        self.assertEqual(task['deadline'],'17/11/2026')
+        self.send('reopen',step=7,password='EditOK')
+        self.assertTrue(presentation(self.record,today=date(2026,11,18))['review_action']['overdue'])
+        with patch('app.routes.pre_session_control_tower_today',return_value=date(2026,11,18)),patch('app.routes.current_action_department',return_value='LOGISTICS'):
+            response=self.client.get('/my-actions?session_year=2026&actions_section=package_review')
+            self.assertEqual(response.status_code,200)
+            html=response.get_data(as_text=True)
+            self.assertIn('Review, sort and prepare return packages for digitalisation',html)
+            self.assertEqual(html.count('data-my-action-section="package_review"'),1)
+            self.assertIn('>Overdue</span>',html)
+        m.DigitalisationBundleSession.query.delete();db.session.commit()
+        self.assertEqual(presentation(self.record)['review_action']['deadline'],'')
