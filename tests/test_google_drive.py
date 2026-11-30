@@ -397,3 +397,20 @@ class GoogleDriveTest(unittest.TestCase):
         with patch('app.routes.can_view_payment_request',return_value=False):
             self.assertEqual(self.client.get(url).status_code,404)
         self.assertEqual(self.client.get('/finance-requests/drive-documents/not-a-portal-document').status_code,404)
+
+    def test_return_and_digitalisation_record_folders_are_listed_and_authorised(self):
+        from app.google_drive import DESTINATIONS
+        from app.submitted_exams import FOLDER
+        from app.digitalisation_process import FOLDERS
+        for key,ident in [('submitted_exams',FOLDER),('marking_records',FOLDERS['marking']),('results_records',FOLDERS['results'])]:
+            self.assertEqual(DESTINATIONS[key]['suggested_id'],ident)
+            target='/integrations/google/drive/folders/'+key
+            self.assertEqual(self.client.post(target,data={'csrf_token':'test','folder_id':'wrong-folder'}).status_code,400)
+            response=self.client.post(target,data={'csrf_token':'test','folder_id':ident})
+            self.assertEqual(response.status_code,200,response.json)
+            self.assertEqual(db.session.get(GoogleDriveDestination,key).folder_id,ident)
+        response=self.client.get('/integrations/google')
+        self.assertEqual(response.status_code,200)
+        html=response.get_data(as_text=True)
+        for key in ['submitted_exams','marking_records','results_records']:
+            self.assertIn('data-drive-destination="'+key+'"',html)

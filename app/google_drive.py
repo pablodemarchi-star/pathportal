@@ -20,6 +20,12 @@ DRIVE_SCOPE = 'https://www.googleapis.com/auth/drive.file'
 API = 'https://www.googleapis.com/drive/v3'
 FOLDER_MIME = 'application/vnd.google-apps.folder'
 DESTINATIONS = {
+    'submitted_exams': {'label': 'Submitted exams', 'section': 'Post · Return package', 'category': 'submitted_exams',
+        'suggested_id': '1NvRpJSvcxkVhnG3ib7DHYnK7grf5v__f', 'drive_only': True},
+    'marking_records': {'label': 'Marking records', 'section': 'Digitalisation process', 'category': 'marking_records',
+        'suggested_id': '1-rCoAGF9VuZotTo07T04pB0XxzxtdD-Q', 'drive_only': True},
+    'results_records': {'label': 'Results records', 'section': 'Digitalisation process', 'category': 'results_records',
+        'suggested_id': '1EneZwWjkUgr9TQXoBPhDAqGK1GlMofVB', 'drive_only': True},
     'session_announcements': {'label': 'Session announcement audios', 'section': 'Logistics', 'category': 'session_announcements',
         'suggested_id': '18WLG_ySfTwpSbFOcAPp8pkqBSZlPUI-L'},
     'pen_assessment_reports': {'label': 'PEN specialist assessment reports', 'section': 'Final checks', 'category': 'pen_assessment_reports',
@@ -194,6 +200,8 @@ def save_folder(key):
         abort(400)
     if key not in DESTINATIONS:
         abort(404)
+    if key in {'submitted_exams','marking_records','results_records'} and request.form.get('folder_id','').strip()!=DESTINATIONS[key]['suggested_id']:
+        return jsonify(ok=False,error='Select the designated '+DESTINATIONS[key]['label']+' folder.'),400
     if key == 'staff_id_documents' and request.form.get('folder_id', '').strip() != DESTINATIONS[key]['suggested_id']:
         return jsonify(ok=False, error='Select the designated Staff ID documents folder.'), 400
     if key == 'attendance_lists' and request.form.get('folder_id', '').strip() != DESTINATIONS[key]['suggested_id']:
