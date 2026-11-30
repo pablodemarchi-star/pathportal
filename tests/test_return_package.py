@@ -293,3 +293,13 @@ class ReturnPackageTest(unittest.TestCase):
         self.assertEqual(presentation(peer,today=date(2026,11,15))['gate'],'SEMI-UNBLOCKED')
         self.complete_records(peer)
         self.assertEqual(presentation(peer,today=date(2026,11,15))['gate'],'UNBLOCKED')
+
+    def test_progress_ignores_delays_and_counts_saved_section_actions(self):
+        self.assertEqual(self.state()['progress'],'Not started')
+        with patch('app.return_package.local_today',return_value=date(2026,11,21)):
+            response=self.post('delay',estimated_arrival_date='25/11/2026')
+            self.assertEqual(response.status_code,200,response.json)
+            self.assertEqual(response.json['state']['progress'],'Not started')
+        item=m.ReturnSubmittedExam(exam_session_id=self.record.id,module='Speaking',candidates=1)
+        db.session.add(item);db.session.commit()
+        self.assertEqual(self.state()['progress'],'In progress')

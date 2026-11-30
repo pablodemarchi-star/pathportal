@@ -261,3 +261,13 @@ class DigitalisationProcessTest(unittest.TestCase):
             self.assertEqual(response.status_code,200,response.json)
             self.assertTrue(response.json['state']['bundles'][0]['shipped'])
             self.assertFalse(response.json['state']['can_edit'])
+
+    def test_return_package_completed_only_when_all_columns_added_and_reopen_resets(self):
+        from app.return_package import presentation
+        self.assertEqual(presentation(self.record)['progress'],'In progress')
+        self.prepare()
+        self.assertEqual(presentation(self.record)['progress'],'Completed')
+        self.assertEqual(presentation(self.record)['completed_sections'],3)
+        result=self.send('reopen',step=7,password='EditOK')
+        self.assertEqual(result.status_code,200,result.json)
+        self.assertEqual(result.json['return_package']['progress'],'In progress')

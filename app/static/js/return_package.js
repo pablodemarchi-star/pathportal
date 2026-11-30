@@ -5,16 +5,16 @@
   const confirmation=document.querySelector('[data-rp-early-dialog]');
   const form=dialog.querySelector('[data-rp-update-form]');
   const choices=[...form.querySelectorAll('[data-rp-choice]')];
-  const review=window.PackageReview?.create(dialog,config);
+  const review=window.PackageReview?.create(dialog,config,packageState=>{if(current&&packageState){Object.assign(current,packageState);updateProgress(current);row(current);}});
   const submitted=window.ReturnSubmittedExams?.create(dialog,config,(latest,packageState)=>{if(current){
     current.submitted_action=latest.action;
     if(packageState){
       if(packageState.package_review)review?.render(packageState.package_review);else review?.setGate(packageState.gate==='UNBLOCKED');
-      Object.assign(current,{gate:packageState.gate,message:packageState.message,revision:packageState.revision});
+      Object.assign(current,{gate:packageState.gate,message:packageState.message,revision:packageState.revision,progress:packageState.progress,completed_sections:packageState.completed_sections,total_sections:packageState.total_sections});
       gate(dialog.querySelector('[data-rp-summary-gate]'),current.gate);
       dialog.querySelector('[data-rp-message]').textContent=current.message;
     }
-    row(current);
+    updateProgress(current);row(current);
   }});
   const status=dialog.querySelector('[data-rp-status]');
   let opener,current,busy=false,dirty=false,reading=false,confirmResolve,loadSequence=0,writeEpoch=0,saveTimer;
@@ -27,6 +27,8 @@
     node.querySelector('[data-rp-gate-path]').setAttribute('d',value==='BLOCKED'?'M8 10V7a4 4 0 0 1 8 0v3':'M8 10V7a4 4 0 0 1 7.4-2.1');
     node.querySelector('[data-rp-gate-tail]').style.display=value==='SEMI-UNBLOCKED'?'':'none';
   };
+  const progressChip=(node,value)=>{node.textContent=value||'Not started';node.className='badge logistics-control-status-'+(value||'Not started').toLowerCase().replaceAll(' ','-');};
+  const updateProgress=state=>{progressChip(dialog.querySelector('[data-rp-summary-progress]'),state.progress);dialog.querySelector('[data-rp-summary-controls]').textContent=`${state.completed_sections||0}/${state.total_sections||3} sections completed`;};
   const syncChoice=()=>{
     const selected=choices.find(input=>input.checked)?.value;
     const locked=busy||!current?.can_edit||!current?.estimated||current?.gate==='BLOCKED';
@@ -57,7 +59,7 @@
       if(state.action_due){action.append(make('span',state.action_description));if(state.overdue)action.append(make('span','Overdue','bundle-action-overdue-chip'));}
       window.syncPostActionDepartments?.(tableRow);window.sortPostRows?.();
     }
-    const chip=button.querySelector('[data-rp-gate]');gate(chip,state.gate);
+    const chip=button.querySelector('[data-rp-gate]');gate(chip,state.gate);progressChip(button.querySelector('[data-rp-progress]'),state.progress);
     button.querySelector('[data-rp-estimate]').textContent=state.estimated||'—';
     const deadline=button.querySelector('[data-rp-submitted-deadline]');deadline.hidden=!state.submitted_action?.active;
     if(state.submitted_action?.active){const chip=button.querySelector('[data-rp-submitted-deadline-chip]');chip.textContent='Deadline '+state.submitted_action.deadline;chip.className='workflow-deadline-chip workflow-deadline-'+state.submitted_action.deadline_status;}
@@ -67,7 +69,7 @@
   const render=state=>{
     review?.render(state.package_review);
     submitted?.render(state.submitted_exams);
-    current=state;dialog.querySelector('.pa-body').hidden=false;
+    current=state;updateProgress(state);dialog.querySelector('.pa-body').hidden=false;
     dialog.querySelector('[data-return-package-title]').textContent=state.name;
     dialog.querySelector('[data-return-package-context]').textContent=opener.dataset.sessionContext;
     const chip=dialog.querySelector('[data-rp-summary-gate]');gate(chip,state.gate);

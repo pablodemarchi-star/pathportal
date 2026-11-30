@@ -1,4 +1,4 @@
-window.PackageReview={create(root,config){
+window.PackageReview={create(root,config,onUpdate){
   const section=root.querySelector('[data-package-review]'),columns=section.querySelector('[data-review-columns]');
   const modal=document.querySelector('[data-discrepancy-dialog]'),body=modal.querySelector('[data-discrepancy-rows]');
   const notice=modal.querySelector('[data-discrepancy-status]');
@@ -56,7 +56,7 @@ window.PackageReview={create(root,config){
       }
       const addition=item.addition;
       if(addition){const footer=make('div',undefined,'pr-addition');const add=make('button',addition.added?'Added to bundle '+addition.bundle_code:addition.bundle_code?'Add to digitalisation bundle '+addition.bundle_code:'Add to digitalisation bundle','pr-add-bundle'+(addition.added?' is-added':''));add.type='button';add.disabled=mainBusy||!data.can_edit||!data.enabled||!item.source_ready||!addition.can_add;
-        add.addEventListener('click',async()=>{if(mainBusy)return;mainBusy=true;epoch++;renderMain();const feedback=section.querySelector('[data-review-feedback]');feedback.textContent='Saving…';try{const body=new FormData();body.set('csrf_token',config.dataset.csrf);body.set('group',item.key);body.set('action','add_to_bundle');body.set('revision',addition.revision);const response=await fetch(data.url,{method:'POST',body,headers:{Accept:'application/json'}});const result=await response.json();if(!response.ok||!result.ok)throw new Error(result.error||'The module could not be added.');data=result.review;feedback.textContent='Saved';}catch(error){feedback.textContent=error.message;}finally{mainBusy=false;epoch++;renderMain();}});
+        add.addEventListener('click',async()=>{if(mainBusy)return;mainBusy=true;epoch++;renderMain();const feedback=section.querySelector('[data-review-feedback]');feedback.textContent='Saving…';try{const body=new FormData();body.set('csrf_token',config.dataset.csrf);body.set('group',item.key);body.set('action','add_to_bundle');body.set('revision',addition.revision);const response=await fetch(data.url,{method:'POST',body,headers:{Accept:'application/json'}});const result=await response.json();if(!response.ok||!result.ok)throw new Error(result.error||'The module could not be added.');data=result.review;onUpdate?.(result.return_package);feedback.textContent='Saved';}catch(error){feedback.textContent=error.message;}finally{mainBusy=false;epoch++;renderMain();}});
         footer.append(add);if(!addition.bundle_id)footer.append(make('p','Assign this session to a digitalisation bundle first.'));panel.append(footer);}
       columns.append(panel);
     }
@@ -98,7 +98,7 @@ window.PackageReview={create(root,config){
     const body=new FormData();body.set('csrf_token',config.dataset.csrf);body.set('group',selected);body.set('step',selectedStep);body.set('revision',control().revision);
     for(const [key,value] of Object.entries(fields)){if(Array.isArray(value))value.forEach(item=>body.append(key,item));else body.set(key,value);}
     const response=await fetch(data.url,{method:'POST',body,headers:{Accept:'application/json'},cache:'no-store'});const result=await response.json();
-    if(!response.ok||!result.ok)throw new Error(result.error||'The package review could not be saved.');return result.review;
+    if(!response.ok||!result.ok)throw new Error(result.error||'The package review could not be saved.');onUpdate?.(result.return_package);return result.review;
   };
   const queue=(row,action='discrepancy')=>{
     clearTimeout(row.timer);if(row.busy||!control()?.can_edit)return;

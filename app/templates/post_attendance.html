@@ -2,8 +2,8 @@
 {% block title %}{{ tower_title }} · Post controls{% endblock %}
 {% block content %}
 {% from '_return_package_preview.html' import return_package_cell, return_package_dialog %}
-{% if not is_online_tower %}<link rel="stylesheet" href="{{ url_for('static',filename='css/return_package.css',v='20261129-digitalisation-tag-22') }}">{% endif %}
-<link rel="stylesheet" href="{{ url_for('static',filename='css/post_attendance.css',v='20261129-digitalisation-tag-22') }}">
+{% if not is_online_tower %}<link rel="stylesheet" href="{{ url_for('static',filename='css/return_package.css',v='20261129-return-progress-23') }}">{% endif %}
+<link rel="stylesheet" href="{{ url_for('static',filename='css/post_attendance.css',v='20261129-return-progress-23') }}">
 <header class="page-header"><div><p class="eyebrow">{{ tower_title }}</p><div class="control-tower-title-row"><h1>Post controls</h1>{% if not is_online_tower %}<button type="button" class="marketing-material-chip" data-digitalisation-open data-url="{{ url_for('digitalisation_bundles.manage',year=selected_year) }}">Digitalisation bundling ↗</button><button type="button" class="marketing-material-chip" data-digital-process-open>Digitalisation process ↗</button>{% endif %}</div><p>Attendance and absence follow-up for {{ 'online' if is_online_tower else 'onsite' }} exam sessions.</p></div></header>
 {% if not is_online_tower %}<link rel="stylesheet" href="{{ url_for('static',filename='css/digitalisation_alerts.css',v='20261129-1') }}"><div class="post-controls-navline">{% endif %}
 <nav class="control-tower-view-tabs" aria-label="{{ tower_title }} views">
@@ -47,6 +47,6 @@
 <script src="{{ url_for('static',filename='js/attendance_group_messages.js',v='20261119-2') }}" defer></script>
 <script src="{{ url_for('static',filename='js/attendance_candidate_delete.js',v='20261125-delete-candidate-1') }}" defer></script>
 <script src="{{ url_for('static',filename='js/post_action_alignment.js',v='20261129-post-sort-2') }}" defer></script>
-<script src="{{ url_for('static',filename='js/post_attendance.js',v='20261129-digitalisation-tag-22') }}" defer></script>
-{% if not is_online_tower %}<script src="{{ url_for('static',filename='js/package_review.js',v='20261129-digitalisation-process-5') }}" defer></script><script src="{{ url_for('static',filename='js/submitted_exams.js',v='20261129-digitalisation-tag-22') }}" defer></script><script src="{{ url_for('static',filename='js/return_package.js',v='20261129-digitalisation-tag-22') }}" defer></script>{% endif %}
+<script src="{{ url_for('static',filename='js/post_attendance.js',v='20261129-return-progress-23') }}" defer></script>
+{% if not is_online_tower %}<script src="{{ url_for('static',filename='js/package_review.js',v='20261129-return-progress-6') }}" defer></script><script src="{{ url_for('static',filename='js/submitted_exams.js',v='20261129-return-progress-23') }}" defer></script><script src="{{ url_for('static',filename='js/return_package.js',v='20261129-return-progress-23') }}" defer></script>{% endif %}
 {% endblock %}

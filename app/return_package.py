@@ -56,6 +56,11 @@ def presentation(record, today=None, history=True):
     after_exam = bool(last_exam and today > last_exam)
     submitted=submitted_tracking(record,today=today,enabled=after_exam)
     gate = 'BLOCKED' if not after_exam else 'UNBLOCKED' if received and estimate and today >= estimate and submitted['completed'] else 'SEMI-UNBLOCKED'
+    review=review_presentation(record,gate=='UNBLOCKED',bool(has_request_context() and user_can_edit('pre_session_control_tower')))
+    from app.models import ReturnSubmittedExam
+    submitted_started=any(item.document_id or item.candidates is not None for item in ReturnSubmittedExam.query.filter_by(exam_session_id=record.id).all())
+    completed_sections=sum([bool(submitted['completed']),bool(received and location),bool(review['completed'])])
+    progress='Completed' if completed_sections==3 else 'In progress' if submitted_started or received or review['started'] else 'Not started'
     action_due = bool(estimate and today >= estimate and not received)
     overdue = bool(action_due and today > estimate)
     events = []
@@ -65,7 +70,7 @@ def presentation(record, today=None, history=True):
             for event in ExamSessionSinapsisEvent.query.filter(ExamSessionSinapsisEvent.sinapsis_control_id==control.id,
                 ExamSessionSinapsisEvent.event_type.in_(EVENTS)).order_by(ExamSessionSinapsisEvent.created_at.desc(),ExamSessionSinapsisEvent.id.desc()).all()]
     return dict(id=record.id,name=record.exam_session_name,date=formatted(record.session_date),format=record.format,
-        gate=gate,estimated=formatted(estimate),received=formatted(received),received_location=location or '',overdue=overdue,
+        progress=progress,completed_sections=completed_sections,total_sections=3,gate=gate,estimated=formatted(estimate),received=formatted(received),received_location=location or '',overdue=overdue,
         can_edit=bool(has_request_context() and user_can_edit('pre_session_control_tower')),
         can_early=bool(after_exam and estimate and not received),
         can_receive=bool(after_exam and action_due), can_delay=bool(after_exam and action_due),
@@ -73,7 +78,7 @@ def presentation(record, today=None, history=True):
         minimum_delay=formatted(max(today,estimate+timedelta(days=1))) if estimate else '',
         maximum_delay=formatted(date(min(last_exam.year+1,9999),12,31)) if last_exam else '',
         revision=version(members),history=events,
-        package_review=review_presentation(record,gate=='UNBLOCKED',bool(has_request_context() and user_can_edit('pre_session_control_tower'))) if history else None,
+        package_review=review if history else None,
         submitted_action=submitted,
         submitted_exams=submitted_presentation(record,today=today) if history else None,
         sessions=[dict(id=item.id,name=item.exam_session_name,date=formatted(item.session_date)) for item,_ in members],

@@ -166,7 +166,7 @@ def update(session_id):
             item.added_at=datetime.now(timezone.utc)
             control=m.ReturnPackageReview.query.filter_by(exam_session_id=record.id,module_group=key).one()
             audit(control,7,'Module added to digitalisation bundle '+addition['bundle_code']+'.')
-            db.session.commit();return jsonify(ok=True,review=presentation(record,unlocked,True))
+            db.session.commit();return jsonify(ok=True,review=presentation(record,unlocked,True),return_package=package_presentation(record,history=False))
         if key not in groups(record) or number not in range(1,8):raise ValueError('Select an enabled module and a valid review point.')
         current=next(item for item in review_data(record,key,unlocked,True)['points'] if item['number']==number)
         if not (current['can_reopen'] if action=='reopen' else current['can_edit']):
@@ -219,7 +219,7 @@ def update(session_id):
         else:raise ValueError('Select a valid package review action.')
         control.revision+=1
         db.session.commit()
-        return jsonify(ok=True,review=presentation(record,unlocked,True))
+        return jsonify(ok=True,review=presentation(record,unlocked,True),return_package=package_presentation(record,history=False))
     except ValueError as error:
         db.session.rollback();return jsonify(ok=False,error=str(error)),400
     except Exception as error:
