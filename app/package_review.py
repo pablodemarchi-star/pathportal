@@ -122,6 +122,14 @@ def review_data(record,key,unlocked,can_edit):
     return dict(addition=addition,key=key,label=LABELS[key],modules=groups(record)[key],points=points,files=evidence['files'],no_absents=evidence['no_absents'],source_ready=evidence['ready'],total=evidence['total'],checked=sum(item['status']=='Checked' for item in points))
 
 
+def discrepancy_action(record,today):
+    from app.routes import argentina_add_business_days,LOCAL_TZ
+    from app.attendance_tracking import aware
+    pending=m.ReturnPackageDiscrepancy.query.join(m.ReturnPackageReview,m.ReturnPackageReview.id==m.ReturnPackageDiscrepancy.review_id).filter(m.ReturnPackageReview.exam_session_id==record.id,m.ReturnPackageDiscrepancy.deleted.is_(False),m.ReturnPackageDiscrepancy.status!='Resolved').all()
+    due=min((argentina_add_business_days(aware(item.created_at).astimezone(LOCAL_TZ).date(),1) for item in pending),default=None)
+    return dict(active=bool(pending),department='ADMIN' if pending else '',description='Resolve discrepancy with Logistics/Management',overdue=bool(due and today>due),deadline=due.strftime('%d/%m/%Y') if due else '')
+
+
 def presentation(record,unlocked,can_edit):
     controls=[review_data(record,key,unlocked,can_edit) for key in groups(record)]
     return dict(enabled=unlocked,can_edit=can_edit,completed=bool(controls and all(item['addition']['added'] for item in controls)),started=any(item['checked'] or any(point['discrepancies'] for point in item['points']) for item in controls),

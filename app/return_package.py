@@ -44,7 +44,7 @@ def version(members):
 def presentation(record, today=None, history=True):
     from app.routes import user_can_edit
     from app.submitted_exams import presentation as submitted_presentation, tracking as submitted_tracking
-    from app.package_review import presentation as review_presentation
+    from app.package_review import presentation as review_presentation,discrepancy_action
     today = today or local_today()
     members = group(record)
     last_exam = max((item.session_date for item,_ in members if item.session_date), default=None)
@@ -74,6 +74,9 @@ def presentation(record, today=None, history=True):
     review_action=dict(active=review_active,department='LOGISTICS' if review_active else '',description='Review, sort and prepare return packages for digitalisation',overdue=review_overdue,deadline=formatted(due),deadline_status=review_deadline_status,completed=review['completed'])
     action_due = bool(estimate and today >= estimate and not received)
     overdue = bool(action_due and today > estimate)
+    receipt_finished=max((aware(peer.return_received_at) for _,peer in members if peer and peer.return_received_at),default=None) if received else None
+    receipt_deadline_status=('met' if receipt_finished.astimezone(LOCAL_TZ).date()<=estimate else 'missed') if estimate and receipt_finished else 'overdue' if overdue else 'on-track'
+    receipt_deadline=dict(deadline=formatted(estimate),deadline_status=receipt_deadline_status,completed=bool(received))
     events = []
     control = next((peer for item,peer in members if item.id==record.id),None)
     if history and control:
@@ -90,7 +93,7 @@ def presentation(record, today=None, history=True):
         maximum_delay=formatted(date(min(last_exam.year+1,9999),12,31)) if last_exam else '',
         revision=version(members),history=events,
         package_review=review if history else None,
-        review_action=review_action,submitted_action=submitted,
+        discrepancy_action=discrepancy_action(record,today),receipt_deadline=receipt_deadline,review_action=review_action,submitted_action=submitted,
         submitted_exams=submitted_presentation(record,today=today) if history else None,
         sessions=[dict(id=item.id,name=item.exam_session_name,date=formatted(item.session_date)) for item,_ in members],
         message='Set the estimated arrival date in Final checks.' if not estimate else

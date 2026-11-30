@@ -87,6 +87,8 @@ def bundle_data(bundle,members=None):
         ids=[item.exam_session_id for item in m.DigitalisationBundleSession.query.filter_by(bundle_id=bundle.id).all()]
         records=m.ExamSession.query.filter(m.ExamSession.id.in_(ids)).order_by(m.ExamSession.session_date,m.ExamSession.exam_session_name,m.ExamSession.id).all() if ids else []
         members=list(session_data(records).values())
+    from app.package_review import presentation as review_presentation
+    members=[dict(item,added_to_bundle=review_presentation(db.session.get(m.ExamSession,item['id']),False,False)['completed']) for item in members]
     latest=max((item['arrival_iso'] for item in members if item['arrival_iso']),default='')
     missing=any(not item['arrival_iso'] for item in members)
     incompatible=any(item['format']!='Onsite' or item['year']!=bundle.year for item in members)

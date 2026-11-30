@@ -301,3 +301,35 @@ class DigitalisationProcessTest(unittest.TestCase):
             self.assertIn('>Overdue</span>',html)
         m.DigitalisationBundleSession.query.delete();db.session.commit()
         self.assertEqual(presentation(self.record)['review_action']['deadline'],'')
+
+    def test_all_three_section_deadlines_remain_visible_after_completion(self):
+        from datetime import datetime,timezone,time,timedelta
+        from app.return_package import presentation
+        self.prepare()
+        for item in m.ReturnSubmittedExam.query.filter_by(exam_session_id=self.record.id):item.updated_at=datetime(2026,11,11,18,tzinfo=timezone.utc)
+        self.control.return_received_at=datetime.combine(self.control.return_estimated_arrival_date,time(18),tzinfo=timezone.utc)
+        db.session.commit()
+        state=presentation(self.record)
+        self.assertEqual(state['progress'],'Completed')
+        self.assertEqual(state['submitted_action']['deadline_status'],'met')
+        self.assertEqual(state['receipt_deadline']['deadline_status'],'met')
+        response=self.client.get('/pre-session-control-tower?view=post&session_year=2026')
+        self.assertEqual(response.status_code,200)
+        html=response.get_data(as_text=True)
+        for section in ['submitted','receipt','review']:
+            self.assertIn('data-rp-'+section+'-deadline>',html)
+        self.control.return_received_at=datetime.combine(self.control.return_estimated_arrival_date+timedelta(days=1),time(3),tzinfo=timezone.utc)
+        db.session.commit()
+        self.assertEqual(presentation(self.record)['receipt_deadline']['deadline_status'],'missed')
+
+    def test_bundling_highlight_requires_all_modules_and_clears_on_reopen(self):
+        def member():
+            state=self.client.get(self.bundles+'?year=2026').json['state']
+            return state['bundles'][0]['sessions'][0]
+        self.assertFalse(member()['added_to_bundle'])
+        self.advance('rw');self.add('rw')
+        self.assertFalse(member()['added_to_bundle'])
+        self.advance('ls');self.add('ls')
+        self.assertTrue(member()['added_to_bundle'])
+        self.send('reopen',step=7,password='EditOK')
+        self.assertFalse(member()['added_to_bundle'])

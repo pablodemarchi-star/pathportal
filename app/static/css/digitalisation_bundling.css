@@ -30,3 +30,5 @@
 .dbd-requirements{font-size:10px;line-height:1.7;color:#8fa2ad;margin-top:10px}.dbd-requirements summary{cursor:pointer}.dbd-requirements ul{padding-left:16px;margin:7px 0 0}.dbd-requirements li{margin:5px 0}
 
 .dbd-address-field{display:grid;gap:7px;margin-top:15px;font-size:10px;font-weight:600;color:#7c919e}.dbd-address-field textarea{width:100%;min-width:0;resize:vertical;min-height:66px;padding:9px 11px;border:1px solid #dae5eb;border-radius:7px;background:#f8fbfc;color:#3d657b;font:inherit;font-size:12px;font-weight:400;line-height:1.6}.dbd-address-field textarea:focus{outline:2px solid #d6e7f0;border-color:#8bafc2;background:white}.dbd-address-field textarea:disabled{opacity:.7;resize:none}.dbd-address-help{display:block;font-size:9px;line-height:1.5;color:#9aaab4;margin-top:6px}
+
+.dbd-member.is-added{background:#eff7f0;border-radius:7px;padding-left:10px;padding-right:10px;border-bottom-color:transparent}.dbd-member.is-added strong{color:#476950}.dbd-member.is-added small{color:#7e9785}

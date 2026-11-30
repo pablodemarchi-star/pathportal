@@ -49,16 +49,19 @@ def tracking(record, today=None, enabled=None, completed=None):
     from datetime import datetime, time
     today=today or local_today()
     if enabled is None:enabled=all(today>member.session_date for member,_ in group(record))
+    items={item.module:item for item in ReturnSubmittedExam.query.filter_by(exam_session_id=record.id).all()}
+    required=modules(record)
     if completed is None:
-        items={item.module:item for item in ReturnSubmittedExam.query.filter_by(exam_session_id=record.id).all()}
-        required=modules(record)
         completed=bool(required and all(module in items and items[module].document_id and items[module].candidates and items[module].candidates>=1 for module in required))
     due=argentina_add_business_days(record.session_date,1)
     active=bool(enabled and not completed)
     overdue=bool(active and today>due)
+    from app.attendance_tracking import aware
+    finished=max((aware(items[module].updated_at) for module in required if module in items and items[module].updated_at),default=None) if completed else None
+    deadline_status=('met' if finished.astimezone(LOCAL_TZ).date()<=due else 'missed') if completed and finished else 'unknown' if completed else 'overdue' if overdue else 'on-track'
     return dict(active=active,department='ADMIN' if active else '',description=ACTION_DESCRIPTION if active else '',
         overdue=overdue,deadline=due.strftime('%d/%m/%Y'),due_at=datetime.combine(due,time.max,tzinfo=LOCAL_TZ).isoformat(),
-        deadline_status='overdue' if overdue else 'on-track',completed=completed)
+        deadline_status=deadline_status,completed=completed)
 
 
 def validate_excel(file):

@@ -10,7 +10,7 @@
     current.submitted_action=latest.action;
     if(packageState){
       if(packageState.package_review)review?.render(packageState.package_review);else review?.setGate(packageState.gate==='UNBLOCKED');
-      Object.assign(current,{gate:packageState.gate,message:packageState.message,revision:packageState.revision,progress:packageState.progress,completed_sections:packageState.completed_sections,total_sections:packageState.total_sections,review_action:packageState.review_action});
+      Object.assign(current,{gate:packageState.gate,message:packageState.message,revision:packageState.revision,progress:packageState.progress,completed_sections:packageState.completed_sections,total_sections:packageState.total_sections,review_action:packageState.review_action,receipt_deadline:packageState.receipt_deadline,discrepancy_action:packageState.discrepancy_action});
       gate(dialog.querySelector('[data-rp-summary-gate]'),current.gate);
       dialog.querySelector('[data-rp-message]').textContent=current.message;
     }
@@ -48,11 +48,13 @@
     if(tableRow){
       tableRow.dataset.arrivalSort=state.estimated?state.estimated.split('/').reverse().join('-'):'9999-12-31';
       tableRow.dataset.returnPackageDue=state.action_due?'1':'0';
+      tableRow.dataset.packageDiscrepancyDue=state.discrepancy_action?.active?'1':'0';
+      const discrepancyAction=tableRow.querySelector('[data-package-discrepancy-action]');if(discrepancyAction){discrepancyAction.replaceChildren();if(state.discrepancy_action?.active){discrepancyAction.append(make('span',state.discrepancy_action.description));if(state.discrepancy_action.overdue)discrepancyAction.append(make('span','Overdue','bundle-action-overdue-chip'));}}
       tableRow.dataset.packageReviewDue=state.review_action?.active?'1':'0';
       const reviewAction=tableRow.querySelector('[data-package-review-action]');if(reviewAction){reviewAction.replaceChildren();if(state.review_action?.active){reviewAction.append(make('span',state.review_action.description));if(state.review_action.overdue)reviewAction.append(make('span','Overdue','bundle-action-overdue-chip'));}}
       tableRow.dataset.submittedExamsDue=state.submitted_action?.active?'1':'0';
       const departments=tableRow.querySelector('[data-post-department]');departments.replaceChildren();
-      const names=[tableRow.dataset.attendanceDepartment,state.action_due?'ADMIN':'',state.submitted_action?.active?'ADMIN':'',state.review_action?.active?'LOGISTICS':''].filter(value=>value&&value!=='-');
+      const names=[tableRow.dataset.attendanceDepartment,state.action_due?'ADMIN':'',state.submitted_action?.active?'ADMIN':'',state.review_action?.active?'LOGISTICS':'',state.discrepancy_action?.active?'ADMIN':''].filter(value=>value&&value!=='-');
       names.forEach(name=>departments.append(make('span',name,'responsible-chip users-department-chip')));
       if(!names.length)departments.textContent=tableRow.dataset.attendanceDepartment||'';
       const submittedAction=tableRow.querySelector('[data-submitted-exams-action]');submittedAction.replaceChildren();
@@ -63,8 +65,9 @@
     }
     const chip=button.querySelector('[data-rp-gate]');gate(chip,state.gate);progressChip(button.querySelector('[data-rp-progress]'),state.progress);
     button.querySelector('[data-rp-estimate]').textContent=state.estimated||'—';
-    const deadline=button.querySelector('[data-rp-submitted-deadline]');deadline.hidden=!state.submitted_action?.active;
-    if(state.submitted_action?.active){const chip=button.querySelector('[data-rp-submitted-deadline-chip]');chip.textContent='Deadline '+state.submitted_action.deadline;chip.className='workflow-deadline-chip workflow-deadline-'+state.submitted_action.deadline_status;}
+    const deadline=button.querySelector('[data-rp-submitted-deadline]');deadline.hidden=!state.submitted_action?.deadline;
+    if(state.submitted_action?.deadline){const chip=button.querySelector('[data-rp-submitted-deadline-chip]');chip.textContent='Deadline '+state.submitted_action.deadline;chip.className='workflow-deadline-chip workflow-deadline-'+state.submitted_action.deadline_status;}
+    const receiptDeadline=button.querySelector('[data-rp-receipt-deadline]');if(receiptDeadline){receiptDeadline.hidden=!state.receipt_deadline?.deadline;if(state.receipt_deadline?.deadline){const chip=button.querySelector('[data-rp-receipt-deadline-chip]');chip.textContent='Deadline '+state.receipt_deadline.deadline;chip.className='workflow-deadline-chip workflow-deadline-'+state.receipt_deadline.deadline_status;}}
     const reviewDeadline=button.querySelector('[data-rp-review-deadline]');if(reviewDeadline){reviewDeadline.hidden=!state.review_action?.deadline;if(state.review_action?.deadline){const chip=button.querySelector('[data-rp-review-deadline-chip]');chip.textContent='Deadline '+state.review_action.deadline;chip.className='workflow-deadline-chip workflow-deadline-'+state.review_action.deadline_status;}}
     const received=button.querySelector('[data-rp-received]');received.hidden=!state.received;received.textContent=state.received?'Received · '+state.received+' · '+state.received_location:'';
     button.querySelector('[data-rp-delayed]').hidden=!state.overdue;

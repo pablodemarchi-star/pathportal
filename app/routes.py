@@ -13916,7 +13916,7 @@ def visible_department_chip_action_rows(bundle_views, pending_shipment_bundle, s
 
 
 MY_ACTION_SECTIONS = {"shipments": "Shipment", "schedule": "Schedule", "staffing": "Staffing",
-                      "packages": "Package", "logistics": "Logistics", "finance": "Finance", "sinapsis": "Final checks", "attendance":"Attendance", "return_package":"Return package", "submitted_exams":"Submitted exam records", "package_review":"Package review and processing", "digitalisation_shipment":"Digitalisation bundling", "digitalisation_bundling":"Digitalisation bundling"}
+                      "packages": "Package", "logistics": "Logistics", "finance": "Finance", "sinapsis": "Final checks", "attendance":"Attendance", "return_package":"Return package", "submitted_exams":"Submitted exam records", "package_review":"Package review and processing", "package_discrepancy":"Package discrepancies", "digitalisation_shipment":"Digitalisation bundling", "digitalisation_bundling":"Digitalisation bundling"}
 
 
 def current_action_department():
@@ -13994,6 +13994,10 @@ def department_my_actions(schedule_views, bundle_views, pending_bundle, staffing
         from app.return_arrival import group as return_group
         for record in eligible:
             state=return_presentation(record,today=today,history=False)
+            discrepancy=state['discrepancy_action']
+            if discrepancy['active']:
+                views[record.id]['return_package']=state
+                add(views[record.id],{'department':'ADMIN','description':discrepancy['description'],'overdue':discrepancy['overdue']},'package_discrepancy')
             submitted=state['submitted_action']
             if submitted['active']:
                 views[record.id]['return_package']=state
@@ -19620,7 +19624,7 @@ def pre_session_control_tower(_count_only=False):
         department_actions_query=department_actions_query,
         department_actions_overdue=department_actions_overdue,
         department_actions_section=department_actions_section,
-        department_actions_sections=[(key, MY_ACTION_SECTIONS[key]) for key in ("schedule", "staffing", "packages", "shipments", "logistics", "finance", "sinapsis", "attendance", "return_package", "submitted_exams", "package_review", "digitalisation_shipment", "digitalisation_bundling")],
+        department_actions_sections=[(key, MY_ACTION_SECTIONS[key]) for key in ("schedule", "staffing", "packages", "shipments", "logistics", "finance", "sinapsis", "attendance", "return_package", "submitted_exams", "package_review", "package_discrepancy", "digitalisation_shipment", "digitalisation_bundling")],
         department_actions_sort=department_actions_sort,
         department_actions_order=department_actions_order,
         department_actions_count=department_my_actions_count(department_all_rows) if is_my_actions_page else None,
