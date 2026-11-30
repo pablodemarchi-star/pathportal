@@ -51,29 +51,37 @@ class SessionReportsTest(unittest.TestCase):
         self.assertEqual(len(rows),2)
         online=next(row for row in rows if row['session'].id==other.id)
         self.assertEqual(online['report_status'],'Pending')
-        self.assertEqual(online['feedback_status'],'Not applicable')
+        self.assertEqual(online['feedback_status'],'Pending')
         client,_=self.admin_client()
         with patch('app.quality_control.dashboard_rows',side_effect=AssertionError('Reports must not load timing/readiness')):
             html=client.get('/quality-control?tab=reports&session_year=2026').get_data(as_text=True)
         self.assertNotIn('Online peer',html)
         self.assertEqual(html.count('data-report-row '),1)
 
-    def test_online_reports_exclude_feedback_from_columns_alerts_and_completion(self):
+    def test_online_reports_include_feedback_in_columns_alerts_and_completion(self):
         self.record.format = 'Online'; db.session.commit()
         self.assertEqual(self.post(_feedback_submitted=False).status_code, 200)
         row = load_report_rows(2026, 'Online')[0]
-        self.assertTrue(row['complete'])
+        self.assertFalse(row['complete'])
         self.assertTrue(row['report_applicable'])
-        self.assertFalse(row['feedback_applicable'])
-        self.assertEqual(row['alerts'], [])
+        self.assertTrue(row['feedback_applicable'])
+        self.assertIn('Institution feedback not submitted',row['alerts'])
         client, _ = self.admin_client()
         html = client.get('/quality-control?tab=reports&session_year=2026&format=Online').get_data(as_text=True)
-        self.assertNotIn('<th>Exam centre feedback</th>', html)
+        self.assertIn('<th>Exam centre feedback</th>', html)
         self.assertNotIn('Facilities:', html)
         self.assertNotIn('Emergency pack:', html)
-        self.assertNotIn('data-reports-feedback', html)
+        self.assertIn('data-reports-feedback', html)
         detail = client.get(f'/quality-control/session-reports/{self.record.id}').get_data(as_text=True)
-        self.assertNotIn('<h3>Exam centre feedback</h3>', detail)
+        self.assertIn('<h3>Exam centre feedback</h3>', detail)
+        self.feedback()
+        row=load_report_rows(2026,'Online')[0]
+        self.assertTrue(row['complete'])
+        self.assertEqual(row['feedback_status'],'Submitted')
+        detail=client.get(f'/quality-control/session-reports/{self.record.id}').get_data(as_text=True)
+        self.assertIn('Submitted',detail)
+        self.assertIn('Improve timing',detail)
+        self.assertIn('Friendly team',detail)
 
     def test_centre_keeps_feedback_and_does_not_require_future_supervisor_form(self):
         self.record.format = 'Online at exam centre'; db.session.commit()
@@ -87,6 +95,9 @@ class SessionReportsTest(unittest.TestCase):
         self.assertIn('<th>Exam centre feedback</th>', html)
         self.assertIn('data-reports-feedback', html)
         self.assertIn('Exam centre feedback for sessions held online at the exam centre.', html)
+        detail=client.get(f'/quality-control/session-reports/{self.record.id}').get_data(as_text=True)
+        self.assertIn('Improve timing',detail)
+        self.assertIn('Friendly team',detail)
 
     def test_scores_alerts_author_and_lazy_full_answers(self):
         self.feedback()
