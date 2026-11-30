@@ -101,7 +101,9 @@ def bundle_data(bundle,members=None):
 
 
 def state(year):
-    from app.routes import user_can_edit
+    from app.routes import user_can_edit,current_action_department
+    logistics=bool(has_request_context() and current_action_department()=='LOGISTICS')
+    can_edit=bool(has_request_context() and user_can_edit('pre_session_control_tower'))
     records=m.ExamSession.query.filter(m.ExamSession.format=='Onsite',m.ExamSession.session_date>=date(year,1,1),m.ExamSession.session_date<date(year+1,1,1)).order_by(m.ExamSession.session_date,m.ExamSession.exam_session_name,m.ExamSession.id).all()
     own_ids={record.id for record in records}
     memberships={item.exam_session_id:item.bundle_id for item in m.DigitalisationBundleSession.query.filter(m.DigitalisationBundleSession.exam_session_id.in_(own_ids)).all()} if own_ids else {}
@@ -118,7 +120,7 @@ def state(year):
         item.update(bundle_id=owner['id'] if owner else None,bundle_code=owner['code'] if owner else '',bundle_shipped=bool(owner and owner['shipped']),owner_revision=owner['revision'] if owner else '',can_assign=bool(item['arrival_iso'] and not owner))
         sessions.append(item)
     sessions.sort(key=lambda item:item['arrival_iso'] or '9999-12-31')
-    return dict(alerts=shipment_alerts(year),year=year,can_edit=bool(has_request_context() and user_can_edit('pre_session_control_tower')),sessions=sessions,bundles=[known[bundle.id] for bundle in bundles if bundle.year==year])
+    return dict(alerts=shipment_alerts(year),year=year,can_edit=can_edit and not logistics,can_confirm_ship=can_edit or logistics,sessions=sessions,bundles=[known[bundle.id] for bundle in bundles if bundle.year==year])
 
 
 def lock_year(year):
@@ -155,12 +157,15 @@ def private(response):
 @bp.route('/pre-session-control-tower/post/digitalisation-bundling',methods=['GET','POST'])
 @login_required
 def manage():
-    from app.routes import require_menu_view,require_menu_edit
+    from app.routes import require_menu_view,require_menu_edit,current_action_department
     require_menu_view('pre_session_control_tower')
     try:year=year_value()
     except ValueError as error:return jsonify(ok=False,error=str(error)),400
     if request.method=='GET':return jsonify(ok=True,state=state(year))
-    require_menu_edit('pre_session_control_tower')
+    logistics=current_action_department()=='LOGISTICS'
+    if logistics:
+        if request.form.get('action')!='ship':return jsonify(ok=False,error='Logistics can only confirm Shipped. Other bundle changes are not permitted.'),403
+    else:require_menu_edit('pre_session_control_tower')
     if not validate_csrf():return jsonify(ok=False,error='Security token expired. Reload this page and try again.'),403
     try:
         counter=lock_year(year)

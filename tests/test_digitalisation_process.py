@@ -253,3 +253,11 @@ class DigitalisationProcessTest(unittest.TestCase):
         self.assertEqual(self.ship().status_code,200)
         self.assertEqual(address('Other address').status_code,400)
         self.assertEqual(db.session.get(m.DigitalisationBundle,self.bundle_id).shipment_address,bundle['shipment_address'])
+
+    def test_logistics_with_view_only_can_ship_ready_bundle(self):
+        self.prepare()
+        with patch('app.routes.current_action_department',return_value='LOGISTICS'),patch('app.routes.user_can_edit',return_value=False):
+            response=self.ship()
+            self.assertEqual(response.status_code,200,response.json)
+            self.assertTrue(response.json['state']['bundles'][0]['shipped'])
+            self.assertFalse(response.json['state']['can_edit'])

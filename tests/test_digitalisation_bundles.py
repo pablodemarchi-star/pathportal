@@ -206,3 +206,21 @@ class DigitalisationBundlesTest(unittest.TestCase):
         self.assertEqual(saved.shipment_address,'')
         self.assertEqual(saved.shipment_date,date(2026,12,15))
         self.assertEqual(m.DigitalisationBundleSession.query.filter_by(bundle_id=saved.id).count(),1)
+
+    def test_logistics_cannot_edit_even_with_menu_edit_permission(self):
+        bundle=self.create()
+        with patch('app.routes.current_action_department',return_value='LOGISTICS'):
+            state=self.state()
+            self.assertFalse(state['can_edit'])
+            self.assertTrue(state['can_confirm_ship'])
+            for action in ['create','move','remove','date','address','delete']:
+                response=self.post(action,ids=[self.peer_record.id],bundle_id=bundle['id'],shipment_date='20/12/2026',shipment_address='Changed',confirmed='1')
+                self.assertEqual(response.status_code,403,response.json)
+            self.assertEqual(db.session.get(m.DigitalisationBundle,bundle['id']).shipment_date,date(2026,12,15))
+            self.assertEqual(len(self.state()['bundles']),1)
+        with patch('app.routes.current_action_department',return_value='LOGISTICS'),patch('app.routes.user_can_edit',return_value=False):
+            self.assertFalse(self.state()['can_edit'])
+            self.assertTrue(self.state()['can_confirm_ship'])
+            response=self.post('ship',bundle_id=bundle['id'],confirmed='1')
+            self.assertEqual(response.status_code,400,response.json)
+            self.assertIn('Shipment date',response.json['error'])
