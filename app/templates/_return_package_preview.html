@@ -10,10 +10,13 @@
     {{ return_package_gate(state.gate) }}
     <span class="badge logistics-control-status-{{ state.progress|lower|replace(' ','-') }}" data-rp-progress>{{ state.progress }}</span>
     <small>Estimated arrival <span data-rp-estimate>{{ state.estimated or '—' }}</span></small>
+    <small class="rp-received" data-rp-received{% if not state.received %} hidden{% endif %}>Received · {{ state.received }} · {{ state.received_location }}</small><span class="badge rp-delayed" data-rp-delayed{% if not state.overdue %} hidden{% endif %}>Delayed</span>
+    <span class="rp-deadlines">
     <span class="pa-deadline-item" data-rp-submitted-deadline{% if not state.submitted_action.deadline %} hidden{% endif %}><small>Submitted exam records</small><span class="workflow-deadline-chip workflow-deadline-{{ state.submitted_action.deadline_status }}" data-rp-submitted-deadline-chip>Deadline {{ state.submitted_action.deadline }}</span></span>
     <span class="pa-deadline-item" data-rp-receipt-deadline{% if not state.receipt_deadline.deadline %} hidden{% endif %}><small>Package receipt</small><span class="workflow-deadline-chip workflow-deadline-{{ state.receipt_deadline.deadline_status }}" data-rp-receipt-deadline-chip>Deadline {{ state.receipt_deadline.deadline }}</span></span>
     <span class="pa-deadline-item" data-rp-review-deadline{% if not state.review_action.deadline %} hidden{% endif %}><small>Package review and processing</small><span class="workflow-deadline-chip workflow-deadline-{{ state.review_action.deadline_status }}" data-rp-review-deadline-chip>Deadline {{ state.review_action.deadline }}</span></span>
-    <small class="rp-received" data-rp-received{% if not state.received %} hidden{% endif %}>Received · {{ state.received }} · {{ state.received_location }}</small><span class="badge rp-delayed" data-rp-delayed{% if not state.overdue %} hidden{% endif %}>Delayed</span>
+    </span>
+
   </span>
 </button>
 {%- endmacro %}

@@ -2,7 +2,7 @@
 {% block title %}{{ tower_title }} · Post controls{% endblock %}
 {% block content %}
 {% from '_return_package_preview.html' import return_package_cell, return_package_dialog %}
-{% if not is_online_tower %}<link rel="stylesheet" href="{{ url_for('static',filename='css/return_package.css',v='20261130-bundle-priority-27') }}">{% endif %}
+{% if not is_online_tower %}<link rel="stylesheet" href="{{ url_for('static',filename='css/return_package.css',v='20261130-compact-deadlines-28') }}">{% endif %}
 <link rel="stylesheet" href="{{ url_for('static',filename='css/post_attendance.css',v='20261130-bundle-priority-27') }}">
 <header class="page-header"><div><p class="eyebrow">{{ tower_title }}</p><div class="control-tower-title-row"><h1>Post controls</h1>{% if not is_online_tower %}<button type="button" class="marketing-material-chip" data-digitalisation-open data-url="{{ url_for('digitalisation_bundles.manage',year=selected_year) }}">Digitalisation bundling ↗</button><button type="button" class="marketing-material-chip" data-digital-process-open>Digitalisation process ↗</button>{% endif %}</div><p>Attendance and absence follow-up for {{ 'online' if is_online_tower else 'onsite' }} exam sessions.</p></div></header>
 {% if not is_online_tower %}<link rel="stylesheet" href="{{ url_for('static',filename='css/digitalisation_alerts.css',v='20261129-1') }}"><div class="post-controls-navline">{% endif %}

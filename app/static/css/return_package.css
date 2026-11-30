@@ -98,3 +98,5 @@
 .pr-reset-note{font-size:10px;color:var(--badge-yellow-text);font-weight:600;margin:8px 0 0}
 
 .pr-addition{padding-top:18px;margin-top:20px;border-top:1px solid var(--color-border)}.pr-add-bundle{width:100%;padding:11px 12px;border-radius:9px;border:1px solid #9fbac8;background:#eaf3f8;color:#315f77;font-size:12px;font-weight:600;cursor:pointer}.pr-add-bundle:disabled{opacity:.45;cursor:not-allowed}.pr-add-bundle.is-added{background:var(--badge-green-bg);color:var(--badge-green-text);border-color:var(--path-sage);opacity:1}.pr-addition p{font-size:11px;color:var(--color-muted);line-height:1.6;margin:9px 0 0}
+
+.rp-cell .rp-deadlines{display:grid;gap:0;margin-top:6px;min-width:0}.rp-cell .rp-deadlines .pa-deadline-item{margin-top:0;gap:0}.rp-cell .rp-deadlines small{margin-top:0}
