@@ -26,7 +26,7 @@
     else{heading.append(make('h3',bundle.code),badge(bundle.status),make('span',bundle.rows.filter(row=>row.status==='Completed').length+'/'+bundle.rows.length+' rows completed · Shipment '+bundle.shipment_date));}
     for(const row of bundle?.rows||[]){
       const tr=make('tr',undefined,row.status==='Completed'?'is-completed':'');
-      const cell=(...nodes)=>{const td=make('td');td.append(...nodes);tr.append(td);return td;};
+      const cell=(...nodes)=>{const td=make('td');td.dataset.label=['Exam session','Module','Shipped packaged','Submitted exams record','Digitalised exams folder','Marking record','Results record','Sinapsis results'][tr.children.length];td.append(...nodes);tr.append(td);return td;};
       cell(make('strong',row.name),make('small',row.date));cell(make('span',row.module,'dpp-module'));
       const packages=cell();for(const file of row.shipped_packages||[]){const link=make('a',file.name,'dpp-submitted');link.href=file.url;link.addEventListener('click',event=>{event.preventDefault();previewPackage(file);});packages.append(link);}
       const submitted=cell();row.submitted.forEach(file=>{const link=make('a',file.name,'dpp-submitted');link.href=file.url;link.target='_blank';link.rel='noopener noreferrer';submitted.append(link);});
