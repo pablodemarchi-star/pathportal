@@ -1,0 +1,54 @@
+(() => {
+  const root=document.querySelector('[data-digital-process][data-external="1"]');if(!root)return;
+  const storageKey='digitalisation-process-language';let language='en';
+  try{if(localStorage.getItem(storageKey)==='es')language='es';}catch(_){}
+  const spanish={
+    'Digitalisation process':'Proceso de digitalización',
+    'Examination records and results · Changes save automatically':'Registros de exámenes y resultados · Los cambios se guardan automáticamente',
+    'SHIPPED BUNDLES':'BUNDLES ENVIADOS','Shipped bundle filter':'Filtro de bundles enviados','Digitalisation bundles':'Bundles de digitalización',
+    'Exam session':'Sesión de examen','Module':'Módulo','Shipped packaged':'Paquetes enviados','Submitted exams record':'Listado de exámenes entregados',
+    'Digitalised exams folder':'Carpeta de exámenes digitalizados','Marking record':'Registro de corrección','Results record':'Registro de resultados','Sinapsis results':'Resultados en Sinapsis',
+    'Reading and writing':'Lectura y escritura','Listening and speaking':'Comprensión auditiva y expresión oral','Speaking':'Expresión oral',
+    'Pending':'Pendiente','Completed':'Completado','Shipment':'Envío','rows completed · Shipment':'filas completadas · Envío',
+    'No shipped bundles yet':'Todavía no hay bundles enviados','Bundles appear here after the internal team confirms Shipped.':'Los bundles aparecerán aquí cuando el equipo interno confirme su envío.',
+    'Access folder ↗':'Abrir carpeta ↗','Not configured':'Sin configurar','+ Upload Excel':'+ Cargar Excel','Drop files or click to browse':'Arrastrá archivos o hacé clic para seleccionarlos',
+    'Replace':'Reemplazar','Delete':'Eliminar','? The previous file will be moved to the Drive trash.':'? El archivo anterior se enviará a la papelera de Drive.',
+    '? It will be moved to the Drive trash.':'? El archivo se enviará a la papelera de Drive.',
+    'Saving…':'Guardando…','Saved':'Guardado','Retry':'Reintentar','Loading shipped bundles…':'Cargando bundles enviados…',
+    'Close file preview':'Cerrar vista previa','Open in Drive / download ↗':'Abrir en Drive / descargar ↗',
+    'Select Excel files (.xlsx or .xls); replacement requires one file.':'Seleccioná archivos Excel (.xlsx o .xls). Para reemplazar un archivo, seleccioná uno solo.',
+    'This portal link is no longer available. Please contact Path Examinations.':'Este enlace ya no está disponible. Contactá a Path Examinations.',
+    'The record could not be loaded. Please retry.':'No se pudo cargar el registro. Volvé a intentarlo.',
+    'The record could not be saved.':'No se pudo guardar el registro.',
+    'Failed to fetch':'No se pudo conectar con el servidor. Volvé a intentarlo.',
+    'Load failed':'No se pudo conectar con el servidor. Volvé a intentarlo.',
+    'NetworkError when attempting to fetch resource.':'No se pudo conectar con el servidor. Volvé a intentarlo.',
+    'The record could not be saved. Your files have been kept; please retry.':'No se pudo guardar el registro. Se conservaron los archivos seleccionados; volvé a intentarlo.',
+    'Security token expired. Open your portal link again and retry.':'La sesión de seguridad venció. Abrí nuevamente el enlace del portal y volvé a intentarlo.',
+    'Only the internal team can reopen completed records.':'Solo el equipo interno puede reabrir los registros completados.',
+    'This row is Completed and is locked.':'Esta fila está completada y no se puede editar.',
+    'This row changed. Review the latest files before retrying.':'Esta fila cambió. Revisá los archivos actualizados antes de volver a intentarlo.',
+    'Upload at least one Marking record and one Results record before completing this row.':'Cargá al menos un registro de corrección y uno de resultados antes de completar esta fila.',
+    'Select Marking record or Results record.':'Seleccioná Registro de corrección o Registro de resultados.',
+    'This file does not belong to this row.':'Este archivo no pertenece a esta fila.',
+    'Reconfirm file deletion or replacement.':'Confirmá la eliminación o el reemplazo del archivo.',
+    'Select one or more Excel files, or one file to replace an existing record.':'Seleccioná uno o más archivos Excel, o un solo archivo para reemplazar uno existente.',
+    'Select a valid process action.':'Seleccioná una acción válida.',
+    'Invalid request identifier.':'El identificador de la solicitud no es válido.',
+    'Upload a single Excel file (.xlsx or .xls).':'Cargá un archivo Excel (.xlsx o .xls).',
+    'The selected file is not a valid Excel workbook.':'El archivo seleccionado no es un libro de Excel válido.',
+    'The selected document is empty.':'El documento seleccionado está vacío.',
+    'The document could not be saved in Google Drive. Please retry or ask an administrator to check the destination folder.':'No se pudo guardar el documento en Google Drive. Volvé a intentarlo o pedile al administrador que revise la carpeta de destino.',
+    'Reopen results record':'Reabrir registro de resultados','Close reopening':'Cerrar reapertura','Also enable editing in the external portal':'Habilitar también la edición en el portal externo',
+    'If left unchecked, the row remains locked in the external portal.':'Si no se marca, la fila seguirá bloqueada en el portal externo.','Cancel':'Cancelar','Reopen':'Reabrir'
+  };
+  const t=text=>language==='es'?(spanish[text]??text):text;
+  const apply=()=>{
+    document.documentElement.lang=language;document.title=t('Digitalisation process')+' · Path International Examinations';
+    root.querySelectorAll('[data-dpp-i18n]').forEach(node=>node.textContent=t(node.dataset.dppI18n));
+    root.querySelectorAll('[data-dpp-i18n-aria]').forEach(node=>node.setAttribute('aria-label',t(node.dataset.dppI18nAria)));
+    const select=root.querySelector('[data-dpp-language]');if(select)select.value=language;
+  };
+  window.DigitalisationLanguage={t,apply,get:()=>language,set(value){language=value==='es'?'es':'en';try{localStorage.setItem(storageKey,language);}catch(_){}apply();}};
+  apply();
+})();

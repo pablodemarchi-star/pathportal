@@ -48,3 +48,5 @@
   .dpp-table tr{grid-template-columns:minmax(0,1fr)}
   .dpp-table td:nth-last-child(2){border-bottom:1px solid #edf2f5}
 }
+
+.dpp-public-header{display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:24px;align-items:center}.dpp-public-header>p,.dpp-public-header>h1,.dpp-public-header>span{grid-column:1}.dpp-language{grid-column:2;grid-row:1/4;display:grid;gap:6px;font-size:10px;color:#658191;min-width:135px}.dpp-language select{font-size:12px;padding:8px 10px;box-sizing:border-box;max-width:100%}@media(max-width:520px){.dpp-public-header{grid-template-columns:minmax(0,1fr);padding:20px}.dpp-language{grid-column:1;grid-row:auto;width:fit-content;margin-top:16px}}

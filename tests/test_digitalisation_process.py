@@ -80,6 +80,8 @@ class DigitalisationProcessTest(unittest.TestCase):
         path=urlsplit(link).path
         client=self.client.application.test_client();page=client.get(path)
         self.assertEqual(page.status_code,200)
+        self.assertIn('data-dpp-language',page.get_data(as_text=True))
+        self.assertIn('js/digitalisation_process_i18n.js',page.get_data(as_text=True))
         with client.session_transaction() as session:session['csrf_token']='test'
         return client,path+'/data'
 
