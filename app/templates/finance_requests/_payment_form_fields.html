@@ -1,4 +1,4 @@
-{% macro payment_form_fields(payment=none, amount_required=true, show_supporting_folder_link=false, show_supporting_upload=false) %}
+{% macro payment_form_fields(payment=none, amount_required=true, show_supporting_folder_link=false, show_supporting_upload=false, fixed_concept=false) %}
   {% set bank_snapshot = finance_bank_snapshot(payment) %}
   {% set date_mode = payment.payment_date_mode if payment and payment.payment_date_mode else ('specific' if payment and payment.scheduled_payment_date else 'asap') %}
   {% set asap_payment_date = payment.scheduled_payment_date if payment and date_mode == 'asap' and payment.scheduled_payment_date else next_payment_run_date %}
@@ -38,14 +38,7 @@
   </div>
   {% include 'finance_requests/_payee_notification_fields.html' %}
   </div>
-  <label class="finance-payment-concept-field">Concept
-    <select name="concept_id" required>
-      <option value="">Select concept</option>
-      {% for concept in payment_concepts %}
-        <option value="{{ concept.id }}" {% if payment and payment.concept_id == concept.id %}selected{% endif %}>{{ concept.name }}</option>
-      {% endfor %}
-    </select>
-  </label>
+  {% include 'finance_requests/_concept_field.html' %}
   <label>Description <textarea name="description" rows="3" maxlength="90" required>{{ payment.description if payment else '' }}</textarea></label>
   <div class="finance-form-row">
     <label>Currency
@@ -125,15 +118,7 @@
       </div>
     {% endif %}
   </div>
-  <div class="finance-supporting-document-row" data-finance-card-receipt-row hidden>
-    <span class="finance-supporting-document-label">Receipt</span>
-    <div class="finance-supporting-document-control-row">
-      <input name="payment_proof_url" value="{{ payment.payment_proof_url if payment else '' }}" aria-label="Receipt">
-      {% if show_supporting_folder_link and not show_supporting_upload and new_payment_request_folder_link %}
-        <a class="finance-access-folder-link" href="{{ new_payment_request_folder_link }}" target="_blank" rel="noopener noreferrer">Access folder</a>
-      {% endif %}
-    </div>
-  </div>
+  {% include 'finance_requests/_card_receipt_field.html' %}
   <label class="finance-requester-comments-field">Requester comments <textarea name="requester_comments" rows="3">{{ payment.requester_comments if payment else '' }}</textarea></label>
   {% if can_manage_payment_visibility %}
     <label>Visibility

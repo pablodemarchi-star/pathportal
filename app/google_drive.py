@@ -264,6 +264,8 @@ def drive_uploads_committed(unit_of_work):
 
 @drive_bp.after_app_request
 def cleanup_failed_uploads(response):
+    from app.finance_receipts import restore_staged_receipts
+    restore_staged_receipts()
     pending = g.pop('_uncommitted_drive_files', [])
     if pending:
         # None of these files belongs to a committed request. Do not leave a

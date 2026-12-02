@@ -1,0 +1,11 @@
+<div class="finance-supporting-document-row" data-finance-card-receipt-row data-existing-receipt="{{ '1' if payment and payment.payment_proof_url else '' }}" hidden>
+  <span class="finance-supporting-document-label">Receipt <span aria-hidden="true">*</span></span>
+  {% if payment and payment.payment_proof_url %}<div class="finance-document-links">{% for link in payment.payment_proof_url.splitlines() %}<a href="{{ link }}" target="_blank" rel="noopener noreferrer">Current receipt ↗</a>{% endfor %}</div>{% endif %}
+  <label class="finance-upload-dropzone" data-finance-upload-dropzone>
+    <input type="file" name="card_receipt_file" aria-label="Receipt" data-finance-upload-input data-finance-card-receipt-input>
+    <strong data-finance-upload-text data-finance-upload-placeholder="Drag and drop a receipt or click to browse">Drag and drop a receipt or click to browse</strong>
+    <span>One file · Any format · Saved to the Payment requests Drive folder</span>
+  </label>
+  <div class="finance-upload-file-list" data-finance-upload-list></div>
+  {% if payment and payment.payment_proof_url %}<small>Upload a new file to replace the current receipt and move the previous Drive file to the trash.</small>{% endif %}
+</div>

@@ -9300,7 +9300,7 @@ const applyFinancePayeeDefaults = (picker, option) => {
   window.applyPayeeNotificationDefaults?.(form, option.dataset);
   const setField = (name, value) => {
     const field = form.querySelector(`[name="${name}"]`);
-    if (!field) return;
+    if (!field || field.dataset?.financeFixedConcept === "1") return;
     field.value = value || "";
     field.dispatchEvent(new Event("input", { bubbles: true }));
     field.dispatchEvent(new Event("change", { bubbles: true }));
@@ -9632,14 +9632,14 @@ const syncFinancePaymentDateFields = (root = document) => {
     const cardStatus = form.querySelector("input[name='card_payment_status']:checked")?.value || "";
     const hidePaymentDate = paymentMethod === "Card" && cardStatus === "Already paid";
     const receiptRow = form.querySelector("[data-finance-card-receipt-row]");
-    const receiptInput = receiptRow?.querySelector("input[name='payment_proof_url']");
+    const receiptInput = receiptRow?.querySelector('[data-finance-card-receipt-input]');
     if (receiptRow) {
       receiptRow.hidden = !hidePaymentDate;
       receiptRow.setAttribute("aria-hidden", hidePaymentDate ? "false" : "true");
     }
     if (receiptInput) {
       receiptInput.disabled = !hidePaymentDate;
-      receiptInput.required = hidePaymentDate;
+      receiptInput.required = hidePaymentDate && !receiptRow.dataset.existingReceipt;
       if (!hidePaymentDate && receiptInput.setCustomValidity) receiptInput.setCustomValidity("");
     }
     group.hidden = hidePaymentDate;

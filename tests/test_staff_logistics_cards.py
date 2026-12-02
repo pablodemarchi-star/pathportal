@@ -143,7 +143,7 @@ class StaffLogisticsCardsTest(unittest.TestCase):
     def test_payment_created_from_blank_form_links_to_card_and_opens_in_modal(self):
         card=self.enable()
         admin,user=self.admin_client()
-        concept=m.FinanceConcept(name='Hotel',is_active=True)
+        concept=m.FinanceConcept(name='Logistics for exam sessions',is_active=True)
         db.session.add(concept);db.session.commit()
         with patch('app.routes.logistics_actions_are_blocked',return_value=False), patch('app.payment_notifications.deliver_management_notification'):
             result=admin.post('/finance-requests/payment-requests',data=dict(csrf_token='test',logistics_card_id=card.id,description='Hotel reservation',concept_id=concept.id,amount='5000',currency='ARS',payment_method='Cash',payment_date_mode='asap',payee_name='Hotel Example'))

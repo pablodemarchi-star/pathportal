@@ -872,7 +872,7 @@ class FinanceRequestsTest(unittest.TestCase):
                 body = client.get(f"/finance-requests?tab={tab}").get_data(as_text=True)
                 self.assertIn("finance-supporting-document-row", body)
                 self.assertIn("data-finance-card-receipt-row", body)
-                self.assertIn('name="payment_proof_url"', body)
+                self.assertIn('type="file" name="card_receipt_file"', body)
                 self.assertIn("Receipt", body)
                 self.assertIn('name="supporting_documentation_file" multiple', body)
                 self.assertIn("Select files or drop them here", body)
@@ -3179,6 +3179,9 @@ class FinanceRequestsTest(unittest.TestCase):
 
     def test_card_already_paid_ignores_payment_date(self):
         user = self.create_user("requester@example.com")
+        from app.models import GoogleDriveDestination
+        db.session.add(GoogleDriveDestination(key='finance_supporting_documents',folder_id='payment-folder',folder_name='Payments'));db.session.commit()
+        uploader=patch('app.routes.save_finance_supporting_document',return_value='https://example.com/card-receipt');uploader.start();self.addCleanup(uploader.stop)
         response = self.client_for(user).post(
             "/finance-requests/payment-requests",
             data={
@@ -3190,7 +3193,7 @@ class FinanceRequestsTest(unittest.TestCase):
                 "card_payment_status": "Already paid",
                 "payment_date_mode": "specific",
                 "scheduled_payment_date": "20/08/2026",
-                "payment_proof_url": "https://example.com/card-receipt",
+                "card_receipt_file": (BytesIO(b"receipt"),"receipt.pdf"),
             },
             follow_redirects=True,
         )
@@ -3205,6 +3208,9 @@ class FinanceRequestsTest(unittest.TestCase):
         superadmin = self.create_user("superadmin@example.com", is_superadmin=True)
         finance_user = self.create_user("finance@example.com", department="Finance")
 
+        from app.models import GoogleDriveDestination
+        db.session.add(GoogleDriveDestination(key='finance_supporting_documents',folder_id='payment-folder',folder_name='Payments'));db.session.commit()
+        uploader=patch('app.routes.save_finance_supporting_document',return_value='https://example.com/card-receipt');uploader.start();self.addCleanup(uploader.stop)
         response = self.client_for(requester).post(
             "/finance-requests/payment-requests",
             data={
@@ -3216,7 +3222,7 @@ class FinanceRequestsTest(unittest.TestCase):
                 "card_payment_status": "Already paid",
                 "payment_date_mode": "specific",
                 "scheduled_payment_date": "20/08/2026",
-                "payment_proof_url": "https://example.com/card-receipt",
+                "card_receipt_file": (BytesIO(b"receipt"),"receipt.pdf"),
             },
             follow_redirects=True,
         )

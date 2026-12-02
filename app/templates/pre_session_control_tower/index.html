@@ -2224,13 +2224,13 @@
         </div>
         <button class="icon-button" type="button" data-close-modal aria-label="Close modal">&times;</button>
       </div>
-      <form class="finance-form-panel finance-modal-form" method="post" action="{{ url_for('staff.create_payment_request') }}">
+      <form class="finance-form-panel finance-modal-form" method="post" enctype="multipart/form-data" action="{{ url_for('staff.create_payment_request') }}">
         <input type="hidden" name="source_tab" value="payment_requests">
         <input type="hidden" name="return_to" value="{{ request.full_path.rstrip('?') }}" data-payment-request-return-input>
         <input type="hidden" name="logistics_concept_id" value="" data-payment-request-logistics-concept-input>
         <input type="hidden" name="logistics_card_id" value="" data-payment-request-logistics-card-input>
         <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-        {{ payment_form_fields() }}
+        {{ payment_form_fields(fixed_concept=true) }}
         <div class="form-actions">
           <button class="secondary-button" type="button" data-close-modal>Cancel</button>
           <button class="primary-button" type="submit">Create payment request</button>

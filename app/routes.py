@@ -28587,7 +28587,11 @@ def finance_dashboard_actions():
 
 def apply_payment_form(payment, form, allow_status=False, save_payee_contact=False, allow_empty_amount=False):
     errors = []
-    concept = FinanceConcept.query.get(form.get("concept_id") or 0)
+    payment._receipt_before_form=payment.payment_proof_url or ''
+    payment._was_card_already_paid=payment_is_card_already_paid(payment)
+    is_logistics=bool(form.get('logistics_card_id') or form.get('logistics_concept_id') or payment.logistics_card_id or payment.logistics_concept_id)
+    concept=(FinanceConcept.query.filter(db.func.lower(db.func.trim(FinanceConcept.name))=='logistics for exam sessions',FinanceConcept.is_active.is_(True)).first() if is_logistics else FinanceConcept.query.get(form.get('concept_id') or 0))
+    if is_logistics and not concept:errors.append('Configure the active concept Logistics for exam sessions before creating a Logistics payment request.')
     payee_name = (form.get("payee_name") or "").strip()
     contact = FinanceContact.query.get(form.get("payee_contact_id") or 0) if form.get("payee_contact_id") else None
     if not contact and payee_name:
@@ -28659,13 +28663,16 @@ def apply_payment_form(payment, form, allow_status=False, save_payee_contact=Fal
     except ValueError as exc:
         errors.append(str(exc))
         supporting_url = ""
-    try:
-        receipt_url = clean_optional_url(form.get("payment_proof_url"), "Receipt")
-    except ValueError as exc:
-        errors.append(str(exc))
-        receipt_url = ""
-    if card_payment_already_paid and not receipt_url:
-        errors.append("Receipt is required for already paid card payments.")
+    receipt_url=payment.payment_proof_url or ''
+    card_receipts=[file for file in request.files.getlist('card_receipt_file') if file and file.filename] if has_request_context() else []
+    if card_payment_already_paid:
+        if len(card_receipts)>1:errors.append('Upload exactly one receipt file.')
+        if not card_receipts and not receipt_url:errors.append('Receipt is required for already paid card payments.')
+        if card_receipts:
+            file=card_receipts[0];file.stream.seek(0,2);size=file.stream.tell();file.stream.seek(0)
+            if not size:errors.append('The selected receipt file is empty.')
+            from app.google_drive import destination_for_category
+            if destination_for_category('payment_requests') is None:errors.append('Configure the Payment requests Drive folder before uploading a receipt.')
     notification_present = 'automatic_payment_notification' in form
     notification_choice = form.get('automatic_payment_notification', 'no')
     notify_payee = notification_choice == 'yes' if notification_present else bool(payment.automatic_payment_notification)
@@ -29216,16 +29223,18 @@ def create_payment_request():
         upload for upload in request.files.getlist("supporting_documentation_file")
         if upload and upload.filename
     ]
-    if uploaded_documents:
+    if uploaded_documents or request.files.getlist('card_receipt_file'):
         try:
+            from app.finance_receipts import stage_card_receipt
+            stage_card_receipt(payment)
             payment.supporting_documentation_url = "\n".join(
                 save_finance_supporting_document(upload, payment)
                 for upload in uploaded_documents
             )
-        except OSError as exc:
+        except (OSError,ValueError) as exc:
             from app.google_drive import DriveStorageError
             db.session.rollback()
-            flash(str(exc) if isinstance(exc, DriveStorageError) else "Supporting documentation file could not be saved. Please try again.", "error")
+            flash(str(exc) if isinstance(exc, (DriveStorageError,ValueError)) else "Supporting documentation file could not be saved. Please try again.", "error")
             if return_url:
                 return redirect(return_url)
             redirect_params = {"open_staff_modal": "new-payment-request-modal"}
@@ -29259,6 +29268,8 @@ def create_payment_request():
 
 def append_payment_supporting_uploads(payment, existing_documents):
     """Keep saved attachments when adding files while editing or resubmitting."""
+    from app.finance_receipts import stage_card_receipt
+    stage_card_receipt(payment)
     links = (existing_documents or "").splitlines()
     links.extend(
         save_finance_supporting_document(upload, payment)
@@ -29272,7 +29283,8 @@ def append_payment_supporting_uploads(payment, existing_documents):
 @login_required
 def update_payment_request(payment_id):
     require_menu_edit(FINANCE_REQUESTS_MENU_KEY)
-    payment = PaymentRequest.query.get_or_404(payment_id)
+    from app.finance_receipts import locked_payment
+    payment = locked_payment(payment_id)
     user = getattr(g, "current_user", None)
     if not can_edit_payment_request(user, payment):
         abort(403, description="Your account does not have permission to edit this payment request.")
@@ -29284,11 +29296,14 @@ def update_payment_request(payment_id):
         return finance_request_redirect(request.form.get("tab") or "payment_requests", open_staff_modal=f"edit-payment-request-{payment.id}")
     try:
         append_payment_supporting_uploads(payment, existing_documents)
-    except OSError as exc:
+    except (OSError,ValueError) as exc:
         from app.google_drive import DriveStorageError
         db.session.rollback()
-        flash(str(exc) if isinstance(exc, DriveStorageError) else "Supporting documentation file could not be saved. Please try again.", "error")
+        flash(str(exc) if isinstance(exc, (DriveStorageError,ValueError)) else "Supporting documentation file could not be saved. Please try again.", "error")
         return finance_request_redirect(request.form.get("tab") or "payment_requests", open_staff_modal=f"edit-payment-request-{payment.id}")
+    if payment_is_card_already_paid(payment):
+        previous=payment.status;payment.status='Payment completed';payment.payment_completed_at=payment.payment_completed_at or datetime.now(timezone.utc)
+        if previous!='Payment completed':add_payment_event(payment,'Payment completed',previous_status=previous,new_status=payment.status)
     db.session.commit()
     flash("Payment request updated.", "success")
     return finance_request_redirect(request.form.get("tab") or "payment_requests")
@@ -29316,7 +29331,8 @@ def delete_payment_request(payment_id):
 @login_required
 def resubmit_payment_request(payment_id):
     require_menu_edit(FINANCE_REQUESTS_MENU_KEY)
-    payment = PaymentRequest.query.get_or_404(payment_id)
+    from app.finance_receipts import locked_payment
+    payment = locked_payment(payment_id)
     user = getattr(g, "current_user", None)
     if not can_edit_payment_request(user, payment) or payment.status != "Needs correction":
         abort(403, description="This payment request cannot be resubmitted.")
@@ -29329,13 +29345,14 @@ def resubmit_payment_request(payment_id):
         return finance_request_redirect("payment_requests")
     try:
         append_payment_supporting_uploads(payment, existing_documents)
-    except OSError as exc:
+    except (OSError,ValueError) as exc:
         from app.google_drive import DriveStorageError
         db.session.rollback()
-        flash(str(exc) if isinstance(exc, DriveStorageError) else "Supporting documentation file could not be saved. Please try again.", "error")
+        flash(str(exc) if isinstance(exc, (DriveStorageError,ValueError)) else "Supporting documentation file could not be saved. Please try again.", "error")
         return finance_request_redirect(request.form.get("tab") or "payment_requests", open_staff_modal=f"edit-payment-request-{payment.id}")
-    payment.status = "Resubmitted"
-    add_payment_event(payment, "Resubmitted", previous_status=previous, new_status="Resubmitted", comment=request.form.get("requester_comments"))
+    payment.status = 'Payment completed' if payment_is_card_already_paid(payment) else 'Resubmitted'
+    if payment.status=='Payment completed':payment.payment_completed_at=datetime.now(timezone.utc)
+    add_payment_event(payment,payment.status,previous_status=previous,new_status=payment.status,comment=request.form.get('requester_comments'))
     from app.payment_notifications import queue_management_notification, deliver_management_notification
     notification_id = queue_management_notification(payment)
     db.session.commit()

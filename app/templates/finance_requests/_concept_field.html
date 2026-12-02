@@ -1,0 +1,13 @@
+{% set fixed_logistics_concept = fixed_concept|default(false) or payment and (payment.logistics_card_id or payment.logistics_concept_id) %}
+{% if fixed_logistics_concept %}
+  {% set fixed = namespace(id='') %}{% for concept in payment_concepts if concept.name|trim|lower == 'logistics for exam sessions' and concept.is_active %}{% set fixed.id=concept.id %}{% endfor %}
+  <input type="hidden" name="concept_id" value="{{ fixed.id }}" data-finance-fixed-concept="1">
+  <label class="finance-payment-concept-field">Concept
+    <select disabled aria-label="Concept"><option selected>Logistics for exam sessions</option></select>
+  </label>
+  {% if not fixed.id %}<p class="finance-date-warning">Configure the active concept Logistics for exam sessions before creating a payment request.</p>{% endif %}
+{% else %}
+  <label class="finance-payment-concept-field">Concept
+    <select name="concept_id" required><option value="">Select concept</option>{% for concept in payment_concepts %}<option value="{{ concept.id }}" {% if payment and payment.concept_id == concept.id %}selected{% endif %}>{{ concept.name }}</option>{% endfor %}</select>
+  </label>
+{% endif %}

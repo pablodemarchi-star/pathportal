@@ -1,0 +1,10 @@
+const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
+const source=fs.readFileSync('app/static/js/app.js','utf8'),start=source.indexOf('const syncFinancePaymentDateFields ='),end=source.indexOf('\nsyncFinancePaymentDateFields();',start);
+const receipt={disabled:false,required:false,setCustomValidity(){}},row={dataset:{existingReceipt:''},hidden:true,setAttribute(){},querySelector:()=>receipt},group={hidden:false,setAttribute(){},querySelector:()=>null,querySelectorAll:()=>[]};let method='Card',status='Already paid';
+const form={matches:()=>true,querySelector:selector=>selector==='[data-finance-payment-date-options]'?group:selector==='[data-finance-specific-payment-date]'?null:selector==='[data-finance-payment-method]'?{value:method}:selector==="input[name='card_payment_status']:checked"?{value:status}:selector==='[data-finance-card-receipt-row]'?row:null};
+const context={document:{querySelectorAll:()=>[]}};vm.createContext(context);vm.runInContext(source.slice(start,end)+';globalThis.sync=syncFinancePaymentDateFields;',context);
+context.sync(form);assert(!row.hidden);assert(!receipt.disabled);assert(receipt.required);assert(group.hidden);
+row.dataset.existingReceipt='1';context.sync(form);assert(!receipt.required);assert(!receipt.disabled);
+status='To be paid';context.sync(form);assert(row.hidden);assert(receipt.disabled);assert(!receipt.required);assert(!group.hidden);
+method='Cash';context.sync(form);assert(row.hidden);assert(receipt.disabled);
+console.log('Card receipt field: mandatory for Already paid, existing-file retention, hidden/disabled for other methods, and payment date behavior passed.');
