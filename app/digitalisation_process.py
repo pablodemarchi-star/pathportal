@@ -66,7 +66,7 @@ def row_data(row,external,can_edit):
     data=dict(id=row.id,**json.loads(row.snapshot),marking_status=row.marking_status,status=status,can_edit=bool(can_edit and not blocked),
         revision=hashlib.sha256(json.dumps([row.revision,[(item.id,item.document_id) for item in files]]).encode()).hexdigest(),
         marking=[file_data(item) for item in files if item.kind=='marking'],results=[file_data(item) for item in files if item.kind=='results'])
-    data['started']=bool(row.status!='Pending' or row.marking_status!='Pending' or files or json.loads(row.extra_help or '[]') or m.DigitalisationProcessEvent.query.filter_by(row_id=row.id).first())
+    data['started']=bool(row.status!='Pending' or row.marking_status!='Pending' or files or json.loads(row.extra_help or '[]'))
     data['extra_help']=json.loads(row.extra_help or '[]')
     data['extra_help_module']=extra_help_module(row)
     data['extra_help_pending']=any(not item['reviewed'] for item in data['extra_help'])

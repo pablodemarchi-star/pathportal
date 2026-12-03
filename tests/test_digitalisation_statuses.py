@@ -272,7 +272,7 @@ class DigitalisationStatusesTest(unittest.TestCase):
             self.assertEqual(data['bundles'][0]['status'],'In progress')
         self.assertFalse(self.row(client=public,url=url)['can_edit'])
 
-    def test_bundle_starts_on_edit_and_stays_in_progress_after_removing_evidence(self):
+    def test_bundle_returns_to_pending_when_current_evidence_is_cleared(self):
         self.prepare();self.ship();public,url=self.public()
         for data in [self.process_state(),self.process_state(public,url)]:
             self.assertEqual(data['bundles'][0]['status'],'Pending')
@@ -283,9 +283,31 @@ class DigitalisationStatusesTest(unittest.TestCase):
         self.assertEqual(self.action('delete',kind='marking',file_id=file['id'],confirmed='1').status_code,200)
         row=self.row()
         self.assertEqual(row['status'],'Pending');self.assertEqual(row['marking_status'],'Pending')
-        self.assertEqual(row['marking'],[]);self.assertTrue(row['started'])
+        self.assertEqual(row['marking'],[]);self.assertFalse(row['started'])
         for data in [self.process_state(),self.process_state(public,url)]:
-            self.assertEqual(data['bundles'][0]['status'],'In progress')
+            self.assertEqual(data['bundles'][0]['status'],'Pending')
+
+    def test_bundle_current_states_files_and_extra_help_control_progress(self):
+        self.prepare();self.ship();public,url=self.public()
+        def check(expected):
+            for data in [self.process_state(),self.process_state(public,url)]:
+                self.assertEqual(data['bundles'][0]['status'],expected)
+        check('Pending')
+        self.action('marking_status',marking_status='In progress');check('In progress')
+        self.action('marking_status',marking_status='Pending');check('Pending')
+        self.action('extra_help_add',candidate_number='12345',exam_url='https://drive.google.com/exam')
+        check('In progress');entry=self.row()['extra_help'][0]
+        self.action('extra_help_review',extra_help_id=entry['id'],reviewed='1');check('In progress')
+        self.action('extra_help_review',extra_help_id=entry['id'],reviewed='0',confirmed='1');check('In progress')
+        self.action('extra_help_delete',extra_help_id=entry['id'],confirmed='1');check('Pending')
+        self.upload_record('results');check('In progress')
+        file=self.row()['results'][0]
+        self.action('delete',kind='results',file_id=file['id'],confirmed='1');check('Pending')
+        self.action('marking_status',index=1,marking_status='In progress');check('In progress')
+        self.action('marking_status',marking_status='In progress')
+        self.action('marking_status',marking_status='Pending');check('In progress')
+        self.action('marking_status',index=1,marking_status='Pending');check('Pending')
+        self.assertGreater(m.DigitalisationProcessEvent.query.count(),0)
 
     def test_existing_database_migration_preserves_completed_rows(self):
         from sqlalchemy import text
