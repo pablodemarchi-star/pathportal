@@ -142,6 +142,8 @@ class ExternalInstitutionFeedbackTest(unittest.TestCase):
         self.configure(path=True)
         for language,available,unavailable in [('en','Available','Available on exam date'),('es','Disponible','Disponible el día del examen')]:
             html=self.client.get(self.external_page+'?lang='+language).get_data(as_text=True)
+            self.assertIn('css/exam_centre_feedback.css',html)
+            self.assertIn('js/exam_centre_feedback.js',html)
             self.assertIn('data-feedback-status>'+available+'</span>',html)
             self.assertLess(html.index('data-feedback-status'),html.index('data-feedback-institution>'))
             for item in self.institutions:item.active=False
