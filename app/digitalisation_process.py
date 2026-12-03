@@ -74,18 +74,21 @@ def row_data(row,external,can_edit):
     return data
 
 
-def bundle_overview(records,counts):
+def bundle_overview(records,counts,confirmed_ids=None,submitted_counts=None):
     from app.post_attendance import modules
     names=['Reading and writing','Listening and speaking','Speaking']
+    confirmed_ids=confirmed_ids or set();submitted_counts=submitted_counts or {}
     sessions=[];totals={name:0 for name in names}
     for record in sorted(records,key=lambda record:(record.session_date,record.exam_session_name,record.id)):
         active=modules(record)
-        values={name:counts.get(record.id,{}).get(name) for name in names if name in active}
+        confirmed=record.id in confirmed_ids
+        source=submitted_counts if confirmed else counts
+        values={name:source.get(record.id,{}).get(name) for name in names if name in active}
         for name,value in values.items():
             if value is None:totals[name]=None
             elif totals[name] is not None:totals[name]+=value
-        sessions.append(dict(name=record.exam_session_name,date=record.session_date.strftime('%d/%m/%Y'),counts=values))
-    return dict(sessions=sessions,totals=totals)
+        sessions.append(dict(confirmed=confirmed,name=record.exam_session_name,date=record.session_date.strftime('%d/%m/%Y'),counts=values))
+    return dict(sessions=sessions,totals=totals,confirmed=bool(sessions and all(item['confirmed'] for item in sessions)))
 
 
 def state(external=False,year=None):
@@ -108,7 +111,9 @@ def state(external=False,year=None):
         submitted_counts.setdefault(item.exam_session_id,{})[item.module]=item.candidates
     for bundle in visible:
         members=[records[link.exam_session_id] for link in links if link.bundle_id==bundle.id and link.exam_session_id in records]
-        overview=bundle_overview(members,submitted_counts if bundle.shipped_at else counts)
+        from app.package_review import presentation as review_presentation
+        confirmed_ids={record.id for record in members if bundle.shipped_at or review_presentation(record,False,False)['completed']}
+        overview=bundle_overview(members,counts,confirmed_ids,submitted_counts)
         if not bundle.shipped_at:
             upcoming.append(dict(id=bundle.id,code=code(bundle),shipment_date=bundle.shipment_date.strftime('%d/%m/%Y'),shipment_iso=bundle.shipment_date.isoformat(),overview=overview))
             continue

@@ -3,6 +3,9 @@
   const storageKey='digitalisation-process-language';let language='en';
   try{if(localStorage.getItem(storageKey)==='es')language='es';}catch(_){}
   const spanish={
+    'Provisional totals':'Totales provisionales','Confirmed figures':'Cifras confirmadas','Estimated figures':'Cifras estimadas',
+    'Confirmed sessions use Submitted exam totals. Pending sessions use estimated registrations; final quantities depend on attendance.':'Las sesiones confirmadas muestran los totales de exámenes entregados. Las pendientes muestran inscripciones estimadas; las cantidades finales dependen de la asistencia.',
+
     'Submitted exams':'Exámenes entregados','Submitted totals by module':'Totales entregados por módulo','Submitted exam totals':'Totales de exámenes entregados','Exact totals from Submitted exam records in Sinapsis for each session.':'Cantidades exactas de Submitted exam records in Sinapsis de cada sesión.','— Module not included.':'— Módulo no incluido.',
 
     'BUNDLES TO BE SHIPPED':'BUNDLES POR ENVIAR','Bundle shipment overview':'Resumen del envío del bundle','BUNDLE SHIPMENT OVERVIEW':'RESUMEN DEL ENVÍO DEL BUNDLE',

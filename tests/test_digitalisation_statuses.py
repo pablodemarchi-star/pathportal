@@ -178,6 +178,37 @@ class DigitalisationStatusesTest(unittest.TestCase):
         del counts[2]['Reading and writing']
         self.assertIsNone(bundle_overview(records,counts)['totals']['Reading and writing'])
 
+    def test_future_overview_uses_submitted_only_after_whole_session_is_added(self):
+        public,url=self.public()
+        for module in self.record.modules_list():
+            db.session.add(m.ExamSessionMonthlyRegistration(exam_session_id=self.record.id,month=11,module=module,registration_number=99))
+        db.session.commit()
+        self.advance('rw');self.assertEqual(self.add('rw').status_code,200)
+        for data in [self.process_state(),self.process_state(public,url)]:
+            overview=data['upcoming_bundles'][0]['overview']
+            self.assertFalse(overview['confirmed']);self.assertFalse(overview['sessions'][0]['confirmed'])
+            self.assertEqual(overview['totals']['Reading and writing'],99)
+        self.advance('ls');self.assertEqual(self.add('ls').status_code,200)
+        for data in [self.process_state(),self.process_state(public,url)]:
+            overview=data['upcoming_bundles'][0]['overview']
+            self.assertTrue(overview['confirmed']);self.assertTrue(overview['sessions'][0]['confirmed'])
+            self.assertEqual(overview['totals']['Reading and writing'],m.ReturnSubmittedExam.query.filter_by(exam_session_id=self.record.id,module='Reading and writing').one().candidates)
+            self.assertEqual(data['bundles'],[])
+        self.assertEqual(self.send('reopen',key='ls',step=5,password='EditOK').status_code,200)
+        overview=self.process_state()['upcoming_bundles'][0]['overview']
+        self.assertFalse(overview['confirmed']);self.assertEqual(overview['totals']['Reading and writing'],99)
+
+    def test_mixed_overview_combines_confirmed_and_estimated_counts(self):
+        from app.digitalisation_process import bundle_overview
+        from datetime import date
+        records=[m.ExamSession(id=1,exam_session_name='First',session_date=date(2026,12,5),modules='Reading and writing,Listening and speaking,Speaking'),m.ExamSession(id=2,exam_session_name='Second',session_date=date(2026,12,7),modules='Reading and writing,Listening and speaking')]
+        estimates={1:{'Reading and writing':25,'Listening and speaking':18,'Speaking':7},2:{'Reading and writing':30,'Listening and speaking':20}}
+        submitted={1:{'Reading and writing':20,'Listening and speaking':14,'Speaking':5}}
+        overview=bundle_overview(records,estimates,{1},submitted)
+        self.assertEqual(overview['totals'],{'Reading and writing':50,'Listening and speaking':34,'Speaking':5})
+        self.assertFalse(overview['confirmed'])
+        self.assertEqual([item['confirmed'] for item in overview['sessions']],[True,False])
+
     def test_shipped_submitted_corrections_require_password_and_retain_required_data(self):
         from app.submitted_exams import presentation
         self.prepare();self.ship()
