@@ -1,5 +1,5 @@
 {% set shared_role = detail.end_checks.shared_role|default('') %}
-        <dialog class="staff-session-report-modal"{% if detail.format == 'Online' %} data-online-report-flow{% elif detail.format == 'Onsite' %} data-onsite-report-flow{% endif %} data-session-report-dialog aria-labelledby="session-report-title-{{ detail.end_checks.session_report_url|replace('/', '-') }}">
+        <dialog class="staff-session-report-modal"{% if detail.format in ['Online','Online at exam centre'] %} data-online-report-flow{% elif detail.format == 'Onsite' %} data-onsite-report-flow{% endif %} data-session-report-dialog aria-labelledby="session-report-title-{{ detail.end_checks.session_report_url|replace('/', '-') }}">
           <form action="{{ detail.end_checks.session_report_url }}" method="post" data-session-report-form novalidate>
             <input type="hidden" name="csrf_token" value="{{ detail.confirmation_csrf }}">
             <div class="staff-session-report-heading">
@@ -13,7 +13,7 @@
             {% endif %}
             <p class="staff-session-report-subtitle">Complete this report to formally close your exam session</p>
             <p class="staff-report-session-context" data-report-session-context>{{ exam_session.exam_session_name }} · {{ detail.session_date }}</p>
-            <p class="staff-session-report-warning">{% if detail.format == 'Online' %}<strong>Important:</strong> This report must be completed only after <strong>all modules of the exam session have concluded</strong>. Only one report should be submitted per exam session, not one per module. Once submitted, the report cannot be reopened or edited. Please ensure that all information is complete and accurate before submitting.{% else %}<strong>Important: once submitted, this report cannot be reopened or edited. Please ensure that you complete it in full before submitting.</strong>{% endif %}</p>
+            <p class="staff-session-report-warning">{% if detail.format in ['Online','Online at exam centre'] %}<strong>Important:</strong> This report must be completed only after <strong>all modules of the exam session have concluded</strong>. Only one report should be submitted per exam session, not one per module. Once submitted, the report cannot be reopened or edited. Please ensure that all information is complete and accurate before submitting.{% else %}<strong>Important: once submitted, this report cannot be reopened or edited. Please ensure that you complete it in full before submitting.</strong>{% endif %}</p>
             <ol class="staff-session-report-questions">
               <li data-report-stage="session"{% if shared_role %} data-report-owner="examiner" data-report-block="schedule"{% endif %}>
                 {% if shared_role %}<div class="report-owner-heading"><span class="report-role-chip is-examiner">Examiner</span>{% if shared_role != "examiner" %}<small>To be completed by the Examiner</small>{% endif %}<span class="report-block-status" data-report-block-status></span></div>{% endif %}
@@ -36,8 +36,8 @@
                 {% if shared_role %}<div class="report-owner-heading"><span class="report-role-chip is-supervisor">Remote supervisor</span>{% if shared_role != "supervisor" %}<small>To be completed by the Remote supervisor</small>{% endif %}<span class="report-block-status" data-report-block-status></span></div>{% endif %}
                 <fieldset class="report-owned-fields"{% if shared_role and shared_role != "supervisor" %} disabled data-report-role-locked{% endif %}>
                 <b class="staff-report-check-title">Candidate attendance</b>
-                <label class="staff-session-report-checkbox"><input type="checkbox" name="absent_candidates_checked" value="1" required><span>All absent candidates have been marked as <b>Absent</b> in Sinapsis{% if detail.format != 'Online' %} and on the printed candidate list{% endif %}.</span></label>
-                <label class="staff-session-report-checkbox"><input type="checkbox" name="submitted_candidates_checked" value="1" required><span>All candidates who took the exam have been marked as <b>Submitted</b> in Sinapsis{% if detail.format != 'Online' %} and on the printed candidate list{% endif %}.</span></label>
+                <label class="staff-session-report-checkbox"><input type="checkbox" name="absent_candidates_checked" value="1" required><span>All absent candidates have been marked as <b>Absent</b> in Sinapsis{% if detail.format not in ['Online','Online at exam centre'] %} and on the printed candidate list{% endif %}.</span></label>
+                <label class="staff-session-report-checkbox"><input type="checkbox" name="submitted_candidates_checked" value="1" required><span>All candidates who took the exam have been marked as <b>Submitted</b> in Sinapsis{% if detail.format not in ['Online','Online at exam centre'] %} and on the printed candidate list{% endif %}.</span></label>
                 <label class="staff-session-report-checkbox"><input type="checkbox" name="session_completed_checked" value="1"><span>The exam session is marked as <b>Completed</b> in Sinapsis, with no candidates remaining in <b>Pending</b> status.</span></label>
                 </fieldset>
               </li>
@@ -57,7 +57,7 @@
               {% endfor %}
               {% include 'pre_session_control_tower/_staff_report_components.html' %}
               {% include 'pre_session_control_tower/_staff_report_it_issues.html' %}
-              {% if detail.format != 'Online' %}
+              {% if detail.format not in ['Online','Online at exam centre'] %}
               <li data-report-stage="materials"{% if shared_role %} data-report-owner="examiner" data-report-block="materials"{% endif %}>
                 {% if shared_role %}<div class="report-owner-heading"><span class="report-role-chip is-examiner">Examiner</span>{% if shared_role != "examiner" %}<small>To be completed by the Examiner</small>{% endif %}<span class="report-block-status" data-report-block-status></span></div>{% endif %}
                 <fieldset class="report-owned-fields"{% if shared_role and shared_role != "examiner" %} disabled data-report-role-locked{% endif %}>
@@ -158,7 +158,7 @@
                 </fieldset>
               </li>
               {% endif %}
-              {% if detail.format != 'Online' %}
+              {% if detail.format not in ['Online','Online at exam centre'] %}
               <li data-report-stage="media"{% if shared_role %} data-report-owner="examiner" data-report-block="media"{% endif %}>
                 {% if shared_role %}<div class="report-owner-heading"><span class="report-role-chip is-examiner">Examiner</span>{% if shared_role != "examiner" %}<small>To be completed by the Examiner</small>{% endif %}<span class="report-block-status" data-report-block-status></span></div>{% endif %}
                 <fieldset class="report-owned-fields"{% if shared_role and shared_role != "examiner" %} disabled data-report-role-locked{% endif %}>
@@ -178,19 +178,19 @@
                 </fieldset>
               </li>
               {% endif %}
-              {% if detail.format != 'Online' or detail.end_checks.report_recordings_required %}
+              {% if detail.format not in ['Online','Online at exam centre'] or detail.end_checks.report_recordings_required %}
               <li data-report-stage="{{ 'checks' if detail.format == 'Onsite' else 'team' }}"{% if shared_role %} data-report-owner="supervisor" data-report-block="feedback"{% endif %}>
                 {% if shared_role %}<div class="report-owner-heading"><span class="report-role-chip is-supervisor">Remote supervisor</span>{% if shared_role != "supervisor" %}<small>To be completed by the Remote supervisor</small>{% endif %}<span class="report-block-status" data-report-block-status></span></div>{% endif %}
                 <fieldset class="report-owned-fields"{% if shared_role and shared_role != "supervisor" %} disabled data-report-role-locked{% endif %}>
                 <b{% if detail.format == 'Onsite' %} class="staff-report-check-title"{% endif %}>{% if detail.format == 'Onsite' %}{{ 'Exam centre feedback and recordings verification' if detail.end_checks.report_recordings_required else 'Exam centre feedback' }}{% else %}Final checks{% endif %}</b>
-                {% if detail.format != 'Online' %}
+                {% if detail.format not in ['Online','Online at exam centre'] %}
                 {% set feedback_submitted = detail.end_checks.institutional_feedback_submitted %}
                 <label class="staff-session-report-checkbox"><input type="checkbox" name="centre_feedback_confirmed" value="1" required data-report-feedback-checkbox data-submitted="{{ 'true' if feedback_submitted else 'false' }}"{% if not feedback_submitted %} disabled{% endif %}><span>I confirm that the exam centre has submitted its feedback form. <span class="staff-end-checks-status{% if feedback_submitted %} is-available{% endif %}" data-report-feedback-status>{{ 'Feedback form submitted' if feedback_submitted else 'Feedback form not submitted' }}</span></span></label>
                 {% endif %}
                 {% if detail.end_checks.report_recordings_required %}
                 <label class="staff-session-report-checkbox"><input type="checkbox" name="recordings_reminder_confirmed" value="1" required><span><b>I confirm that all examiners have been reminded to upload their recordings to Sinapsis within two business days after the exam session.</b></span></label>
                 {% endif %}
-                {% if detail.format != 'Online' %}
+                {% if detail.format not in ['Online','Online at exam centre'] %}
                 <p class="staff-detail-muted" data-report-feedback-help{% if feedback_submitted %} hidden{% endif %}>The report cannot be submitted until the exam centre has submitted its feedback form.</p>
                 {% endif %}
                 </fieldset>
@@ -211,7 +211,7 @@
               <li data-report-stage="finish"{% if shared_role %} data-report-owner="examiner" data-report-block="comments"{% endif %}>
                 {% if shared_role %}<div class="report-owner-heading"><span class="report-role-chip is-examiner">Examiner</span>{% if shared_role != "examiner" %}<small>To be completed by the Examiner</small>{% endif %}<span class="report-block-status" data-report-block-status></span></div>{% endif %}
                 <fieldset class="report-owned-fields"{% if shared_role and shared_role != "examiner" %} disabled data-report-role-locked{% endif %}>
-                {% if detail.format == 'Online' %}
+                {% if detail.format in ['Online','Online at exam centre'] %}
                 <b class="staff-report-check-title">Optional comments</b>
                 <p>Please share any feedback or suggestions that could help us improve the Path experience.</p>
                 <div class="staff-report-comments-grid" style="--comment-columns:{{ detail.end_checks.comment_sections|length }}">

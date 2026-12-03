@@ -191,12 +191,12 @@ class StaffPortalLogisticsTest(unittest.TestCase):
                 'csrf_token':'test','check':'return_papers','checked':'1'}).status_code,200)
         from app.routes import staff_assignment_end_check_fields
         self.record.format='Online at exam centre'
-        self.assertIn('centre_feedback',staff_assignment_end_check_fields(self.record,'supervisor',assignment))
+        self.assertEqual(staff_assignment_end_check_fields(self.record,'supervisor',assignment),())
         db.session.commit()
         centre_html=self.app.test_client().get(added.json['url']).get_data(as_text=True)
-        self.assertIn('I confirm that all submitted exam modules have been successfully uploaded to the Digitalised exams folder.',centre_html)
+        self.assertIn('data-online-report-flow',centre_html)
         self.assertNotIn('Digitalised Exams folder',centre_html)
-        self.assertIn('Digitalised exams ↗',centre_html)
+        self.assertNotIn('data-staff-end-checks ',centre_html)
 
     def test_recording_check_depends_on_candidates_in_latest_registration_month(self):
         assignment = ExamSessionSupervisorAssignment(exam_session_id=self.record.id, team_member_id=self.person.id,

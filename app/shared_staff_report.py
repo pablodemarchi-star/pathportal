@@ -12,14 +12,14 @@ bp = Blueprint('shared_staff_report', __name__)
 
 
 def discard_legacy_checks():
-    """Discard only the old checklist responses replaced by the new shared report."""
+    """Discard retired Online-at-centre checklists and Onsite shared-report checklists."""
     from app.routes import staff_remote_report_participant, staff_submission_assignment
     rows = (StaffExamSessionEndChecks.query.join(StaffExamSessionSubmission).join(ExamSession)
-            .filter(ExamSession.format == 'Onsite').all())
+            .filter(ExamSession.format.in_(['Onsite','Online at exam centre'])).all())
     for row in rows:
         submission = row.submission
         assignment, _ = staff_submission_assignment(submission.exam_session, submission.assignment_type, submission.assignment_id)
-        if staff_remote_report_participant(submission.exam_session, assignment, submission.assignment_type):
+        if submission.exam_session.format=='Online at exam centre' or staff_remote_report_participant(submission.exam_session, assignment, submission.assignment_type):
             db.session.delete(row)
     db.session.commit()
 

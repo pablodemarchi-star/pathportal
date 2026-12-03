@@ -138,14 +138,7 @@
       {% if detail.end_checks.report_shortcut_kind == 'native' %}
       {% include 'pre_session_control_tower/_staff_native_report.html' %}
       {% endif %}
-      {% if detail.end_checks.report_shortcut_kind|default('') == 'external' %}
-      <section class="staff-detail-section" data-staff-external-report-section hidden>
-        <h3>End-of-session report</h3>
-        <p>Available from the exam date.</p>
-        <p>To formally close your exam session, please complete the following report:</p>
-        <a class="staff-detail-link" data-staff-external-report-link data-folder-url="{{ detail.end_checks.report_url }}" href="{{ detail.end_checks.report_url }}" target="_blank" rel="noopener noreferrer">End-of-session report ↗</a>
-      </section>
-      {% endif %}
+
       {% endif %}
       {% if detail.role == 'Examiner' and detail.participation_confirmed and detail.end_checks %}
       {% if detail.end_checks.report_shortcut_kind == 'native' %}

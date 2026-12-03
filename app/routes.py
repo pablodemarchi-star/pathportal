@@ -20682,6 +20682,7 @@ def staff_shared_onsite_report(record):
 
 
 def staff_assignment_end_check_fields(record, role, assignment):
+    if record.format=='Online at exam centre':return ()
     if staff_remote_report_participant(record, assignment, role):
         return ()
     if role == "supervisor":
@@ -20712,7 +20713,7 @@ MODULE_VERIFICATION_FIELDS = ('rw_files_uploaded_checked', 'rw_files_matched_che
 
 
 def staff_report_comment_sections(record):
-    if record.format != "Online":
+    if record.format not in {"Online", "Online at exam centre"}:
         return []
     modules = {module.lower() for module in record.modules_list()}
     sections = []
@@ -20726,7 +20727,7 @@ def staff_report_comment_sections(record):
 
 
 def staff_report_module_sections(record):
-    if record.format != "Online":
+    if record.format not in {"Online", "Online at exam centre"}:
         return []
     modules = {module.lower() for module in record.modules_list()}
     sections = []
@@ -20760,7 +20761,7 @@ def staff_portal_speaking_record_url(record, role, person_ref):
 
 
 def staff_report_recordings_required(record):
-    if record.format == "Online":
+    if record.format in {"Online", "Online at exam centre"}:
         return bool({module.lower() for module in record.modules_list()} & {"speaking", "listening and speaking"})
     return staff_session_has_recording_candidates(record)
 
@@ -20768,7 +20769,7 @@ def staff_report_recordings_required(record):
 def staff_report_assignment_eligible(record, assignment, assignment_type):
     return bool(assignment_type in {'supervisor', 'examiner'} and assignment
                 and assignment.participation_status == 'Confirmed'
-                and ((assignment_type == 'supervisor' and record.format in {'Online', 'Onsite'})
+                and ((assignment_type == 'supervisor' and record.format in {'Online', 'Online at exam centre', 'Onsite'})
                      or staff_remote_report_participant(record, assignment, assignment_type)))
 
 
@@ -20844,7 +20845,7 @@ def submit_staff_session_report(token, submission_id, _editing=None):
         return jsonify(ok=False, error="Please complete all module verifications."), 400
     if any(section["component"] != "Speaking" for section in module_sections) and not (record.digitalised_exams_url or "").strip():
         return jsonify(ok=False, error="Digitalised exams folder is not configured for this session. Please contact Logistics."), 400
-    online = record.format == "Online"
+    online = record.format in {"Online", "Online at exam centre"}
     facilities_outcome = facilities_comments = emergency_pack_outcome = emergency_pack_reasons = ""
     return_steps = []
     if not online:
@@ -21009,18 +21010,16 @@ def staff_end_checks_view(record, role, status, submission, share):
         "folder_url": (record.session_pictures_folder_url or "").strip(),
         "digitalised_url": (record.digitalised_exams_url or "").strip(),
         "digitalised_available": datetime.now(LOCAL_TZ).date() == record.session_date,
-        "report_url": "" if role == "examiner" else current_app.config.get("STAFF_END_OF_SESSION_REPORT_URL", ""),
+        "report_url": "" if role == "examiner" or record.format == "Online at exam centre" else current_app.config.get("STAFF_END_OF_SESSION_REPORT_URL", ""),
         "online_attendance_fields": staff_report_online_attendance_fields(record),
         "module_sections": staff_report_module_sections(record),
         "comment_sections": staff_report_comment_sections(record),
-        "component_completion_applicable": record.format == "Online" and "listening and speaking" in {module.lower() for module in record.modules_list()},
+        "component_completion_applicable": record.format in {"Online", "Online at exam centre"} and "listening and speaking" in {module.lower() for module in record.modules_list()},
         "component_exams": EXAMS,
-        "it_module_options": it_module_options(record) if record.format == "Online" else {},
-        "speaking_documents": staff_report_speaking_documents(record) if record.format == "Online" and report_eligible else [],
+        "it_module_options": it_module_options(record) if record.format in {"Online", "Online at exam centre"} else {},
+        "speaking_documents": staff_report_speaking_documents(record) if record.format in {"Online", "Online at exam centre"} and report_eligible else [],
         "session_report_available": report_eligible and staff_report_available(record),
-        "report_shortcut_kind": 'native' if report_eligible else 'external' if (
-            role == 'supervisor' and not assignment.is_remote and record.format == 'Online at exam centre'
-            and current_app.config.get('STAFF_END_OF_SESSION_REPORT_URL')) else '',
+        "report_shortcut_kind": 'native' if report_eligible else '',
         "session_report_submitted": bool(report_for_session(record)) if report_eligible else False,
         "session_report_draft_key": f"staff-report:{share.token}:{record.id}",
         "shared_report_url": url_for('shared_staff_report.draft', token=share.token, submission_id=submission.id)
@@ -21028,7 +21027,7 @@ def staff_end_checks_view(record, role, status, submission, share):
         "session_report_url": url_for("staff.submit_staff_session_report", token=share.token, submission_id=submission.id),
         "session_report_media_url": url_for("staff.upload_staff_report_media", token=share.token, submission_id=submission.id),
         "session_report_media": media_view(record, submission) if report_eligible else {"folder_configured": False, "files": []},
-        "institutional_feedback_submitted": record.format == "Online" or staff_report_feedback_submitted(record),
+        "institutional_feedback_submitted": record.format in {"Online", "Online at exam centre"} or staff_report_feedback_submitted(record),
         "feedback_status_url": url_for("staff.staff_report_feedback_status", token=share.token, submission_id=submission.id),
         "return_materials": (shared_return_view(record, share) if shared_roles else report_return_view(record, assignment, share)) if report_eligible else None,
         "report_recordings_required": staff_report_recordings_required(record),

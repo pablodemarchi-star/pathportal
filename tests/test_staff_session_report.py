@@ -56,7 +56,7 @@ class StaffSessionReportTest(unittest.TestCase):
         for section in staff_report_module_sections(self.record):
             for field in section['fields']:
                 data[field] = '1'
-        if self.record.format == 'Online':
+        if self.record.format in {'Online','Online at exam centre'}:
             data['recordings_reminder_confirmed'] = '1'
             data['it_issues'] = '0'
         from app.staff_report_components import applicable
@@ -615,9 +615,6 @@ class StaffSessionReportTest(unittest.TestCase):
         self.assignment.participation_status = 'Pending'; db.session.commit()
         self.assertEqual(self.post().status_code, 403)
         self.assignment.participation_status = 'Confirmed'
-        self.record.format = 'Online at exam centre'; db.session.commit()
-        self.assertEqual(self.post().status_code, 403)
-        self.record.format = 'Onsite'
         self.share.person_ref = '99999'; db.session.commit()
         self.assertEqual(self.post().status_code, 404)
         self.assertEqual(m.StaffExamSessionReport.query.count(), 0)

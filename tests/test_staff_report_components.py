@@ -113,7 +113,7 @@ class StaffReportComponentsTest(unittest.TestCase):
 
     def test_only_applicable_online_modules_show_and_accept_component_absences(self):
         for format_name, modules, visible in [('Online', 'Listening and speaking', True), ('Online', 'Speaking', False),
-                                               ('Onsite', 'Listening and speaking', False), ('Online at exam centre', 'Listening and speaking', False)]:
+                                               ('Onsite', 'Listening and speaking', False), ('Online at exam centre', 'Listening and speaking', True)]:
             self.record.format, self.record.modules = format_name, modules; db.session.commit()
             html = self.client.get(f'/my-exam-sessions/{self.share.token}?session_year=2026').get_data(as_text=True)
             self.assertEqual('data-report-components>' in html, visible)

@@ -1,4 +1,4 @@
-{% if detail.format == 'Online' %}
+{% if detail.format in ['Online','Online at exam centre'] %}
 <li data-report-stage="candidates" class="staff-report-components" data-report-components data-absence-kind="it" data-module-options='{{ detail.end_checks.it_module_options|tojson }}'>
   <b>Candidate IT issues</b>
   <label class="staff-session-report-checkbox"><input type="radio" name="it_issues" value="0" required><span>No candidate IT issues were reported during the exam session.</span></label>

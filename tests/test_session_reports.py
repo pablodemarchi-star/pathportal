@@ -83,18 +83,18 @@ class SessionReportsTest(unittest.TestCase):
         self.assertIn('Improve timing',detail)
         self.assertIn('Friendly team',detail)
 
-    def test_centre_keeps_feedback_and_does_not_require_future_supervisor_form(self):
+    def test_centre_keeps_feedback_and_requires_native_supervisor_report(self):
         self.record.format = 'Online at exam centre'; db.session.commit()
         self.feedback()
         row = load_report_rows(2026, 'Online at exam centre')[0]
-        self.assertFalse(row['report_applicable'])
+        self.assertTrue(row['report_applicable'])
         self.assertTrue(row['feedback_applicable'])
-        self.assertTrue(row['complete'])
+        self.assertFalse(row['complete'])
         client, _ = self.admin_client()
         html = client.get('/quality-control?tab=reports&session_year=2026&format=Online+at+exam+centre').get_data(as_text=True)
         self.assertIn('<th>Exam centre feedback</th>', html)
         self.assertIn('data-reports-feedback', html)
-        self.assertIn('Exam centre feedback for sessions held online at the exam centre.', html)
+        self.assertIn('Supervisor reports and institutional feedback for sessions held online at the exam centre.', html)
         detail=client.get(f'/quality-control/session-reports/{self.record.id}').get_data(as_text=True)
         self.assertIn('Improve timing',detail)
         self.assertIn('Friendly team',detail)

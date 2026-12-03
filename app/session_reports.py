@@ -72,7 +72,7 @@ def load_report_rows(year, format_name=None):
     for record in records:
         report,feedback = report_by_id.get(record.id),feedback_by_id.get(record.id)
         assignments=by_session.get(record.id,[])
-        applicable = bool(report) or record.format in {'Online', 'Onsite'}
+        applicable = bool(report) or record.format in {'Online', 'Online at exam centre', 'Onsite'}
         feedback_applicable = True
         past = record.session_date < today
         status = lambda saved, applies=True: 'Submitted' if saved else 'Not applicable' if not applies else 'Not submitted — exam date passed' if past else 'Pending'
@@ -82,8 +82,8 @@ def load_report_rows(year, format_name=None):
         reviews=decoded(report.staff_assessments) if report else []
         if report:
             if report.schedule_outcome != 'There were no delays': alerts.append(report.schedule_outcome)
-            if record.format != 'Online' and report.facilities_outcome != 'Satisfactory': alerts.append('Facilities: '+report.facilities_outcome)
-            if record.format != 'Online' and report.emergency_pack_outcome != 'No, it was not needed': alerts.append('Emergency pack opened')
+            if record.format not in {'Online','Online at exam centre'} and report.facilities_outcome != 'Satisfactory': alerts.append('Facilities: '+report.facilities_outcome)
+            if record.format not in {'Online','Online at exam centre'} and report.emergency_pack_outcome != 'No, it was not needed': alerts.append('Emergency pack opened')
             concerning={'Too risky','Too doubtful','Not helpful','Needed guidance','Made mistakes','Not worn','Could improve','Inappropriate','Mother tongue','Unsatisfactory','Limited'}
             flagged=sum(any(value in concerning for value in row.get('criteria',{}).values()) for row in reviews)
             if flagged: alerts.append(f'{flagged} staff assessment(s) need attention')
@@ -93,7 +93,7 @@ def load_report_rows(year, format_name=None):
         people=[]
         for assignment in assignments:
             person=assignment.team_member or assignment.potential_entry
-            if (not assignment.is_remote or record.format == 'Onsite') and person and person.full_name not in people: people.append(person.full_name)
+            if (not assignment.is_remote or record.format in {'Onsite','Online at exam centre'}) and person and person.full_name not in people: people.append(person.full_name)
         rows.append(dict(session=record,report=report,feedback=feedback,report_status=status(report,applicable),feedback_status=status(feedback, feedback_applicable),
             report_applicable=applicable,feedback_applicable=feedback_applicable,report_author=names[report.id] if report else '',supervisors=people,reviews_count=len(reviews),
             scores=scores,average=round(sum(score['value'] for score in scores)/4,1) if scores else None,

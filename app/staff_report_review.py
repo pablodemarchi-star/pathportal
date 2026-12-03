@@ -26,7 +26,7 @@ for criterion in CRITERIA:
 
 
 def assessment_criteria(record):
-    if record.format != 'Online':
+    if record.format not in {'Online','Online at exam centre'}:
         return CRITERIA
     replacements = {
         'staff_id': dict(key='exam_environment', label='Exam environment', options=['Appropriate', 'Inappropriate'],

@@ -41,7 +41,7 @@ class StaffSessionActionsTest(unittest.TestCase):
         self.assertNotIn(' hidden', self.report_links(self.page())[0])
         self.assertIn('Report submitted', self.page())
 
-    def test_report_shortcut_is_absent_for_examiner_intern_and_remote_supervisor(self):
+    def test_report_shortcut_is_absent_for_examiner_intern_and_present_for_supervisor(self):
         examiner, share = self.assign('examiner')
         self.assertEqual(self.report_links(self.page()), [])
         examiner.is_shipment_recipient = False
@@ -49,18 +49,19 @@ class StaffSessionActionsTest(unittest.TestCase):
         self.assertEqual(self.report_links(self.page()), [])
         supervisor, _ = self.assign('supervisor')
         supervisor.is_remote = True; db.session.commit()
-        self.assertEqual(self.report_links(self.page()), [])
+        self.assertEqual(len(self.report_links(self.page())),1)
 
-    def test_external_report_keeps_existing_url_and_from_exam_date_availability(self):
+    def test_centre_uses_native_report_without_external_link(self):
         self.record.format = 'Online at exam centre'
         self.record.session_date = datetime.now(LOCAL_TZ).date()
         self.app.config['STAFF_END_OF_SESSION_REPORT_URL'] = 'https://example.com/existing-report'
         assignment, share = self.assign('supervisor')
         page = self.page()
         link = self.report_links(page)[0]
-        self.assertIn('data-staff-report-kind="external"', link)
+        self.assertIn('data-staff-report-kind="native"', link)
         self.assertNotIn(' hidden', link)
-        self.assertIn('data-staff-external-report-section hidden', page)
-        self.assertIn('href="https://example.com/existing-report"', page)
+        self.assertIn('data-online-report-flow',page)
+        self.assertNotIn('data-staff-end-checks ',page)
+        self.assertNotIn('href="https://example.com/existing-report"', page)
         self.app.config['STAFF_END_OF_SESSION_REPORT_URL'] = ''
-        self.assertEqual(self.report_links(self.page()), [])
+        self.assertEqual(len(self.report_links(self.page())),1)

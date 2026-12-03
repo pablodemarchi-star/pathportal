@@ -6,7 +6,7 @@ from app import models as m
 
 
 def applicable(record):
-    return record.format == 'Online' and 'listening and speaking' in {module.lower() for module in record.modules_list()}
+    return record.format in {'Online','Online at exam centre'} and 'listening and speaking' in {module.lower() for module in record.modules_list()}
 
 
 def validate(record, form):
@@ -52,7 +52,7 @@ def it_module_options(record):
 
 
 def validate_it(record, form, component_rows=()):
-    if record.format != 'Online':
+    if record.format not in {'Online','Online at exam centre'}:
         return None, []
     if form.get('it_issues') not in ('0', '1'):
         raise ValueError('Please select whether candidate IT issues were reported during the exam session.')

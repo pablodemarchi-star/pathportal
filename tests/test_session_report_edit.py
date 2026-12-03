@@ -53,7 +53,7 @@ class SessionReportEditTest(unittest.TestCase):
             self.assertIn(b'Save changes', page.data)
             values = self.payload()
             values.update(optional_comments='Correction ' + format_name, it_issues='0')
-            if format_name == 'Online':
+            if format_name in {'Online','Online at exam centre'}:
                 values.update(examiner_marks_checked='1', recordings_reminder_confirmed='1')
             with patch('app.routes.staff_report_available', return_value=False), patch('app.routes.staff_report_feedback_submitted', return_value=True):
                 result = self.admin.post(self.edit_url, data=values)

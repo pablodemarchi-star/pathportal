@@ -3,7 +3,7 @@ import json
 
 
 def sections(record):
-    if record.format != 'Online':
+    if record.format not in {'Online','Online at exam centre'}:
         return ()
     modules = {module.lower() for module in record.modules_list()}
     enabled = tuple(key for key, module in [('reading_writing', 'reading and writing'), ('listening', 'listening and speaking')]
