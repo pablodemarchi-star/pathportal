@@ -53,7 +53,8 @@ def edit_report(session_id):
     from app.staff_report_review import assessment_criteria
     from app.staff_report_media import media_view
     from app.staff_return_materials import report_return_view
-    checks = dict(
+    from app.exam_centre_feedback import feedback_requirements
+    checks = dict(feedback_cards=feedback_requirements(record),
         session_report_url=url_for('quality_control.edit_session_report', session_id=record.id),
         session_report_media_url=url_for('quality_control.edit_session_report_media', session_id=record.id),
         session_report_media=media_view(record, submission),

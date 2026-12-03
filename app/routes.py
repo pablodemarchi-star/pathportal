@@ -3011,6 +3011,10 @@ def validate_exam_session_form(form):
     minimum_candidates_required = None
     exam_session_organised_by = form.get("exam_session_organised_by", "the exam centre").strip()
     contact_points, contact_point_errors = parse_exam_session_contact_points(form)
+    external_feedback_enabled=exam_session_organised_by==PATH_EXAM_SESSION_ORGANISER or form.get('external_feedback_enabled')=='1'
+    external_feedback_names=[name.strip() for name in form.getlist('external_feedback_names') if name.strip()]
+    if any(len(name)>200 for name in external_feedback_names):errors.append('Institution names must be 200 characters or fewer.')
+    if len({name.casefold() for name in external_feedback_names})!=len(external_feedback_names):errors.append('Use a different name for each external institution.')
     shifts = normalize_exam_session_shifts(form.getlist("shifts"))
     modules = [module for module in form.getlist("modules") if module in EXAM_SESSION_MODULE_OPTIONS]
     session_format = form.get("format", "").strip()
@@ -3049,8 +3053,6 @@ def validate_exam_session_form(form):
         minimum_candidates_required = int(minimum_candidates_value)
     if exam_session_organised_by not in EXAM_SESSION_ORGANISED_BY_OPTIONS:
         errors.append("Exam session organised by is required.")
-    elif exam_session_organised_by == PATH_EXAM_SESSION_ORGANISER and not session_manager_providers_available():
-        errors.append("Session managers have not been created in Providers")
     errors.extend(contact_point_errors)
     if not modules:
         errors.append("At least one module is required.")
@@ -3082,6 +3084,7 @@ def validate_exam_session_form(form):
         "session_date": session_date,
         "minimum_candidates_required": minimum_candidates_required,
         "exam_session_organised_by": exam_session_organised_by,
+        "external_feedback_enabled":external_feedback_enabled,"external_feedback_names":external_feedback_names,
         "contact_points": contact_points,
         "shifts": shifts,
         "modules": modules,
@@ -3128,6 +3131,16 @@ def apply_exam_session_form(session_record, data):
     session_record.session_pictures_folder_url = data["session_pictures_folder_url"]
     session_record.absence_documentation_folder_url = data["absence_documentation_folder_url"]
     session_record.digitalised_exams_url = data["digitalised_exams_url"]
+    session_record.external_feedback_enabled=data.get('external_feedback_enabled',bool(session_record.external_feedback_enabled))
+    db.session.add(session_record);db.session.flush()
+    from app.models import ExamFeedbackInstitution
+    existing=ExamFeedbackInstitution.query.filter_by(exam_session_id=session_record.id).all()
+    names={item.name.casefold():item for item in existing}
+    for item in existing:item.active=False
+    for name in data.get('external_feedback_names',[]):
+        item=names.get(name.casefold())
+        if item:item.active=True
+        else:db.session.add(ExamFeedbackInstitution(exam_session_id=session_record.id,name=name,active=True))
     if attendance_before is not None:
         from app.post_attendance import reconcile_absence_candidates,touch
         from app.attendance_tracking import sync_milestones
@@ -4733,53 +4746,6 @@ def session_manager_providers_available():
     return bool(session_manager_providers())
 
 
-def sync_path_exam_session_logistics(session_record):
-    if session_record.format in {'Onsite', 'Online at exam centre'}:
-        return True
-    if session_record.format in {'Onsite', 'Online at exam centre'}:
-        return True
-    if session_record.exam_session_organised_by != PATH_EXAM_SESSION_ORGANISER:
-        return True
-
-    provider_type = session_manager_provider_type()
-    providers = session_manager_providers(provider_type)
-    if not provider_type or not providers:
-        flash("Session managers have not been created in Providers", "error")
-        return False
-
-    config = ExamSessionLogistics.query.filter_by(exam_session_id=session_record.id).first()
-    if config is None:
-        config = ExamSessionLogistics(exam_session_id=session_record.id)
-        db.session.add(config)
-
-    concept = (
-        ExamSessionLogisticsConcept.query
-        .filter_by(exam_session_id=session_record.id, provider_type_id=provider_type.id)
-        .order_by(ExamSessionLogisticsConcept.id.asc())
-        .first()
-    )
-    if concept is None:
-        concept = ExamSessionLogisticsConcept(exam_session_id=session_record.id)
-        db.session.add(concept)
-
-    concept.provider_type_id = provider_type.id
-    concept.provider_id = providers[0].id if providers else None
-    concept.provider = ", ".join(provider.display_label for provider in providers)
-    concept.provider_records = providers
-    concept.staff_members = []
-    return True
-
-
-def is_path_session_manager_logistics_concept(concept, session_record=None):
-    session_record = session_record or getattr(concept, "exam_session", None)
-    return bool(
-        concept
-        and session_record
-        and session_record.exam_session_organised_by == PATH_EXAM_SESSION_ORGANISER
-        and is_session_manager_logistics_concept(concept)
-    )
-
-
 def is_session_manager_logistics_concept(concept):
     return bool(
         concept
@@ -4790,8 +4756,7 @@ def is_session_manager_logistics_concept(concept):
 
 def logistics_concept_display_sort_key(concept, sessions_by_id=None):
     session_record = sessions_by_id.get(concept.exam_session_id) if sessions_by_id else None
-    path_session_manager_rank = 0 if is_path_session_manager_logistics_concept(concept, session_record) else 1
-    return (path_session_manager_rank, concept.created_on, concept.id)
+    return (concept.created_on, concept.id)
 
 
 def provider_type_payload(provider_type):
@@ -15126,10 +15091,8 @@ def path_session_journey_contract(session_record, audience, today=None, sources=
         "feedback_cards": feedback_states([
             {"session_id": card["session_id"], "session_name": card["session_name"], "session_date": card["session_date"]}
             for card in absence_cards
-        ], now=now) if audience == "institution" and not is_external else [
-            {"session_id": card["session_id"], "session_name": card["session_name"], "session_date": card["session_date"]}
-            for card in absence_cards
-        ],
+        ], now=now,external=is_external),
+        "feedback_original_allowed":session_record.exam_session_organised_by!=PATH_EXAM_SESSION_ORGANISER,
         "absence_upload": absence_upload,
         "attendance_requests": ExamSessionAttendanceRequest.query.filter_by(exam_session_id=session_record.id).order_by(ExamSessionAttendanceRequest.id.asc()).all() if audience == "institution" else [],
         "language": "es" if has_request_context() and request.args.get("lang") == "es" else "en",
@@ -20780,8 +20743,8 @@ def staff_report_available(record, now=None):
 
 
 def staff_report_feedback_submitted(record):
-    from app.models import ExamCentreFeedback
-    return ExamCentreFeedback.query.filter_by(exam_session_id=record.id).first() is not None
+    from app.exam_centre_feedback import feedback_complete
+    return feedback_complete(record)
 
 
 @staff_bp.route("/my-exam-sessions/<token>/submissions/<int:submission_id>/report", methods=["POST"])
@@ -20887,7 +20850,7 @@ def submit_staff_session_report(token, submission_id, _editing=None):
             return jsonify(ok=False, error="Upload at least one file and confirm Marketing material before submitting."), 400
     feedback_required = not online
     if feedback_required and not staff_report_feedback_submitted(record):
-        return jsonify(ok=False, error="The exam centre must submit its Exam session feedback form before this report can be submitted."), 400
+        return jsonify(ok=False, error=("All required institution feedback forms must be submitted before this report can be submitted." if record.external_feedback_enabled or record.exam_session_organised_by==PATH_EXAM_SESSION_ORGANISER else "The exam centre must submit its Exam session feedback form before this report can be submitted.")), 400
     if feedback_required and report_form.get("centre_feedback_confirmed") != "1":
         return jsonify(ok=False, error="Please confirm that the exam centre has completed its feedback form."), 400
     return_acknowledgement = None
@@ -20980,7 +20943,8 @@ def staff_report_feedback_status(token, submission_id):
         abort(403)
     from app.staff_report_media import report_for_session, media_view
     report = report_for_session(submission.exam_session)
-    response = jsonify(ok=True, submitted=staff_report_feedback_submitted(submission.exam_session),
+    from app.exam_centre_feedback import feedback_requirements
+    response = jsonify(ok=True, feedback_cards=feedback_requirements(submission.exam_session),submitted=staff_report_feedback_submitted(submission.exam_session),
                        report_submitted=bool(report), author_name=report.author_name if report else "",
                        files=media_view(submission.exam_session, submission)['files'])
     response.headers["Cache-Control"] = "private, no-store"
@@ -20988,6 +20952,7 @@ def staff_report_feedback_status(token, submission_id):
 
 
 def staff_end_checks_view(record, role, status, submission, share):
+    from app.exam_centre_feedback import feedback_requirements
     from app.staff_report_review import assessment_roster, assessment_criteria
     from app.post_attendance import EXAMS
     from app.staff_report_components import it_module_options
@@ -21029,6 +20994,7 @@ def staff_end_checks_view(record, role, status, submission, share):
         "session_report_url": url_for("staff.submit_staff_session_report", token=share.token, submission_id=submission.id),
         "session_report_media_url": url_for("staff.upload_staff_report_media", token=share.token, submission_id=submission.id),
         "session_report_media": media_view(record, submission) if report_eligible else {"folder_configured": False, "files": []},
+        "feedback_cards": feedback_requirements(record),
         "institutional_feedback_submitted": record.format in {"Online", "Online at exam centre"} or staff_report_feedback_submitted(record),
         "feedback_status_url": url_for("staff.staff_report_feedback_status", token=share.token, submission_id=submission.id),
         "return_materials": (shared_return_view(record, share) if shared_roles else report_return_view(record, assignment, share)) if report_eligible else None,
@@ -24935,7 +24901,7 @@ def exam_session_planner():
         format_options=EXAM_SESSION_FORMAT_OPTIONS,
         category_options=EXAM_SESSION_CATEGORY_OPTIONS,
         exam_session_organised_by_options=EXAM_SESSION_ORGANISED_BY_OPTIONS,
-        path_exam_session_organiser_available=session_manager_providers_available(),
+        path_exam_session_organiser_available=True,
         csrf_token=session.get("csrf_token"),
     )
 
@@ -25376,9 +25342,6 @@ def create_exam_session():
     ensure_exam_session_year(data["session_date"].year)
     db.session.add(session_record)
     db.session.flush()
-    if not sync_path_exam_session_logistics(session_record):
-        db.session.rollback()
-        return redirect(url_for("staff.exam_session_planner", session_year=selected_year))
     sync_exam_session_concat_sessions(session_record, data["concat_session_ids"])
     db.session.flush()
     sync_concat_shared_folders(session_record)
@@ -25408,9 +25371,6 @@ def update_exam_session(session_id):
         return confirmation
     apply_exam_session_form(session_record, data)
     ensure_exam_session_year(data["session_date"].year)
-    if not sync_path_exam_session_logistics(session_record):
-        db.session.rollback()
-        return redirect(url_for("staff.exam_session_planner", session_year=selected_year))
     sync_exam_session_concat_sessions(session_record, data["concat_session_ids"])
     db.session.flush()
     sync_concat_shared_folders(session_record)
@@ -26167,13 +26127,7 @@ def save_exam_session_logistics(session_record, saved_fields=None):
         is_blank_new_row = concept is None and status == "Pending" and provider_type_id is None and provider_id is None and currency == "ARS" and fee is None and not pending_notes and not staff_member_records and not request.form.get(f"logistics_instructions_{row_key}", "").strip()
         if is_blank_new_row:
             continue
-        current_session_manager_provider_type = session_manager_provider_type()
-        is_path_session_manager_concept = (
-            session_record.exam_session_organised_by == PATH_EXAM_SESSION_ORGANISER
-            and provider_type_id is not None
-            and current_session_manager_provider_type
-            and provider_type_id == current_session_manager_provider_type.id
-        )
+        is_path_session_manager_concept = False
         if logistics_enabled_for_session(session_record.id):
             if provider_type_id is None:
                 flash("Select a Type of provider for each Logistics concept.", "error")
@@ -26244,7 +26198,7 @@ def save_exam_session_logistics(session_record, saved_fields=None):
             "error",
         )
         return False
-    return sync_path_exam_session_logistics(session_record)
+    return True
 
 
 def update_exam_session_overall_status(session_record):

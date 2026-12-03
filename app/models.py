@@ -789,6 +789,7 @@ class ExamSession(db.Model):
     session_date = db.Column(db.Date, nullable=False, index=True)
     date_confirmation_status = db.Column(db.String(40), nullable=False, default="Pending", index=True)
     minimum_candidates_required = db.Column(db.Integer, nullable=False, default=30)
+    external_feedback_enabled = db.Column(db.Boolean, nullable=False, default=False, server_default=db.false())
     exam_session_organised_by = db.Column(db.String(40), nullable=False, default="the exam centre", index=True)
     contact_points = db.Column(db.Text, nullable=False, default="[]")
     considerations = db.Column(db.Text, nullable=False, default="")
@@ -1079,6 +1080,41 @@ class ExamCentreFeedback(db.Model):
     improvements_needed = db.Column(db.Text, nullable=False, default="")
     submitted_at = db.Column(db.DateTime(timezone=True), nullable=False, default=lambda: datetime.now(timezone.utc), index=True)
     exam_session = db.relationship("ExamSession", backref=db.backref("centre_feedback", uselist=False, cascade="all, delete-orphan"))
+
+
+class ExamFeedbackInstitution(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    exam_session_id = db.Column(db.Integer, db.ForeignKey('exam_session.id'), nullable=False, index=True)
+    name = db.Column(db.String(200), nullable=False)
+    exam_session = db.relationship('ExamSession', backref=db.backref('feedback_institutions', cascade='all, delete-orphan'))
+    active = db.Column(db.Boolean, nullable=False, default=True)
+
+
+class ExternalInstitutionFeedback(db.Model):
+    __table_args__ = tuple(db.CheckConstraint(f"{field}_score BETWEEN 1 AND 10", name=f"ck_external_feedback_{field}")
+                          for field in ("organisation", "candidate_experience", "communication", "overall"))
+    id = db.Column(db.Integer, primary_key=True)
+    exam_session_id = db.Column(db.Integer, db.ForeignKey("exam_session.id"), nullable=False, index=True)
+    institution_id = db.Column(db.Integer, db.ForeignKey('exam_feedback_institution.id'), nullable=False, unique=True)
+    institution = db.relationship('ExamFeedbackInstitution', backref=db.backref('feedback', uselist=False, cascade='all, delete-orphan'))
+    institution_name = db.Column(db.String(200), nullable=False)
+    share_id = db.Column(db.Integer, db.ForeignKey("exam_session_journey_share.id"), nullable=False)
+    session_year = db.Column(db.Integer, nullable=False, index=True)
+    session_name = db.Column(db.String(500), nullable=False)
+    language = db.Column(db.String(2), nullable=False)
+    organisation_score = db.Column(db.Integer, nullable=False)
+    organisation_comment = db.Column(db.Text, nullable=False, default="")
+    candidate_experience_score = db.Column(db.Integer, nullable=False)
+    candidate_experience_comment = db.Column(db.Text, nullable=False, default="")
+    communication_score = db.Column(db.Integer, nullable=False)
+    communication_comment = db.Column(db.Text, nullable=False, default="")
+    overall_score = db.Column(db.Integer, nullable=False)
+    overall_comment = db.Column(db.Text, nullable=False, default="")
+    worked_well = db.Column(db.Text, nullable=False, default="")
+    improvements_noticed = db.Column(db.Text, nullable=False, default="")
+    improvements_needed = db.Column(db.Text, nullable=False, default="")
+    submitted_at = db.Column(db.DateTime(timezone=True), nullable=False, default=lambda: datetime.now(timezone.utc), index=True)
+    exam_session = db.relationship("ExamSession", backref=db.backref("external_feedback_responses", cascade="all, delete-orphan"))
 
 
 class StaffExamSessionsShare(db.Model):

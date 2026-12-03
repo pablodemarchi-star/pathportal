@@ -2290,6 +2290,11 @@ This stage has already been marked as complete. Reopening it may affect package 
 
         {% endif %}
 
+        <section class="sinapsis-checklist" aria-label="Institution feedback">
+          <h4>Institution feedback</h4>
+          {% set feedback_items = feedback_requirements(session) %}
+          <div class="feedback-requirement-list">{% for item in feedback_items %}<span class="feedback-requirement-chip{% if item.submitted %} is-completed{% endif %}">{{ item.title }} <b>{{ 'Completed' if item.submitted else 'Pending' }}</b></span>{% else %}<span class="feedback-requirement-chip">Pending · Configure external institutions for feedback in Exam sessions.</span>{% endfor %}</div>
+        </section>
         <section class="sinapsis-checklist{% if not view.final_checks_gate.checks_enabled %} final-checks-disabled{% endif %}" aria-label="Sinapsis checks"{% if not view.final_checks_gate.checks_enabled %} inert{% endif %}>
           <fieldset class="final-checks-fields"{% if not view.final_checks_gate.checks_enabled %} disabled{% endif %}>
           <h4>Sinapsis checks</h4>

@@ -2,8 +2,9 @@
 <dialog class="centre-feedback-dialog" data-centre-feedback-dialog aria-labelledby="centre-feedback-title-{{ card.session_id }}">
   <form method="post" action="{{ url_for('exam_centre_feedback.submit', token=share.token, session_id=card.session_id) }}" data-centre-feedback-form novalidate>
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    {% if journey.is_external %}<input type="hidden" name="external_institution_id" data-feedback-institution-id>{% endif %}
     <input type="hidden" name="language" value="{{ journey.language }}">
-    <header class="centre-feedback-header"><div><h2 id="centre-feedback-title-{{ card.session_id }}">{{ fc.title }}</h2><p>{{ card.session_name }} · {{ card.session_date.strftime('%d/%m/%Y') }}</p></div><button type="button" data-centre-feedback-close aria-label="{{ fc.close }}">&times;</button></header>
+    <header class="centre-feedback-header"><div><h2 id="centre-feedback-title-{{ card.session_id }}">{{ fc.title }}</h2>{% if journey.is_external %}<strong data-feedback-institution-title></strong>{% endif %}<p>{{ card.session_name }} · {{ card.session_date.strftime('%d/%m/%Y') }}</p></div><button type="button" data-centre-feedback-close aria-label="{{ fc.close }}">&times;</button></header>
     <p class="centre-feedback-intro">{{ fc.intro }}</p>
     <p class="centre-feedback-muted">{{ fc.time }} · <span class="centre-feedback-scale">{{ fc.scale }}</span></p>
     {% for question in fc.questions %}

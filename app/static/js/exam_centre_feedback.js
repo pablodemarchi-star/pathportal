@@ -6,6 +6,9 @@
     const thanks = root.querySelector('[data-feedback-thanks]');
     const dialog = root.querySelector('dialog');
     const form = dialog?.querySelector('form');
+    const institution=root.querySelector('[data-feedback-institution]');
+    let selectedInstitution='';
+    const draftKey=()=>root.dataset.draftKey+(institution?'-'+selectedInstitution:'');
     const opensAt = Date.parse(root.dataset.opensAt);
     const closesAt = opensAt + 86400000;
     let saving = false;
@@ -14,7 +17,7 @@
       const submitted = root.dataset.submitted === 'true';
       badge.textContent = submitted ? copy.submitted : available() ? copy.available : copy.unavailable;
       badge.classList.toggle('is-available', submitted || available());
-      opener.disabled = submitted || !available() || root.dataset.preview === 'true';
+      opener.disabled = submitted || !available() || root.dataset.preview === 'true' || Boolean(institution&&(!institution.value||institution.selectedOptions[0]?.disabled));
       opener.textContent = submitted ? copy.submitted : copy.open;
       if (!available() && dialog?.open && !saving) dialog.close();
     };
@@ -49,16 +52,25 @@
     const saveDraft = () => {
       const data = {};
       fields.forEach(input => { if (input.type !== 'radio' || input.checked) data[input.name] = input.value; });
-      try { sessionStorage.setItem(root.dataset.draftKey, JSON.stringify(data)); } catch {}
+      try { sessionStorage.setItem(draftKey(), JSON.stringify(data)); } catch {}
     };
     try {
-      const data = JSON.parse(sessionStorage.getItem(root.dataset.draftKey) || '{}');
+      const data = JSON.parse(sessionStorage.getItem(draftKey()) || '{}');
       fields.forEach(input => {
         if (typeof data[input.name] !== 'string') return;
         if (input.type === 'radio') input.checked = input.value === data[input.name];
         else input.value = data[input.name];
       });
     } catch {}
+    if(institution)institution.addEventListener('change',()=>{
+      if(saving)return;
+      if(selectedInstitution)saveDraft();selectedInstitution=institution.value;
+      fields.forEach(input=>{if(input.type==='radio')input.checked=false;else input.value='';});
+      try{const data=JSON.parse(sessionStorage.getItem(draftKey())||'{}');fields.forEach(input=>{if(typeof data[input.name]!=='string')return;if(input.type==='radio')input.checked=input.value===data[input.name];else input.value=data[input.name];});}catch{}
+      form.querySelector('[data-feedback-institution-id]').value=selectedInstitution;
+      form.querySelector('[data-feedback-institution-title]').textContent=institution.selectedOptions[0]?.textContent||'';
+      message.textContent='';thanks.hidden=true;conditionals();refresh();
+    });
     conditionals();
     fields.forEach(input => {
       input.addEventListener(input.type === 'radio' ? 'change' : 'input', () => { conditionals(); saveDraft(); });
@@ -77,17 +89,19 @@
       if (first) { first.focus(); first.closest('.centre-feedback-question').scrollIntoView({block: 'nearest'}); }
     };
     const submitted = text => {
-      root.dataset.submitted = 'true';
-      try { sessionStorage.removeItem(root.dataset.draftKey); } catch {}
+      if(institution){const option=[...institution.options].find(option=>option.value===selectedInstitution);if(option){option.disabled=true;option.textContent+=' — '+copy.submitted;}root.dataset.submitted=String([...institution.options].filter(option=>option.value).every(option=>option.disabled));}else root.dataset.submitted = 'true';
+      try { sessionStorage.removeItem(draftKey()); } catch {}
       thanks.textContent = text;
       thanks.hidden = false;
       dialog.close();
+      if(institution){institution.value='';selectedInstitution='';}
       refresh();
     };
     form.addEventListener('submit', async event => {
       event.preventDefault();
       if (saving) return;
       if (!available()) { message.textContent = copy.expired; refresh(); return; }
+      if(institution&&(!selectedInstitution||institution.selectedOptions[0]?.disabled)){message.textContent=copy.choose_institution;return;}
       conditionals();
       const errors = {};
       copy.questions.forEach(question => {
@@ -103,6 +117,7 @@
       if (Object.keys(errors).length) { message.textContent = copy.missing; return; }
       saving = true;
       submit.disabled = true;
+      if(institution)institution.disabled=true;
       submit.textContent = copy.submitting;
       message.textContent = '';
       try {
@@ -112,7 +127,7 @@
         if (!response.ok || !result.ok) { showErrors(result.fields || {}); throw new Error(result.error || copy.error); }
         submitted(result.message || copy.thanks);
       } catch (error) { message.textContent = error.message || copy.error; }
-      finally { saving = false; submit.disabled = false; submit.textContent = copy.submit; refresh(); }
+      finally { saving = false; if(institution)institution.disabled=false; submit.disabled = false; submit.textContent = copy.submit; refresh(); }
     });
   });
 })();

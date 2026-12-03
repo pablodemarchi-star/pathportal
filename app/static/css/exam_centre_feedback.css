@@ -32,3 +32,5 @@
 .journey-action-chip[data-centre-feedback-open] { font-weight: 500; }
 [data-centre-feedback-open]:disabled { background: #eef0ef; border-color: #dce1de; color: #89938e; cursor: default; }
 @media(max-width:420px) { .centre-feedback-dialog { padding: 16px; } .centre-feedback-dialog .centre-feedback-ratings { grid-template-columns: repeat(5,minmax(0,1fr)); } }
+
+.centre-feedback-institution{display:grid;gap:8px;margin:14px 0;font-size:13px;font-weight:600}.centre-feedback-institution select{max-width:100%;width:100%;padding:10px 12px;border:1px solid #ccdce3;border-radius:8px;background:#fff;color:#315e70}.centre-feedback-institution option:disabled{color:#9b9fa3;background:#eee}.feedback-requirement-list{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}.feedback-requirement-chip{display:inline-flex;gap:7px;align-items:center;padding:6px 9px;border-radius:7px;font-size:11px;line-height:1.5;background:var(--badge-red-bg);color:var(--badge-red-text)}.feedback-requirement-chip.is-completed{background:var(--badge-green-bg);color:var(--badge-green-text)}

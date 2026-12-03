@@ -149,7 +149,7 @@
   {% set selected_status = 'Pre-confirmed' if concept and concept.status == 'Payment scheduled' else (concept.status if concept else 'Pending') %}
   {% set selected_provider_ids = concept.provider_records|map(attribute='id')|list if concept and concept.provider_records else ([concept.provider_id] if concept and concept.provider_id else []) %}
   {% set selected_staff_member_ids = concept.staff_members|map(attribute='id')|list if concept and concept.staff_members else [] %}
-  {% set is_path_session_manager_concept = concept and concept.provider_type and concept.provider_type.name == 'Session manager' and concept.exam_session and concept.exam_session.exam_session_organised_by == 'Path Examinations' %}
+  {% set is_path_session_manager_concept = false %}
   {% set can_confirm_logistics = selected_provider_ids|length > 0 and (selected_staff_member_ids|length > 0 or is_path_session_manager_concept) %}
   {% if selected_status == 'Confirmed' and not can_confirm_logistics %}
     {% set selected_status = 'Pending' %}
@@ -648,13 +648,22 @@
     <fieldset class="exam-format-picker exam-session-organiser-picker">
       <legend>Exam session organised by</legend>
       {% for organiser in exam_session_organised_by_options %}
-        {% set path_organiser_disabled = organiser == 'Path Examinations' and not path_exam_session_organiser_available and selected_exam_session_organised_by != organiser %}
-        <label {% if path_organiser_disabled %}data-disabled-path-organiser-option data-disabled-message="Session managers have not been created in Providers"{% endif %}>
-          <input type="radio" name="exam_session_organised_by" value="{{ organiser }}" {% if selected_exam_session_organised_by == organiser %}checked{% endif %} {% if path_organiser_disabled %}disabled data-disabled-path-organiser-option data-disabled-message="Session managers have not been created in Providers"{% endif %} required>
+        <label>
+          <input type="radio" name="exam_session_organised_by" value="{{ organiser }}" {% if selected_exam_session_organised_by == organiser %}checked{% endif %} required>
           <span>{{ organiser }}</span>
         </label>
       {% endfor %}
     </fieldset>
+    <section class="full-span external-feedback-config" data-external-feedback-config>
+      <label class="external-feedback-toggle"><input type="checkbox" name="external_feedback_enabled" value="1" data-external-feedback-toggle{% if session and (session.external_feedback_enabled or session.exam_session_organised_by == 'Path Examinations') %} checked{% endif %}><span data-external-feedback-label>{{ 'Feedback from external institutions' if session and session.exam_session_organised_by == 'Path Examinations' else 'Additional feedback from external institutions' }}</span></label>
+      <p data-external-feedback-path-help hidden>Organised by Path: only external institutions submit feedback. Configure every institution below.</p>
+      <div data-external-feedback-fields>
+        <p>Each institution completes one feedback form from the External institutions journey. All configured feedbacks are required.</p>
+        <div data-external-feedback-list>{% if session %}{% for institution in session.feedback_institutions if institution.active %}<div class="external-feedback-config-row"><input name="external_feedback_names" value="{{ institution.name }}" maxlength="200" placeholder="Institution name" aria-label="External institution name"><button type="button" class="icon-button" data-remove-feedback-institution aria-label="Remove institution">×</button></div>{% endfor %}{% endif %}</div>
+        <button type="button" class="secondary-button" data-add-feedback-institution>+ Add institution</button>
+        <small data-external-feedback-missing>No institutions configured. Feedback remains Pending until the external institutions are configured.</small>
+      </div>
+    </section>
     <fieldset class="full-span exam-session-contact-points" data-session-contact-points data-max-contact-points="10">
       <legend>CONTACT POINTS</legend>
       <div class="exam-session-contact-point-list" data-session-contact-point-list>
@@ -1821,6 +1830,8 @@
   </div>
 {% endfor %}
 {% include '_instructions_editor.html' %}
+<link rel="stylesheet" href="{{ url_for('static',filename='css/external_feedback.css',v='20261203-1') }}">
+<script src="{{ url_for('static',filename='js/external_feedback_config.js',v='20261203-1') }}" defer></script>
 <script src="{{ url_for('static', filename='js/google_drive.js', v='20261118-absence-authorization-1') }}" defer></script>
 {% if can_authorize_drive %}<link rel="stylesheet" href="{{ url_for('static',filename='css/drive_bulk_authorization.css',v='20261117-1') }}"><script src="{{ url_for('static',filename='js/drive_bulk_authorization.js',v='20261118-2') }}" defer></script>{% endif %}
 {% endblock %}

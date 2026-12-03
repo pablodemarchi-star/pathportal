@@ -267,7 +267,7 @@
           </li>
           <li class="journey-milestone is-upcoming">
             <span class="journey-milestone-marker" aria-hidden="true">&gt;</span>
-            {% if journey.is_concatenated %}
+            {% if journey.is_concatenated or not journey.feedback_original_allowed %}
               {% include 'pre_session_control_tower/_journey_feedback_cards.html' %}
             {% else %}
             <div>
@@ -449,8 +449,8 @@
   {% endif %}
 </section>
 {% if journey and journey.audience == 'institution' and not journey.is_external %}
-<link rel="stylesheet" href="{{ url_for('static', filename='css/exam_centre_feedback.css', v='20261113-7') }}">
-<script src="{{ url_for('static', filename='js/exam_centre_feedback.js', v='20261113-1') }}" defer></script>
+<link rel="stylesheet" href="{{ url_for('static', filename='css/exam_centre_feedback.css', v='20261203-external-feedback-8') }}">
+<script src="{{ url_for('static', filename='js/exam_centre_feedback.js', v='20261203-external-feedback-2') }}" defer></script>
 {% endif %}
 {% if journey and journey.audience == 'institution' and not journey.is_external %}
 <link rel="stylesheet" href="{{ url_for('static',filename='css/absence_submissions.css',v='20261118-4') }}">

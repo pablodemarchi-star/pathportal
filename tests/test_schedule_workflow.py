@@ -2631,120 +2631,17 @@ class ScheduleWorkflowTest(unittest.TestCase):
         self.assertEqual(db.session.get(ExamSession, created_session.id).digitalised_exams_url, "https://example.com/revised-digitalised_exams_url")
         self.assertIn('href="https://example.com/revised-digitalised_exams_url"', response.get_data(as_text=True))
 
-    def test_path_organiser_requires_session_manager_provider(self):
-        db.session.add(ProviderType(name="Session manager", is_system=False, color_key="provider-type-1"))
-        db.session.commit()
-        client = self.login_client()
-
-        response = client.get("/exam-session-planner?session_year=2026")
-        html = " ".join(response.get_data(as_text=True).split())
-
-        self.assertEqual(response.status_code, 200)
-        self.assertIn('name="exam_session_organised_by" value="Path Examinations" disabled', html)
-        self.assertIn('data-disabled-path-organiser-option data-disabled-message="Session managers have not been created in Providers"', html)
-
-        response = client.post(
-            "/exam-session-planner/sessions",
-            data={
-                "csrf_token": "token",
-                "session_year": "2026",
-                "exam_session_name": "Path blocked session",
-                "category": "Path School",
-                "status": "Pending",
-                "session_date": "20/07/2026",
-                "minimum_candidates_required": "30",
-                "exam_session_organised_by": "Path Examinations",
-                "shifts": "Morning",
-                "modules": "Speaking",
-                "format": "Online",
-            },
-            follow_redirects=True,
-        )
-
-        self.assertEqual(response.status_code, 200)
-        self.assertIn(
-            "Session managers have not been created in Providers",
-            response.get_data(as_text=True),
-        )
-        self.assertIsNone(ExamSession.query.filter_by(exam_session_name="Path blocked session").first())
-        with open("app/static/js/app.js", encoding="utf-8") as js_file:
-            js = js_file.read()
-        organiser_warning_js = js[
-            js.index("const showDisabledPathOrganiserWarning"):
-            js.index("document.querySelectorAll(\".member-form\")")
-        ]
-        self.assertIn('document.addEventListener("pointerdown", showDisabledPathOrganiserWarning);', js)
-        self.assertIn('"error"', organiser_warning_js)
-        with open("app/static/css/styles.css", encoding="utf-8") as css_file:
-            css = css_file.read()
-        self.assertIn(".flash.error {\n  border-color: var(--path-red);\n  background: var(--path-red-50);\n  color: var(--path-red);\n}", css)
-
-    def test_path_organiser_creates_session_manager_logistics_concept(self):
-        provider_type = ProviderType(name="Session manager", is_system=False, color_key="provider-type-1")
-        transport_type = ProviderType(name="Transport", is_system=False, color_key="provider-type-2")
-        db.session.add_all([provider_type, transport_type])
-        db.session.flush()
-        first_provider = Provider(
-            name="Path Session Desk",
-            provider_type_id=provider_type.id,
-            full_address="Street 1",
-            available_in_logistics=True,
-        )
-        second_provider = Provider(
-            name="Path Session Lead",
-            provider_type_id=provider_type.id,
-            full_address="Street 2",
-            available_in_logistics=True,
-        )
-        db.session.add_all([first_provider, second_provider])
-        db.session.add(
-            ExamSessionLogisticsConcept(
-                exam_session_id=self.session_record.id,
-                status="Pending",
-                provider_type_id=transport_type.id,
-                provider="Legacy transport",
-            )
-        )
-        db.session.commit()
-
-        client = self.login_client()
-        response = client.post(
-            f"/exam-session-planner/sessions/{self.session_record.id}",
-            data={
-                "csrf_token": "token",
-                "session_year": "2026",
-                "exam_session_name": "June exam session",
-                "category": "Path School",
-                "status": "Pending",
-                "session_date": "25/06/2026",
-                "minimum_candidates_required": "30",
-                "exam_session_organised_by": "Path Examinations",
-                "shifts": "Morning",
-                "modules": "Speaking",
-                "format": "Onsite",
-                "details_url": "https://example.com/sinapsis",
-                "schedule_folder_url": "https://example.com/schedule-folder",
-                "exam_entry_slips_url": "https://example.com/entry-slips-folder",
-            },
-            follow_redirects=True,
-        )
-
-        self.assertEqual(response.status_code, 200)
-        concepts = ExamSessionLogisticsConcept.query.filter_by(exam_session_id=self.session_record.id).all()
-        concept = next(item for item in concepts if item.provider_type_id == provider_type.id)
-        self.assertEqual(concept.provider_type_id, provider_type.id)
-        self.assertEqual(concept.provider_id, first_provider.id)
-        self.assertEqual([provider.id for provider in concept.provider_records], [first_provider.id, second_provider.id])
-        self.assertEqual(concept.staff_members, [])
-        self.assertIsNotNone(ExamSessionLogistics.query.filter_by(exam_session_id=self.session_record.id).first())
-
-        html = response.get_data(as_text=True)
-        self.assertIn("Session manager", html)
-        self.assertIn("Path Session Desk", html)
-        self.assertIn("Path Session Lead", html)
-        self.assertLess(html.index("Session manager"), html.index("Transport"))
-        self.assertIn('title="Provider details for 2 providers"', html)
-        self.assertIn("Non-applicable", html)
+    def test_path_organiser_requires_no_session_manager_and_has_no_logistics_effects(self):
+        client=self.login_client()
+        html=client.get('/exam-session-planner?session_year=2026').get_data(as_text=True)
+        self.assertNotIn('data-disabled-path-organiser-option',html)
+        self.assertIn('name="exam_session_organised_by" value="Path Examinations"',html)
+        for format_name in ['Onsite','Online','Online at exam centre']:
+            response=client.post(f'/exam-session-planner/sessions/{self.session_record.id}',data=dict(csrf_token='token',session_year='2026',exam_session_name='June exam session',category='Path School',status='Pending',session_date='25/06/2026',minimum_candidates_required='30',exam_session_organised_by='Path Examinations',shifts='Morning',modules='Speaking',format=format_name),follow_redirects=True)
+            self.assertEqual(response.status_code,200)
+            self.assertEqual(db.session.get(ExamSession,self.session_record.id).exam_session_organised_by,'Path Examinations')
+            self.assertEqual(ExamSessionLogisticsConcept.query.filter_by(exam_session_id=self.session_record.id).count(),0)
+            self.assertIn('Organised by Path Examinations',response.get_data(as_text=True))
 
     def test_pre_session_logistics_marks_session_manager_staff_non_applicable(self):
         provider_type = ProviderType(name="Session manager", is_system=False, color_key="provider-type-1")

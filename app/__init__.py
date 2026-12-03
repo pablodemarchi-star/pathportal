@@ -156,8 +156,9 @@ def create_app():
     from app import absence_submissions
     from app import attendance_notifications
     app.register_blueprint(attendance_bp)
-    from app.exam_centre_feedback import feedback_bp
+    from app.exam_centre_feedback import feedback_bp, feedback_requirements
     app.register_blueprint(feedback_bp)
+    app.jinja_env.globals['feedback_requirements']=feedback_requirements
     from app.quality_control import quality_bp
     from app import process_timing
     app.register_blueprint(quality_bp)

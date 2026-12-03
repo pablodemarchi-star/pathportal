@@ -1,0 +1,9 @@
+(() => {
+  document.querySelectorAll('[data-external-feedback-config]').forEach(root=>{
+    const form=root.closest('form'),toggle=root.querySelector('[data-external-feedback-toggle]'),list=root.querySelector('[data-external-feedback-list]');
+    const refresh=()=>{const path=form.querySelector('[name="exam_session_organised_by"]:checked')?.value==='Path Examinations';if(path)toggle.checked=true;toggle.disabled=path;root.querySelector('[data-external-feedback-fields]').hidden=!toggle.checked;root.querySelector('[data-external-feedback-path-help]').hidden=!path;root.querySelector('[data-external-feedback-label]').textContent=path?'Feedback from external institutions':'Additional feedback from external institutions';root.querySelector('[data-external-feedback-missing]').hidden=!path||[...list.querySelectorAll('input')].some(input=>input.value.trim());};
+    root.querySelector('[data-add-feedback-institution]').addEventListener('click',()=>{const row=document.createElement('div');row.className='external-feedback-config-row';const input=document.createElement('input');input.name='external_feedback_names';input.maxLength=200;input.placeholder='Institution name';input.setAttribute('aria-label','External institution name');const remove=document.createElement('button');remove.type='button';remove.className='icon-button';remove.dataset.removeFeedbackInstitution='';remove.setAttribute('aria-label','Remove institution');remove.textContent='×';row.append(input,remove);list.append(row);refresh();input.focus();});
+    list.addEventListener('click',event=>{const button=event.target.closest('[data-remove-feedback-institution]');if(button){button.parentElement.remove();refresh();}});
+    list.addEventListener('input',refresh);toggle.addEventListener('change',refresh);form.querySelectorAll('[name="exam_session_organised_by"]').forEach(input=>input.addEventListener('change',refresh));refresh();
+  });
+})();

@@ -19,8 +19,10 @@ const questions=keys.map(key=>{
     if(selector.startsWith('[data-error-for='))return errors[comment.name];
   }};
 });
-const message={},submit={};
+const message={},submit={},institutionId={},institutionTitle={};let institution=null;
 const form={action:'/submit',handlers:{},querySelector(selector){
+  if(selector==='[data-feedback-institution-id]')return institutionId;
+  if(selector==='[data-feedback-institution-title]')return institutionTitle;
   if(selector==='[data-feedback-message]')return message;
   if(selector==='[type="submit"]')return submit;
   const name=selector.match(/name="([^"]+)"/)?.[1];
@@ -35,7 +37,7 @@ const dialog={open:false,querySelector:()=>form,querySelectorAll:()=>[],addEvent
 const opener={handlers:{},addEventListener(event,fn){this.handlers[event]=fn;}};
 const badge={classList:classList()},thanks={hidden:true};
 const opening=Date.parse('2026-11-13T00:00:00-03:00');let now=opening;
-const root={dataset:{copy:JSON.stringify(copy),opensAt:'2026-11-13T00:00:00-03:00',submitted:'false',preview:'false',draftKey:'session-1'},querySelector: selector=>({'[data-centre-feedback-open]':opener,'[data-feedback-status]':badge,'[data-feedback-thanks]':thanks,'dialog':dialog}[selector])};
+const root={dataset:{copy:JSON.stringify(copy),opensAt:'2026-11-13T00:00:00-03:00',submitted:'false',preview:'false',draftKey:'session-1'},querySelector: selector=>({'[data-feedback-institution]':institution,'[data-centre-feedback-open]':opener,'[data-feedback-status]':badge,'[data-feedback-thanks]':thanks,'dialog':dialog}[selector])};
 const storage=new Map();let sent=0;
 vm.runInNewContext(fs.readFileSync('app/static/js/exam_centre_feedback.js','utf8'),{
   document:{querySelectorAll:()=>[root],addEventListener(){}},window:{addEventListener(){}},
@@ -73,5 +75,16 @@ vm.runInNewContext(fs.readFileSync('app/static/js/exam_centre_feedback.js','utf8
   assert.equal(opener.disabled,true);
   assert.equal(thanks.hidden,false);
   assert.equal(storage.has('session-1'),false);
+  // External institutions share one original form, with separate drafts and one response each.
+  institution={value:'',options:[{value:'',textContent:'Choose'},{value:'1',textContent:'North Institute'},{value:'2',textContent:'South Institute'}],handlers:{},get selectedOptions(){return this.options.filter(option=>option.value===this.value);},addEventListener(event,fn){this.handlers[event]=fn;}};
+  root.dataset.submitted='false';root.dataset.draftKey='external-session';fields.forEach(input=>{input.checked=false;input.value=input.type==='radio'?input.value:'';});
+  vm.runInNewContext(fs.readFileSync('app/static/js/exam_centre_feedback.js','utf8'),{
+    document:{querySelectorAll:()=>[root],addEventListener(){}},window:{addEventListener(){}},Date:{parse:Date.parse,now:()=>now},setTimeout(){},sessionStorage:{getItem:key=>storage.get(key),setItem:(key,value)=>storage.set(key,value),removeItem:key=>storage.delete(key)},FormData:class {},fetch:async()=>{sent++;return{ok:true,status:200,json:async()=>({ok:true,message:'Thank you'})};}
+  });
+  assert(opener.disabled);institution.value='1';institution.handlers.change();assert(!opener.disabled);assert.equal(institutionId.value,'1');assert.equal(institutionTitle.textContent,'North Institute');choose(0,7);questions[0].comment.value='North comments';questions[0].comment.handlers.input();
+  institution.value='2';institution.handlers.change();assert.equal(questions[0].comment.value,'');choose(0,8);
+  institution.value='1';institution.handlers.change();assert(questions[0].radios[6].checked);assert.equal(questions[0].comment.value,'North comments');
+  for(let i=1;i<4;i++)choose(i,8);await form.handlers.submit({preventDefault(){}});assert.equal(sent,2);assert(institution.options[1].disabled);assert.equal(root.dataset.submitted,'false');assert(opener.disabled);assert(!storage.has('external-session-1'));
+  institution.value='2';institution.handlers.change();for(let i=0;i<4;i++)choose(i,8);await form.handlers.submit({preventDefault(){}});assert.equal(sent,3);assert(institution.options[2].disabled);assert.equal(root.dataset.submitted,'true');assert(opener.disabled);
   console.log('Institution feedback: unselected ratings, inline validation, conditional text retention, draft persistence and submission lock passed.');
 })().catch(error=>{console.error(error);process.exitCode=1;});

@@ -8,6 +8,8 @@ from app import db
 
 def migrate_final_checks_workflow():
     from sqlalchemy import inspect
+    if inspect(db.session.connection()).has_table('exam_session') and 'external_feedback_enabled' not in {column['name'] for column in inspect(db.session.connection()).get_columns('exam_session')}:
+        db.session.execute(text('ALTER TABLE exam_session ADD COLUMN external_feedback_enabled BOOLEAN NOT NULL DEFAULT FALSE'))
     if inspect(db.session.connection()).has_table('digitalisation_bundle'):
         existing={column['name'] for column in inspect(db.session.connection()).get_columns('digitalisation_bundle')}
         for name,definition in {'shipped_at':'TIMESTAMP','shipped_by':'VARCHAR(120)','shipment_address':"TEXT NOT NULL DEFAULT ''",'exam_set_number':"VARCHAR(80) NOT NULL DEFAULT ''",'marking_criteria_l':"TEXT NOT NULL DEFAULT ''",'marking_criteria_rw':"TEXT NOT NULL DEFAULT ''",'pen_marking_criteria_l':"TEXT NOT NULL DEFAULT ''",'pen_marking_criteria_rw':"TEXT NOT NULL DEFAULT ''"}.items():

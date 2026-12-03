@@ -1,6 +1,6 @@
 import json
 import unittest
-from datetime import date
+from datetime import date, datetime, timezone
 from unittest.mock import patch
 from sqlalchemy import create_engine, text
 from sqlalchemy.orm import Session
@@ -47,7 +47,9 @@ class SessionReportsTest(unittest.TestCase):
         other=m.ExamSession(exam_session_name='Online peer',category='Path School',status='Pending',session_date=date(2026,12,2),format='Online')
         db.session.add(other);db.session.flush()
         self.record.concat_session_ids=json.dumps([other.id]);other.concat_session_ids=json.dumps([self.record.id]);db.session.commit()
-        rows=load_report_rows(2026)
+        with patch('app.session_reports.datetime') as clock:
+            clock.now.return_value=datetime(2026,11,1,tzinfo=timezone.utc)
+            rows=load_report_rows(2026)
         self.assertEqual(len(rows),2)
         online=next(row for row in rows if row['session'].id==other.id)
         self.assertEqual(online['report_status'],'Pending')

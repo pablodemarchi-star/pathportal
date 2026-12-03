@@ -82,6 +82,8 @@
           marketingCheckbox.disabled = !uploadedCount || mediaBox.dataset.folderConfigured !== 'true';
           if (!uploadedCount) marketingCheckbox.checked = false;
         }
+        const feedbackCards=form.querySelector('[data-report-feedback-cards]');
+        if(feedbackCards&&Array.isArray(result.feedback_cards)){feedbackCards.replaceChildren();for(const item of result.feedback_cards){const chip=document.createElement('span');chip.className='feedback-requirement-chip'+(item.submitted?' is-completed':'');chip.textContent=item.title+' · '+(item.submitted?'Completed':'Pending');feedbackCards.append(chip);}if(!result.feedback_cards.length){const chip=document.createElement('span');chip.className='feedback-requirement-chip';chip.textContent='Pending · Configure external institutions for feedback.';feedbackCards.append(chip);}}
         if (institutionalFeedback) {
           institutionSubmitted = Boolean(result.submitted);
           institutionalFeedback.dataset.submitted = String(institutionSubmitted);

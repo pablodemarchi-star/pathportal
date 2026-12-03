@@ -24,7 +24,7 @@ OPEN_QUESTIONS = [
      'What should we change or do differently?', '¿Qué deberíamos cambiar o hacer de otra manera?'),
 ]
 COPY = {
-    'en': dict(title='Exam centre feedback',
+    'en': dict(institution_label='Institution',choose_institution='Select your institution',external_only='Feedback for this session is completed by the external institutions.',no_institutions='No external institutions have been configured for feedback yet.',title='Exam centre feedback',
         intro='Your feedback is essential to help us continuously improve. Please share your experience openly and honestly, including any areas where we could do better.',
         time='Approximately 2 minutes', scale='1 = Very poor | 10 = Excellent',
         conditional='What could we have done better?', required='Required', optional='Optional',
@@ -37,7 +37,7 @@ COPY = {
         csrf='Security token expired. Please reload and try again.',
         locked='This feedback has already been submitted and cannot be edited.',
         thanks='Thank you for sharing your feedback.', error='Your feedback could not be submitted. Please try again.'),
-    'es': dict(title='Evaluación del centro de examen',
+    'es': dict(institution_label='Institución',choose_institution='Seleccione su institución',external_only='La evaluación de esta sesión la completan las instituciones externas.',no_institutions='Todavía no se configuraron instituciones externas para la evaluación.',title='Evaluación del centro de examen',
         intro='Su opinión es fundamental para ayudarnos a mejorar continuamente. Comparta su experiencia con franqueza y honestidad, incluyendo los aspectos en los que podríamos mejorar.',
         time='Aproximadamente 2 minutos', scale='1 = Muy deficiente | 10 = Excelente',
         conditional='¿Qué podríamos haber hecho mejor?', required='Obligatorio', optional='Opcional',

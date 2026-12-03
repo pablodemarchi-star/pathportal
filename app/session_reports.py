@@ -46,7 +46,7 @@ def author_names(reports):
 def load_report_rows(year, format_name=None):
     from app.routes import LOCAL_TZ
     today = datetime.now(LOCAL_TZ).date()
-    query = m.ExamSession.query.options(load_only(m.ExamSession.id,m.ExamSession.exam_session_name,m.ExamSession.session_date,m.ExamSession.format)).filter(
+    query = m.ExamSession.query.options(load_only(m.ExamSession.id,m.ExamSession.exam_session_name,m.ExamSession.session_date,m.ExamSession.format,m.ExamSession.exam_session_organised_by,m.ExamSession.external_feedback_enabled)).filter(
         extract('year',m.ExamSession.session_date)==year)
     if format_name:
         query = query.filter(m.ExamSession.format == format_name)
@@ -61,6 +61,11 @@ def load_report_rows(year, format_name=None):
         m.ExamCentreFeedback.id,m.ExamCentreFeedback.exam_session_id,m.ExamCentreFeedback.submitted_at,
         *[getattr(m.ExamCentreFeedback,key+'_score') for key,*_ in QUESTIONS]
     )).filter(m.ExamCentreFeedback.exam_session_id.in_(ids)).all() if ids else []
+    external_feedbacks=m.ExternalInstitutionFeedback.query.options(load_only(m.ExternalInstitutionFeedback.id,m.ExternalInstitutionFeedback.exam_session_id,m.ExternalInstitutionFeedback.institution_id,m.ExternalInstitutionFeedback.institution_name,m.ExternalInstitutionFeedback.submitted_at,*[getattr(m.ExternalInstitutionFeedback,key+'_score') for key,*_ in QUESTIONS])).filter(m.ExternalInstitutionFeedback.exam_session_id.in_(ids)).all() if ids else []
+    institutions=m.ExamFeedbackInstitution.query.filter(m.ExamFeedbackInstitution.exam_session_id.in_(ids),m.ExamFeedbackInstitution.active.is_(True)).all() if ids else []
+    external_by_id={};institutions_by_id={}
+    for item in external_feedbacks:external_by_id.setdefault(item.exam_session_id,[]).append(item)
+    for item in institutions:institutions_by_id.setdefault(item.exam_session_id,[]).append(item)
     supervisors = m.ExamSessionSupervisorAssignment.query.options(joinedload(m.ExamSessionSupervisorAssignment.team_member),joinedload(m.ExamSessionSupervisorAssignment.potential_entry)).filter(m.ExamSessionSupervisorAssignment.exam_session_id.in_(ids)).all() if ids else []
     by_session = {}
     for assignment in supervisors:
@@ -71,6 +76,15 @@ def load_report_rows(year, format_name=None):
     rows=[]
     for record in records:
         report,feedback = report_by_id.get(record.id),feedback_by_id.get(record.id)
+        original=feedback;external=external_by_id.get(record.id,[])
+        all_feedbacks=([original] if original else [])+external
+        feedback=all_feedbacks[0] if all_feedbacks else None
+        required=institutions_by_id.get(record.id,[]) if record.external_feedback_enabled or record.exam_session_organised_by=='Path Examinations' else []
+        original_required=record.exam_session_organised_by!='Path Examinations'
+        required_count=len(required)+int(original_required)
+        received_ids={item.institution_id for item in external}
+        feedback_done=bool(required_count and (not original_required or original) and all(item.id in received_ids for item in required))
+        received_count=int(bool(original_required and original))+sum(item.id in received_ids for item in required)
         assignments=by_session.get(record.id,[])
         applicable = bool(report) or record.format in {'Online', 'Online at exam centre', 'Onsite'}
         feedback_applicable = True
@@ -78,7 +92,7 @@ def load_report_rows(year, format_name=None):
         status = lambda saved, applies=True: 'Submitted' if saved else 'Not applicable' if not applies else 'Not submitted — exam date passed' if past else 'Pending'
         alerts=[]
         if not report and applicable and past: alerts.append('Supervisor report not submitted')
-        if feedback_applicable and not feedback and past: alerts.append('Institution feedback not submitted')
+        if feedback_applicable and not feedback_done and past: alerts.append('Institution feedback not submitted')
         reviews=decoded(report.staff_assessments) if report else []
         if report:
             if report.schedule_outcome != 'There were no delays': alerts.append(report.schedule_outcome)
@@ -87,17 +101,17 @@ def load_report_rows(year, format_name=None):
             concerning={'Too risky','Too doubtful','Not helpful','Needed guidance','Made mistakes','Not worn','Could improve','Inappropriate','Mother tongue','Unsatisfactory','Limited'}
             flagged=sum(any(value in concerning for value in row.get('criteria',{}).values()) for row in reviews)
             if flagged: alerts.append(f'{flagged} staff assessment(s) need attention')
-        scores=[dict(key=key,label=title,value=getattr(feedback,key+'_score')) for key,title,*_ in QUESTIONS] if feedback and feedback_applicable else []
+        scores=[dict(key=key,label=(getattr(item,'institution_name','Exam centre')+' · ' if len(all_feedbacks)>1 else '')+title,value=getattr(item,key+'_score')) for item in all_feedbacks for key,title,*_ in QUESTIONS] if feedback_applicable else []
         low=[score['label'] for score in scores if score['value']<=7]
         alerts += [label+': score ≤ 7' for label in low]
         people=[]
         for assignment in assignments:
             person=assignment.team_member or assignment.potential_entry
             if (not assignment.is_remote or record.format in {'Onsite','Online at exam centre'}) and person and person.full_name not in people: people.append(person.full_name)
-        rows.append(dict(session=record,report=report,feedback=feedback,report_status=status(report,applicable),feedback_status=status(feedback, feedback_applicable),
+        rows.append(dict(session=record,report=report,feedback=feedback,report_status=status(report,applicable),feedback_status='Submitted' if feedback_done else f'{received_count}/{required_count} submitted' if received_count else status(False, feedback_applicable),feedback_complete=feedback_done,
             report_applicable=applicable,feedback_applicable=feedback_applicable,report_author=names[report.id] if report else '',supervisors=people,reviews_count=len(reviews),
-            scores=scores,average=round(sum(score['value'] for score in scores)/4,1) if scores else None,
-            alerts=alerts,complete=bool((feedback or not feedback_applicable) and (report or not applicable))))
+            scores=scores,average=round(sum(score['value'] for score in scores)/len(scores),1) if scores else None,
+            alerts=alerts,complete=bool((feedback_done or not feedback_applicable) and (report or not applicable))))
     return rows
 
 
@@ -124,6 +138,12 @@ def render_detail(session_id):
         criteria = assessment_criteria(record) if any('exam_environment' in row.get('criteria', {}) for row in reviews) else CRITERIA
         report_views.append(dict(return_context=json.loads(report.return_instructions_context or '{}'), edits=json.loads(report.edit_history or '[]'), considerations=json.loads(report.important_considerations or "{}"), module_comments=json.loads(report.module_comments) if report.module_comments else {}, it_absences=decoded(report.it_absences), component_absences=decoded(report.component_absences), criteria=criteria, record=report,author=author(report),reviews=reviews,return_steps=decoded(report.return_verification),files=files,historical=report.exam_session_id is None))
     feedback=m.ExamCentreFeedback.query.filter_by(exam_session_id=record.id).first()
-    response=current_app.make_response(render_template('_session_reports_detail.html',session_record=record,reports=report_views,feedback=feedback,criteria=CRITERIA,questions=QUESTIONS,open_questions=OPEN_QUESTIONS))
+    external=m.ExternalInstitutionFeedback.query.filter_by(exam_session_id=record.id).order_by(m.ExternalInstitutionFeedback.id).all()
+    from app.exam_centre_feedback import feedback_requirements
+    views={item['title']:dict(title=item['title'],feedback=None) for item in feedback_requirements(record)}
+    if feedback:views['Exam centre feedback']=dict(title='Exam centre feedback',feedback=feedback)
+    for item in external:views['External feedback - '+item.institution_name]=dict(title='External feedback - '+item.institution_name,feedback=item)
+    feedback_views=list(views.values())
+    response=current_app.make_response(render_template('_session_reports_detail.html',session_record=record,reports=report_views,feedback=feedback,feedback_views=feedback_views,criteria=CRITERIA,questions=QUESTIONS,open_questions=OPEN_QUESTIONS))
     response.headers['Cache-Control']='private, no-store'
     return response

@@ -18543,3 +18543,5 @@ body.staff-pen-dialog-open{overflow:hidden}
 [data-finance-card-receipt-row] .finance-upload-dropzone{display:grid!important;justify-items:start;gap:5px;width:100%;max-width:100%;box-sizing:border-box;padding:14px;min-height:74px;text-align:left}
 [data-finance-card-receipt-row] .finance-upload-dropzone strong{font-size:12px;line-height:1.6}
 [data-finance-card-receipt-row] .finance-upload-dropzone>span,[data-finance-card-receipt-row]>small{font-size:11px;line-height:1.6;color:var(--color-muted)}
+
+.feedback-requirement-list{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}.feedback-requirement-chip{display:inline-flex;align-items:center;gap:7px;padding:6px 9px;border-radius:7px;font-size:11px;line-height:1.5;background:var(--badge-red-bg);color:var(--badge-red-text)}.feedback-requirement-chip.is-completed{background:var(--badge-green-bg);color:var(--badge-green-text)}
