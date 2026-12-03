@@ -3400,7 +3400,7 @@ class DigitalisationProcessRow(db.Model):
     exam_session_id = db.Column(db.Integer, db.ForeignKey('exam_session.id'), nullable=False)
     module_group = db.Column(db.String(10), nullable=False)
     snapshot = db.Column(db.Text, nullable=False)
-    status = db.Column(db.String(20), nullable=False, default='Pending')
+    status = db.Column(db.String(30), nullable=False, default='Pending')
     external_open = db.Column(db.Boolean, nullable=False, default=True)
     revision = db.Column(db.Integer, nullable=False, default=1)
     __table_args__ = (db.UniqueConstraint('bundle_id','exam_session_id','module_group',name='uq_digitalisation_process_row'),)

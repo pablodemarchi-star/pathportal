@@ -17,6 +17,10 @@ def migrate_final_checks_workflow():
         db.session.execute(text("UPDATE digitalisation_process_row SET marking_status='Completed' WHERE status='Completed'"))
     if inspect(db.session.connection()).has_table('digitalisation_process_row') and 'extra_help' not in {column['name'] for column in inspect(db.session.connection()).get_columns('digitalisation_process_row')}:
         db.session.execute(text("ALTER TABLE digitalisation_process_row ADD COLUMN extra_help TEXT NOT NULL DEFAULT '[]'"))
+    if db.engine.dialect.name=='postgresql' and inspect(db.session.connection()).has_table('digitalisation_process_row'):
+        status_column=next(column for column in inspect(db.session.connection()).get_columns('digitalisation_process_row') if column['name']=='status')
+        if getattr(status_column['type'],'length',None) is not None and status_column['type'].length<30:
+            db.session.execute(text('ALTER TABLE digitalisation_process_row ALTER COLUMN status TYPE VARCHAR(30)'))
     for table in ('return_package_discrepancy','return_package_review_event'):
         if inspect(db.session.connection()).has_table(table) and 'step_no' not in {column['name'] for column in inspect(db.session.connection()).get_columns(table)}:
             db.session.execute(text(f'ALTER TABLE {table} ADD COLUMN step_no INTEGER NOT NULL DEFAULT 1'))

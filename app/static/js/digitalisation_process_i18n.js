@@ -3,6 +3,8 @@
   const storageKey='digitalisation-process-language';let language='en';
   try{if(localStorage.getItem(storageKey)==='es')language='es';}catch(_){}
   const spanish={
+    'Completed in Sinapsis':'Completado en Sinapsis','This row is Completed in Sinapsis and is locked.':'Esta fila está completada en Sinapsis y no se puede editar.',
+
     'Provisional totals':'Totales provisionales','Confirmed figures':'Cifras confirmadas','Estimated figures':'Cifras estimadas',
     'Confirmed sessions use Submitted exam totals. Pending sessions use estimated registrations; final quantities depend on attendance.':'Las sesiones confirmadas muestran los totales de exámenes entregados. Las pendientes muestran inscripciones estimadas; las cantidades finales dependen de la asistencia.',
 

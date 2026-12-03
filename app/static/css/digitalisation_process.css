@@ -81,3 +81,5 @@
 .dpp-table th:last-child{border-top-right-radius:9px}
 
 .dpp-figure-source{display:inline-flex;margin-top:6px;padding:3px 6px;border-radius:5px;font-size:8px;font-weight:500;line-height:1.4;color:#886632;background:#fff5de}.dpp-figure-source.is-confirmed{color:var(--badge-green-text);background:var(--badge-green-bg)}
+
+.dpp-status.is-in-progress{background:var(--badge-yellow-bg);color:var(--badge-yellow-text)}.dpp-table select.dpp-results-status.is-completed{background:var(--badge-blue-bg);color:var(--badge-blue-text)}.dpp-table select.dpp-results-status.is-completed-in-sinapsis{background:var(--badge-green-bg);color:var(--badge-green-text)}.dpp-results-status option[value="Pending"]{background:var(--badge-red-bg);color:var(--badge-red-text)}.dpp-results-status option[value="Completed"]{background:var(--badge-blue-bg);color:var(--badge-blue-text)}.dpp-results-status option[value="Completed in Sinapsis"]{background:var(--badge-green-bg);color:var(--badge-green-text)}.dpp-results-status option:disabled{background:#f0f1f2;color:#a6afb5}

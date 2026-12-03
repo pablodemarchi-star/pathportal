@@ -61,16 +61,17 @@ def extra_help_module(row):
 
 def row_data(row,external,can_edit):
     files=m.DigitalisationProcessFile.query.filter_by(row_id=row.id).order_by(m.DigitalisationProcessFile.id).all()
-    blocked=row.status=='Completed' or external and not row.external_open
-    status='Completed' if external and not row.external_open else row.status
+    blocked=row.status=='Completed in Sinapsis' or external and not row.external_open
+    status=row.status
     data=dict(id=row.id,**json.loads(row.snapshot),marking_status=row.marking_status,status=status,can_edit=bool(can_edit and not blocked),
         revision=hashlib.sha256(json.dumps([row.revision,[(item.id,item.document_id) for item in files]]).encode()).hexdigest(),
         marking=[file_data(item) for item in files if item.kind=='marking'],results=[file_data(item) for item in files if item.kind=='results'])
+    data['started']=bool(row.status!='Pending' or row.marking_status!='Pending' or files or json.loads(row.extra_help or '[]') or m.DigitalisationProcessEvent.query.filter_by(row_id=row.id).first())
     data['extra_help']=json.loads(row.extra_help or '[]')
     data['extra_help_module']=extra_help_module(row)
     data['extra_help_pending']=any(not item['reviewed'] for item in data['extra_help'])
     data['can_complete']=bool(not data['extra_help_pending'] and data['can_edit'] and row.marking_status=='Completed' and data['marking'] and data['results'])
-    if not external:data.update(can_reopen=bool(can_edit and (row.status=='Completed' or not row.external_open)),external_open=row.external_open)
+    if not external:data.update(can_reopen=bool(can_edit and (row.status=='Completed in Sinapsis' or not row.external_open)),external_open=row.external_open)
     return data
 
 
@@ -118,7 +119,7 @@ def state(external=False,year=None):
             upcoming.append(dict(id=bundle.id,code=code(bundle),shipment_date=bundle.shipment_date.strftime('%d/%m/%Y'),shipment_iso=bundle.shipment_date.isoformat(),overview=overview))
             continue
         rows=[row_data(row,external,can_edit) for row in m.DigitalisationProcessRow.query.filter_by(bundle_id=bundle.id).order_by(m.DigitalisationProcessRow.exam_session_id,m.DigitalisationProcessRow.module_group.desc()).all()]
-        bundles.append(dict(overview=overview,has_pen=bundle_has_pen(bundle),pen_marking_criteria_l=safe_url(bundle.pen_marking_criteria_l),pen_marking_criteria_rw=safe_url(bundle.pen_marking_criteria_rw),exam_set_number=bundle.exam_set_number,marking_criteria_l=safe_url(bundle.marking_criteria_l),marking_criteria_rw=safe_url(bundle.marking_criteria_rw),id=bundle.id,code=code(bundle),shipment_date=bundle.shipment_date.strftime('%d/%m/%Y'),status='Completed' if rows and all(row['status']=='Completed' for row in rows) else 'Pending',rows=rows))
+        bundles.append(dict(overview=overview,has_pen=bundle_has_pen(bundle),pen_marking_criteria_l=safe_url(bundle.pen_marking_criteria_l),pen_marking_criteria_rw=safe_url(bundle.pen_marking_criteria_rw),exam_set_number=bundle.exam_set_number,marking_criteria_l=safe_url(bundle.marking_criteria_l),marking_criteria_rw=safe_url(bundle.marking_criteria_rw),id=bundle.id,code=code(bundle),shipment_date=bundle.shipment_date.strftime('%d/%m/%Y'),status='Completed' if rows and all(row['status']=='Completed in Sinapsis' for row in rows) else 'In progress' if any(row['started'] for row in rows) else 'Pending',rows=rows))
     result=dict(upcoming_bundles=sorted(upcoming,key=lambda item:(item['shipment_iso'],item['id'])),external=external,can_edit=can_edit,bundles=bundles,marker_access=dict(username=current_app.config.get('DIGITALISATION_MARKER_USERNAME') or os.environ.get('DIGITALISATION_MARKER_USERNAME','sil.bonacalza@gmail.com'),password=current_app.config.get('DIGITALISATION_MARKER_PASSWORD') or os.environ.get('DIGITALISATION_MARKER_PASSWORD','dataprima2026')))
     if not external:
         share=db.session.get(m.DigitalisationProcessShare,1)
@@ -197,7 +198,7 @@ def update(row_id,token=None):
         if request_key:
             if len(request_key)>100:raise ValueError('Invalid request identifier.')
             if any(json.loads(event.payload).get('request_key')==request_key for event in m.DigitalisationProcessEvent.query.filter_by(row_id=row.id).all()):return jsonify(ok=True,row=current)
-        if not current['can_edit'] and action!='reopen':return jsonify(ok=False,error='This row is Completed and is locked.',row=current),403
+        if not current['can_edit'] and action!='reopen':return jsonify(ok=False,error='This row is Completed in Sinapsis and is locked.',row=current),403
         if request.form.get('revision')!=current['revision']:return jsonify(ok=False,error='This row changed. Review the latest files before retrying.',row=current),409
         payload={'request_key':request_key}
         if action=='reopen':
@@ -211,9 +212,10 @@ def update(row_id,token=None):
             if value!=row.marking_status:row.status='Pending'
             row.marking_status=value
         elif action=='results_pending':row.status='Pending'
-        elif action=='complete':
+        elif action in {'complete','complete_in_sinapsis'}:
             if current['extra_help_pending'] or row.marking_status!='Completed' or not current['marking'] or not current['results']:raise ValueError('Complete Marking status and upload at least one Results record before completing this row.')
-            row.status='Completed';row.external_open=False
+            row.status='Completed in Sinapsis' if action=='complete_in_sinapsis' else 'Completed'
+            if action=='complete_in_sinapsis':row.external_open=False
         elif action in {'extra_help_add','extra_help_review','extra_help_delete'}:
             items=json.loads(row.extra_help or '[]')
             if action=='extra_help_add':

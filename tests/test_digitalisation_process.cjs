@@ -27,11 +27,12 @@ const fetch=async(url,options={})=>{
   if(values.action==='extra_help_add'||values.action==='extra_help_review'&&values.reviewed==='0'){row.status='Pending';if(row.marking_status==='Completed')row.marking_status='In progress';}
   row.extra_help_pending=row.extra_help.some(item=>!item.reviewed);
   if(values.action==='delete')row[values.kind]=row[values.kind].filter(item=>item.id!==values.file_id);
-  if(values.action==='complete'){row.status='Completed';row.external_open=false;}
+  if(values.action==='complete')row.status='Completed';
+  if(values.action==='complete_in_sinapsis'){row.status='Completed in Sinapsis';row.external_open=false;}
   if(values.action==='reopen'){row.status='Pending';row.external_open=values.external_open==='1';}
   if(values.action==='marking_status')row.marking_status=values.marking_status;
   if(['upload','replace','delete'].includes(values.action)){row.status='Pending';if(!row.marking.length&&['Completed','Partially completed'].includes(row.marking_status))row.marking_status='In progress';}
-  row.can_edit=row.status==='Pending';row.can_complete=!row.extra_help_pending&&row.can_edit&&row.marking_status==='Completed'&&row.marking.length>0&&row.results.length>0;row.can_reopen=row.status==='Completed'||!row.external_open;row.revision=String(Number(row.revision)+1);
+  row.started=true;row.can_edit=row.status!=='Completed in Sinapsis';row.can_complete=!row.extra_help_pending&&row.can_edit&&row.marking_status==='Completed'&&row.marking.length>0&&row.results.length>0;row.can_reopen=row.status==='Completed in Sinapsis'||!row.external_open;row.revision=String(Number(row.revision)+1);
   return{ok:true,json:async()=>({ok:true,row:structuredClone(row)})};
  }
  return{ok:true,json:async()=>({ok:true,state:structuredClone(server)})};
@@ -56,7 +57,7 @@ const button=(node,text)=>node.walk().find(node=>node.tag==='button'&&node.textC
  input('r1','Marking record').files=[{name:'marking.xlsx'}];input('r1','Marking record').events.change();await settle();await settle();assert.equal(server.bundles[0].rows[0].marking.length,1);assert(status('r1').children.find(option=>option.value==='Completed').disabled);
  const marking=row('r1').walk().find(node=>node.tag==='select'&&node.attrs['aria-label']?.startsWith('Marking status'));assert(!marking.children.find(option=>option.value==='Completed').disabled);marking.value='Completed';marking.events.change();await settle();await settle();
  input('r1','Results record').files=[{name:'results.xls'}];input('r1','Results record').events.change();await settle();await settle();assert(!status('r1').children.find(option=>option.value==='Completed').disabled);
- status('r1').value='Completed';status('r1').events.change();await settle();await settle();assert(status('r1').disabled);assert(!input('r1','Marking record'));assert.equal(root.querySelector('[data-dpp-feedback]').textContent,'Saved');
+ status('r1').value='Completed';status('r1').events.change();await settle();await settle();assert(!status('r1').disabled);assert(status('r1').className.includes('dpp-results-status'));assert(status('r1').className.includes('is-completed'));assert(input('r1','Marking record'));assert(root.querySelector('[data-dpp-heading]').walk().some(node=>node.textContent==='In progress'));status('r1').value='Completed in Sinapsis';status('r1').events.change();await settle();await settle();assert(status('r1').disabled);assert(status('r1').className.includes('is-completed-in-sinapsis'));assert(!input('r1','Marking record'));assert.equal(root.querySelector('[data-dpp-feedback]').textContent,'Saved');
  button(row('r1'),'Reopen').events.click();const reopen=root.querySelector('[data-dpp-reopen-dialog]');assert(reopen.open);assert(!reopen.querySelector('[data-dpp-reopen-external]').checked);reopen.querySelector('[data-dpp-reopen-form]').events.submit({preventDefault(){}});await settle();await settle();assert(!reopen.open);assert.equal(posts.at(-1).external_open,'0');assert(!status('r1').disabled);
  const remove=row('r1').walk().find(node=>node.attrs['aria-label']==='Delete marking.xlsx');remove.events.click();await settle();await settle();assert.equal(server.bundles[0].rows[0].marking.length,0);assert.equal(posts.at(-1).confirmed,'1');
  fail=true;input('r2','Marking record').files=[{name:'retry.xlsx'}];input('r2','Marking record').events.change();await settle();await settle();assert(button(row('r2'),'Retry'));fail=false;button(row('r2'),'Retry').events.click();await settle();await settle();assert.equal(server.bundles[0].rows[1].marking[0].name,'retry.xlsx');

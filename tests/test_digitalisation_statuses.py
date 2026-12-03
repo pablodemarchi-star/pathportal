@@ -26,19 +26,19 @@ class DigitalisationStatusesTest(unittest.TestCase):
         self.assertEqual(self.action('marking_status',marking_status='In progress').status_code,200)
         for value in ['Partially completed','Completed']:
             self.assertEqual(self.action('marking_status',marking_status=value).status_code,400)
-        self.assertEqual(self.action('complete').status_code,400)
+        self.assertEqual(self.action('complete_in_sinapsis').status_code,400)
         self.assertEqual(self.upload_record('marking').status_code,200)
         self.assertEqual(self.action('marking_status',marking_status='Partially completed').status_code,200)
         self.assertEqual(self.upload_record('results').status_code,200)
-        self.assertEqual(self.action('complete').status_code,400)
+        self.assertEqual(self.action('complete_in_sinapsis').status_code,400)
         self.assertEqual(self.action('marking_status',marking_status='Completed').status_code,200)
-        self.assertEqual(self.action('complete').status_code,200)
+        self.assertEqual(self.action('complete_in_sinapsis').status_code,200)
         self.assertFalse(self.row()['can_edit'])
         self.assertEqual(self.action('marking_status',marking_status='Pending').status_code,403)
         self.action('reopen',external_open='1')
         self.assertEqual(self.action('marking_status',marking_status='In progress').status_code,200)
         self.assertEqual(self.row()['status'],'Pending')
-        self.action('marking_status',marking_status='Completed');self.action('complete');self.action('reopen',external_open='1')
+        self.action('marking_status',marking_status='Completed');self.action('complete_in_sinapsis');self.action('reopen',external_open='1')
         file=self.row()['marking'][0]
         self.assertEqual(self.action('delete',kind='marking',file_id=file['id'],confirmed='1').status_code,200)
         self.assertEqual(self.row()['marking_status'],'In progress')
@@ -67,11 +67,11 @@ class DigitalisationStatusesTest(unittest.TestCase):
         self.prepare();self.ship();public,url=self.public()
         self.upload_record('marking');self.upload_record('results')
         self.assertEqual(self.action('marking_status',client=public,url=url,marking_status='Completed').status_code,200)
-        self.assertEqual(self.action('complete',client=public,url=url).status_code,200)
+        self.assertEqual(self.action('complete_in_sinapsis',client=public,url=url).status_code,200)
         self.action('reopen',external_open='1')
         self.assertEqual(self.upload_record('results').status_code,200)
         self.assertEqual(self.row()['status'],'Pending')
-        self.action('complete');self.action('reopen',external_open='1')
+        self.action('complete_in_sinapsis');self.action('reopen',external_open='1')
         file=self.row()['marking'][0]
         self.assertEqual(self.action('replace',kind='marking',file_id=file['id'],confirmed='1',documents=(self.workbook(),'replacement.xlsx')).status_code,200)
         self.assertEqual(self.row()['status'],'Pending')
@@ -121,7 +121,7 @@ class DigitalisationStatusesTest(unittest.TestCase):
         self.assertEqual(self.action('extra_help_review',extra_help_id=entry['id'],reviewed='0',confirmed='1').status_code,200)
         self.assertEqual(self.row()['marking_status'],'In progress')
         self.action('extra_help_review',extra_help_id=entry['id'],reviewed='1')
-        self.action('marking_status',marking_status='Completed');self.action('complete')
+        self.action('marking_status',marking_status='Completed');self.action('complete_in_sinapsis')
         for action,fields in [('extra_help_add',dict(candidate_number='7',exam_url='https://drive.google.com/exam')),('extra_help_review',dict(extra_help_id=entry['id'],reviewed='0',confirmed='1')),('extra_help_delete',dict(extra_help_id=entry['id'],confirmed='1'))]:
             self.assertEqual(self.action(action,**fields).status_code,403)
         self.assertEqual(len(self.row()['extra_help']),1)
@@ -233,6 +233,59 @@ class DigitalisationStatusesTest(unittest.TestCase):
         self.assertEqual(change('upload',password='EditOK',document=(self.workbook(),'Corrected.xlsx')).status_code,200)
         snapshot=json.loads(db.session.get(m.DigitalisationProcessRow,self.row()['id']).snapshot)
         self.assertTrue(any('process-file-' in file['url'] for file in snapshot['submitted'] if file['module']=='Reading and writing'))
+
+    def test_results_completed_is_editable_and_sinapsis_completion_locks_all_rows(self):
+        self.prepare();self.ship();public,url=self.public()
+        for action in ['complete','complete_in_sinapsis']:
+            self.assertEqual(self.action(action,client=public,url=url).status_code,400)
+        self.upload_record('marking');self.action('marking_status',marking_status='Completed')
+        for action in ['complete','complete_in_sinapsis']:
+            self.assertEqual(self.action(action).status_code,400)
+        self.upload_record('results')
+        completed=self.action('complete',client=public,url=url)
+        self.assertEqual(completed.status_code,200)
+        self.assertEqual(completed.json['row']['status'],'Completed')
+        self.assertTrue(completed.json['row']['can_edit'])
+        self.assertFalse(completed.json['row'].get('can_reopen',False))
+        self.assertEqual(self.process_state(public,url)['bundles'][0]['status'],'In progress')
+        self.assertEqual(self.action('marking_status',marking_status='In progress').status_code,200)
+        self.assertEqual(self.row()['status'],'Pending')
+        self.assertEqual(self.action('complete_in_sinapsis').status_code,400)
+        self.action('marking_status',marking_status='Completed')
+        self.assertEqual(self.action('complete').status_code,200)
+        self.assertEqual(self.upload_record('results').status_code,200)
+        self.assertEqual(self.row()['status'],'Pending')
+        self.assertEqual(self.action('complete_in_sinapsis',client=public,url=url).status_code,200)
+        self.assertFalse(self.row()['can_edit'])
+        self.assertEqual(self.action('results_pending',client=public,url=url).status_code,403)
+        for kind in ['marking','results']:
+            self.assertEqual(self.action('upload',index=1,kind=kind,documents=(self.workbook(),kind+'.xlsx')).status_code,200)
+        self.action('marking_status',index=1,marking_status='Completed')
+        self.assertEqual(self.action('complete',index=1).status_code,200)
+        self.assertEqual(self.process_state()['bundles'][0]['status'],'In progress')
+        # Either final status can be selected directly; the first row skipped Completed.
+        self.assertEqual(self.action('complete_in_sinapsis',index=1).status_code,200)
+        for data in [self.process_state(),self.process_state(public,url)]:
+            self.assertEqual(data['bundles'][0]['status'],'Completed')
+        self.assertEqual(self.action('reopen',external_open='0').status_code,200)
+        for data in [self.process_state(),self.process_state(public,url)]:
+            self.assertEqual(data['bundles'][0]['status'],'In progress')
+        self.assertFalse(self.row(client=public,url=url)['can_edit'])
+
+    def test_bundle_starts_on_edit_and_stays_in_progress_after_removing_evidence(self):
+        self.prepare();self.ship();public,url=self.public()
+        for data in [self.process_state(),self.process_state(public,url)]:
+            self.assertEqual(data['bundles'][0]['status'],'Pending')
+        self.assertEqual(self.action('complete_in_sinapsis').status_code,400)
+        self.assertEqual(self.process_state()['bundles'][0]['status'],'Pending')
+        self.assertEqual(self.upload_record('marking').status_code,200)
+        file=self.row()['marking'][0]
+        self.assertEqual(self.action('delete',kind='marking',file_id=file['id'],confirmed='1').status_code,200)
+        row=self.row()
+        self.assertEqual(row['status'],'Pending');self.assertEqual(row['marking_status'],'Pending')
+        self.assertEqual(row['marking'],[]);self.assertTrue(row['started'])
+        for data in [self.process_state(),self.process_state(public,url)]:
+            self.assertEqual(data['bundles'][0]['status'],'In progress')
 
     def test_existing_database_migration_preserves_completed_rows(self):
         from sqlalchemy import text

@@ -70,7 +70,7 @@ class DigitalisationProcessTest(unittest.TestCase):
 
     def action(self,action,index=0,client=None,url=None,**fields):
         row=self.row(index,client,url)
-        if action=='complete' and row['marking'] and row['results'] and row['marking_status']!='Completed':
+        if action in {'complete','complete_in_sinapsis'} and row['marking'] and row['results'] and row['marking_status']!='Completed':
             changed=self.action('marking_status',index,client,url,marking_status='Completed')
             self.assertEqual(changed.status_code,200,changed.json);row=changed.json['row']
         data=dict(action=action,csrf_token='test',revision=row['revision']);data.update(fields)
@@ -160,26 +160,26 @@ class DigitalisationProcessTest(unittest.TestCase):
     def test_uploads_completion_locked_rows_and_internal_only_reopening(self):
         from app.digitalisation_process import FOLDERS
         self.prepare();self.ship();public,url=self.public()
-        self.assertEqual(self.action('complete',client=public,url=url).status_code,400)
+        self.assertEqual(self.action('complete_in_sinapsis',client=public,url=url).status_code,400)
         result=self.action('upload',client=public,url=url,kind='marking',documents=[(self.workbook(),'first.xlsx'),(self.workbook(),'second.xlsx')])
         self.assertEqual(result.status_code,200,result.json)
         self.assertEqual(len(result.json['row']['marking']),2)
         self.assertEqual({item[1] for item in self.uploads},{FOLDERS['marking']})
         self.action('upload',client=public,url=url,kind='results',documents=(self.workbook(),'results.xlsx'))
-        completed=self.action('complete',client=public,url=url)
+        completed=self.action('complete_in_sinapsis',client=public,url=url)
         self.assertEqual(completed.status_code,200,completed.json)
-        self.assertEqual(completed.json['row']['status'],'Completed')
+        self.assertEqual(completed.json['row']['status'],'Completed in Sinapsis')
         self.assertFalse(completed.json['row']['can_edit'])
         self.assertEqual(self.action('upload',client=public,url=url,kind='marking',documents=(self.workbook(),'extra.xlsx')).status_code,403)
         self.assertEqual(self.action('reopen',client=public,url=url,external_open='1').status_code,403)
         reopened=self.action('reopen',external_open='0');self.assertEqual(reopened.status_code,200,reopened.json)
         self.assertTrue(reopened.json['row']['can_edit'])
-        self.assertEqual(self.row(client=public,url=url)['status'],'Completed')
+        self.assertEqual(self.row(client=public,url=url)['status'],'Pending')
         self.assertFalse(self.row(client=public,url=url)['can_edit'])
         self.assertEqual(self.action('reopen',external_open='1').status_code,200)
         self.assertEqual(self.row(client=public,url=url)['status'],'Pending')
         self.assertTrue(self.row(client=public,url=url)['can_edit'])
-        self.action('complete');self.assertFalse(self.row(client=public,url=url)['can_edit'])
+        self.action('complete_in_sinapsis');self.assertFalse(self.row(client=public,url=url)['can_edit'])
 
     def test_replace_delete_trash_validation_stale_revision_and_csrf(self):
         self.prepare();self.ship()
@@ -196,7 +196,7 @@ class DigitalisationProcessTest(unittest.TestCase):
         self.assertEqual(removed.status_code,200,removed.json)
         self.assertEqual(removed.json['row']['marking'],[])
         self.trash.assert_called_with('process-file-2')
-        self.assertEqual(self.action('complete',csrf_token='wrong').status_code,403)
+        self.assertEqual(self.action('complete_in_sinapsis',csrf_token='wrong').status_code,403)
         self.assertEqual(self.action('delete',index=1,kind='marking',file_id=file['id'],confirmed='1').status_code,400)
 
     def test_failed_trash_preserves_previous_file_and_history(self):
@@ -218,15 +218,15 @@ class DigitalisationProcessTest(unittest.TestCase):
         self.assertEqual(len(retry.json['row']['marking']),1)
         self.assertEqual(len(self.uploads),1)
         self.action('upload',client=public,url=url,kind='results',documents=(self.workbook(),'results.xlsx'))
-        self.action('complete',client=public,url=url)
+        self.action('complete_in_sinapsis',client=public,url=url)
         for kind in ['marking','results']:self.action('upload',index=1,client=public,url=url,kind=kind,documents=(self.workbook(),kind+'.xlsx'))
-        self.action('complete',index=1,client=public,url=url)
+        self.action('complete_in_sinapsis',index=1,client=public,url=url)
         completed=self.process_state(public,url)['bundles'][0]
         self.assertEqual(completed['status'],'Completed')
         self.assertTrue(all(not row['can_edit'] for row in completed['rows']))
         self.assertEqual(self.action('reopen',external_open='0').status_code,200)
-        self.assertEqual(self.process_state()['bundles'][0]['status'],'Pending')
-        self.assertEqual(self.process_state(public,url)['bundles'][0]['status'],'Completed')
+        self.assertEqual(self.process_state()['bundles'][0]['status'],'In progress')
+        self.assertEqual(self.process_state(public,url)['bundles'][0]['status'],'In progress')
 
     def test_post_controls_bundle_priority_then_unassigned_attendance_and_arrival(self):
         import re
