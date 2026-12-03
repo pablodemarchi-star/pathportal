@@ -20775,7 +20775,8 @@ def staff_report_assignment_eligible(record, assignment, assignment_type):
 
 def staff_report_available(record, now=None):
     now = now or datetime.now(timezone.utc)
-    return bool(record.session_date and now.astimezone(LOCAL_TZ).date() == record.session_date)
+    days=2 if record.format=='Online at exam centre' else 1
+    return bool(record.session_date and record.session_date <= now.astimezone(LOCAL_TZ).date() < record.session_date+timedelta(days=days))
 
 
 def staff_report_feedback_submitted(record):
@@ -21004,6 +21005,7 @@ def staff_end_checks_view(record, role, status, submission, share):
     from app.shared_report_roles import roster as shared_roster, return_view as shared_return_view
     return {"end_checks": {
         "shared_role": role if shared_roles else '',
+        "report_closes_at": datetime.combine(record.session_date+timedelta(days=2 if record.format=='Online at exam centre' else 1),time.min,tzinfo=LOCAL_TZ).isoformat() if record.session_date else '',
         "available": staff_end_checks_available(record),
         "opens_at": datetime.combine(record.session_date, time.min, tzinfo=LOCAL_TZ).isoformat() if record.session_date else "",
         "values": {key: bool(getattr(saved, key, False)) for key in check_fields},

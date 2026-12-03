@@ -1,5 +1,6 @@
 """Revocable external digitalisation workspace for explicitly shipped bundles."""
 import hashlib
+import os
 import json
 import secrets
 import uuid
@@ -51,10 +52,10 @@ def row_data(row,external,can_edit):
     files=m.DigitalisationProcessFile.query.filter_by(row_id=row.id).order_by(m.DigitalisationProcessFile.id).all()
     blocked=row.status=='Completed' or external and not row.external_open
     status='Completed' if external and not row.external_open else row.status
-    data=dict(id=row.id,**json.loads(row.snapshot),status=status,can_edit=bool(can_edit and not blocked),
+    data=dict(id=row.id,**json.loads(row.snapshot),marking_status=row.marking_status,status=status,can_edit=bool(can_edit and not blocked),
         revision=hashlib.sha256(json.dumps([row.revision,[(item.id,item.document_id) for item in files]]).encode()).hexdigest(),
         marking=[file_data(item) for item in files if item.kind=='marking'],results=[file_data(item) for item in files if item.kind=='results'])
-    data['can_complete']=bool(data['can_edit'] and data['marking'] and data['results'])
+    data['can_complete']=bool(data['can_edit'] and row.marking_status=='Completed' and data['marking'] and data['results'])
     if not external:data.update(can_reopen=bool(can_edit and (row.status=='Completed' or not row.external_open)),external_open=row.external_open)
     return data
 
@@ -68,8 +69,8 @@ def state(external=False,year=None):
     bundles=[]
     for bundle in query.order_by(m.DigitalisationBundle.year.desc(),m.DigitalisationBundle.number.desc()).all():
         rows=[row_data(row,external,can_edit) for row in m.DigitalisationProcessRow.query.filter_by(bundle_id=bundle.id).order_by(m.DigitalisationProcessRow.exam_session_id,m.DigitalisationProcessRow.module_group.desc()).all()]
-        bundles.append(dict(id=bundle.id,code=code(bundle),shipment_date=bundle.shipment_date.strftime('%d/%m/%Y'),status='Completed' if rows and all(row['status']=='Completed' for row in rows) else 'Pending',rows=rows))
-    result=dict(external=external,can_edit=can_edit,bundles=bundles)
+        bundles.append(dict(exam_set_number=bundle.exam_set_number,marking_criteria_l=safe_url(bundle.marking_criteria_l),marking_criteria_rw=safe_url(bundle.marking_criteria_rw),id=bundle.id,code=code(bundle),shipment_date=bundle.shipment_date.strftime('%d/%m/%Y'),status='Completed' if rows and all(row['status']=='Completed' for row in rows) else 'Pending',rows=rows))
+    result=dict(external=external,can_edit=can_edit,bundles=bundles,marker_access=dict(username=current_app.config.get('DIGITALISATION_MARKER_USERNAME') or os.environ.get('DIGITALISATION_MARKER_USERNAME','sil.bonacalza@gmail.com'),password=current_app.config.get('DIGITALISATION_MARKER_PASSWORD') or os.environ.get('DIGITALISATION_MARKER_PASSWORD','dataprima2026')))
     if not external:
         share=db.session.get(m.DigitalisationProcessShare,1)
         result['share']=dict(enabled=bool(share and share.enabled),url=url_for('digitalisation_process.shared',token=share.token,_external=True) if share and share.enabled else '')
@@ -153,8 +154,15 @@ def update(row_id,token=None):
         if action=='reopen':
             if not current.get('can_reopen'):raise ValueError('This row is already open.')
             row.status='Pending';row.external_open=request.form.get('external_open')=='1';payload['external_open']=row.external_open
+        elif action=='marking_status':
+            value=request.form.get('marking_status')
+            if value not in {'Pending','In progress','Partially completed','Completed'}:raise ValueError('Select a valid Marking status.')
+            if value in {'Partially completed','Completed'} and not current['marking']:raise ValueError('Upload at least one Marking record first.')
+            if value!=row.marking_status:row.status='Pending'
+            row.marking_status=value
+        elif action=='results_pending':row.status='Pending'
         elif action=='complete':
-            if not current['marking'] or not current['results']:raise ValueError('Upload at least one Marking record and one Results record before completing this row.')
+            if row.marking_status!='Completed' or not current['marking'] or not current['results']:raise ValueError('Complete Marking status and upload at least one Results record before completing this row.')
             row.status='Completed';row.external_open=False
         elif action in {'upload','replace','delete'}:
             kind=request.form.get('kind')
@@ -179,6 +187,10 @@ def update(row_id,token=None):
                 document=previous.document;payload['previous_file']=document.filename
                 trashed.append(document.file_id);drive.trash(document.file_id);db.session.delete(previous);db.session.delete(document)
         else:raise ValueError('Select a valid process action.')
+        if action in {'upload','replace','delete'}:
+            row.status='Pending'
+            remaining=m.DigitalisationProcessFile.query.filter_by(row_id=row.id,kind='marking').count()
+            if not remaining and row.marking_status in {'Partially completed','Completed'}:row.marking_status='In progress'
         row.revision+=1
         db.session.add(m.DigitalisationProcessEvent(row_id=row.id,action=action,payload=json.dumps(payload),actor='External digitalisation partner' if external else session.get('user') or 'Internal team'))
         db.session.commit()

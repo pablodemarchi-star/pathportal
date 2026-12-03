@@ -111,7 +111,8 @@
     const available = () => {
       if (adminEdit) return true;
       const opensAt = Date.parse(section.dataset.opensAt);
-      return Boolean(opener.dataset.folderUrl) && ((Date.now() >= opensAt && Date.now() < opensAt + 86400000));
+      const closesAt = section.dataset.closesAt ? Date.parse(section.dataset.closesAt) : opensAt + 86400000;
+      return Boolean(opener.dataset.folderUrl) && Date.now() >= opensAt && Date.now() < closesAt;
     };
     opener.addEventListener('click', (event) => {
       event.preventDefault();
@@ -310,7 +311,7 @@
         feedback.textContent = 'Please complete all six Exam return package verification steps in order.';
         return;
       }
-      if (!available()) { feedback.textContent = 'This report is only available on the exam day.'; return; }
+      if (!available()) { feedback.textContent = section.dataset.reportUnavailableMessage || 'This report is only available on the exam day.'; return; }
       saving = true;
       submit.disabled = true;
       feedback.textContent = 'Submitting…';

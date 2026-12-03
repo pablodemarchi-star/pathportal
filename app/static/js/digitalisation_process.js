@@ -19,6 +19,12 @@
   const previewPackage=file=>{
     const viewer=make('dialog',undefined,'dpp-package-viewer');viewer.setAttribute('aria-label',file.name);const header=make('header'),title=make('strong',file.name),close=make('button',t('×'),'icon-button');close.type='button';close.setAttribute('aria-label',t('Close file preview'));header.append(title,close);const frame=make('iframe');frame.title=file.name;frame.src=file.preview;frame.setAttribute('sandbox','allow-scripts allow-same-origin allow-popups allow-downloads');frame.referrerPolicy='no-referrer';const fallback=make('a',t('Open in Drive / download ↗'));fallback.href=file.url;fallback.target='_blank';fallback.rel='noopener noreferrer';viewer.append(header,frame,fallback);document.body.append(viewer);const dismiss=()=>{viewer.close();frame.src='about:blank';viewer.remove();};close.addEventListener('click',dismiss);viewer.addEventListener('cancel',event=>{event.preventDefault();dismiss();});viewer.addEventListener('click',event=>{if(event.target!==viewer)return;const box=viewer.getBoundingClientRect();if(event.clientX<box.left||event.clientX>box.right||event.clientY<box.top||event.clientY>box.bottom)dismiss();});viewer.showModal();
   };
+  const accessDetails=()=>{
+    const viewer=make('dialog',undefined,'dpp-access-dialog');const header=make('header'),close=make('button','×','icon-button');close.type='button';close.setAttribute('aria-label',t('Close'));header.append(make('h3',t('Sinapsis access details for markers')),close);viewer.append(header);
+    const intro=make('p');intro.append(document.createTextNode(t('Use the following credentials to ')));const access=make('a',t('access Sinapsis'));access.href='https://sinapsis.pathexaminations.com/external-staff';access.target='_blank';access.rel='noopener noreferrer';intro.append(access,document.createTextNode(t(' and upload marks for the different modules of an exam session:')));viewer.append(intro);
+    for(const [key,label] of [['username','Username'],['password','Password']]){const line=make('div',undefined,'dpp-access-value'),value=state.marker_access?.[key]||'';const copy=make('button','⧉','secondary-button');copy.type='button';copy.setAttribute('aria-label',t('Copy')+' '+t(label));copy.addEventListener('click',async()=>{try{await navigator.clipboard.writeText(value);copy.textContent='✓';}catch(_){copy.textContent=t('Select and copy');}});line.append(make('strong',t(label)+':'),make('code',value),copy);viewer.append(line);}
+    document.body.append(viewer);const dismiss=()=>{viewer.close();viewer.remove();};close.addEventListener('click',dismiss);viewer.addEventListener('cancel',event=>{event.preventDefault();dismiss();});viewer.addEventListener('click',event=>{if(event.target!==viewer)return;const box=viewer.getBoundingClientRect();if(event.clientX<box.left||event.clientX>box.right||event.clientY<box.top||event.clientY>box.bottom)dismiss();});viewer.showModal();
+  };
   const render=()=>{
     if(!state)return;nav.replaceChildren();body.replaceChildren();
     if(!state.bundles.some(bundle=>bundle.id===selected))selected=state.bundles[0]?.id;
@@ -26,15 +32,19 @@
     const bundle=state.bundles.find(item=>item.id===selected),heading=root.querySelector('[data-dpp-heading]');heading.replaceChildren();
     if(!bundle){heading.append(make('h3',t('No shipped bundles yet')),make('p',t('Bundles appear here after the internal team confirms Shipped.')));}
     else{heading.append(make('h3',bundle.code),badge(bundle.status),make('span',bundle.rows.filter(row=>row.status==='Completed').length+'/'+bundle.rows.length+' '+t('rows completed · Shipment')+' '+bundle.shipment_date));}
+    if(bundle){const tools=make('div',undefined,'dpp-bundle-tools');for(const [key,label] of [['marking_criteria_l','L'],['marking_criteria_rw','RW']]){if(bundle[key]){const link=make('a',(bundle.exam_set_number||'')+' '+label+' '+t('marking criteria set'),'dpp-folder');link.href=bundle[key];link.target='_blank';link.rel='noopener noreferrer';tools.append(link);}}const access=make('button',t('Sinapsis access details'),'secondary-button');access.type='button';access.addEventListener('click',accessDetails);tools.append(access);heading.append(tools);}
     for(const row of bundle?.rows||[]){
+      let resultsCell;
       const tr=make('tr',undefined,row.status==='Completed'?'is-completed':'');
-      const cell=(...nodes)=>{const td=make('td');td.dataset.label=['Exam session','Module','Shipped packaged','Submitted exams record','Digitalised exams folder','Marking record','Results record','Sinapsis results'].map(t)[tr.children.length];td.append(...nodes);tr.append(td);return td;};
+      const cell=(...nodes)=>{const td=make('td');td.dataset.label=['Exam session','Module','Shipped packaged','Submitted exams record','Digitalised exams folder','Marking record','Results record'].map(t)[tr.children.length];td.append(...nodes);tr.append(td);return td;};
       cell(make('strong',row.name),make('small',row.date));cell(make('span',t(row.module),'dpp-module'));
       const packages=cell();for(const file of row.shipped_packages||[]){const link=make('a',file.name,'dpp-submitted');link.href=file.url;link.addEventListener('click',event=>{event.preventDefault();previewPackage(file);});packages.append(link);}
       const submitted=cell();row.submitted.forEach(file=>{const link=make('a',file.name,'dpp-submitted');link.href=file.url;link.target='_blank';link.rel='noopener noreferrer';submitted.append(link);});
       const folder=cell();if(row.folder){const link=make('a',t('Access folder ↗'),'dpp-folder');link.href=row.folder;link.target='_blank';link.rel='noopener noreferrer';folder.append(link);}else folder.append(make('small',t('Not configured')));
       for(const kind of ['marking','results']){
-        const td=cell();
+        const td=cell();if(kind==='results')resultsCell=td;const stateBox=make('div',undefined,'dpp-record-status');stateBox.append(make('small',t(kind==='marking'?'Marking status':'Results status')));const selection=make('select');const currentStatus=kind==='marking'?(row.marking_status||'Pending'):row.status;selection.className='dpp-state-select is-'+currentStatus.toLowerCase().replaceAll(' ','-');selection.setAttribute('aria-label',t(kind==='marking'?'Marking status':'Results status')+' — '+row.name+' — '+t(row.module));
+        for(const value of kind==='marking'?['Pending','In progress','Partially completed','Completed']:['Pending','Completed']){const option=make('option',t(value));option.value=value;option.disabled=kind==='marking'?['Partially completed','Completed'].includes(value)&&!row.marking.length:value==='Completed'&&!row.can_complete;selection.append(option);}selection.value=currentStatus;selection.disabled=!row.can_edit||busy.has(row.id);selection.addEventListener('change',()=>enqueue(row.id,kind==='marking'?{action:'marking_status',marking_status:selection.value}:{action:selection.value==='Completed'?'complete':'results_pending'}));stateBox.append(selection);td.append(stateBox);
+
         for(const file of row[kind]){
           const line=make('div',undefined,'dpp-file');const link=make('a',file.name);link.href=file.url;link.target='_blank';link.rel='noopener noreferrer';line.append(link);
           if(row.can_edit){
@@ -48,8 +58,7 @@
           ['dragenter','dragover'].forEach(type=>drop.addEventListener(type,event=>{event.preventDefault();if(!busy.has(row.id))drop.classList.add('is-over');}));['dragleave','drop'].forEach(type=>drop.addEventListener(type,event=>{event.preventDefault();drop.classList.remove('is-over');}));drop.addEventListener('drop',event=>{if(!busy.has(row.id))upload(row,kind,[...event.dataTransfer.files]);});td.append(drop);
         }
       }
-      const controls=cell();const select=make('select');select.setAttribute('aria-label',t('Sinapsis results')+' — '+row.name+' — '+t(row.module));
-      for(const status of ['Pending','Completed']){const option=make('option',t(status));option.value=status;if(status==='Completed')option.disabled=!row.can_complete;select.append(option);}select.value=row.status;select.disabled=!row.can_edit||busy.has(row.id);select.addEventListener('change',()=>{if(select.value==='Completed')enqueue(row.id,{action:'complete'});});controls.append(select);
+      const controls=resultsCell;
       if(!external&&row.can_reopen){const button=make('button',row.status==='Completed'?'Reopen':'External access','dpp-reopen');button.type='button';button.disabled=busy.has(row.id);button.addEventListener('click',()=>{reopenId=row.id;reopen.querySelector('[data-dpp-reopen-name]').textContent=row.name+' · '+row.module;reopen.querySelector('[data-dpp-reopen-external]').checked=false;reopen.showModal();});controls.append(button);}
       if(!external&&row.status==='Pending'&&!row.external_open)controls.append(make('small',t('External portal: locked')));
       if(busy.has(row.id))controls.append(make('small',t('Saving…'),'dpp-save'));

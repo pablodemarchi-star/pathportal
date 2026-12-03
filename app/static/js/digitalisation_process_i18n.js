@@ -3,6 +3,13 @@
   const storageKey='digitalisation-process-language';let language='en';
   try{if(localStorage.getItem(storageKey)==='es')language='es';}catch(_){}
   const spanish={
+    'Marking status':'Estado de corrección','Results status':'Estado de resultados','In progress':'En curso','Partially completed':'Parcialmente completado',
+    'marking criteria set':'criterios de corrección','Sinapsis access details':'Datos de acceso a Sinapsis','Sinapsis access details for markers':'Datos de acceso a Sinapsis para correctores',
+    'Use the following credentials to ':'Utilizá las siguientes credenciales para ','access Sinapsis':'acceder a Sinapsis',' and upload marks for the different modules of an exam session:':' y cargar las notas de los distintos módulos de una sesión de examen:',
+    'Username':'Usuario','Password':'Contraseña','Copy':'Copiar','Close':'Cerrar','Select and copy':'Seleccioná y copiá',
+    'Select a valid Marking status.':'Seleccioná un estado de corrección válido.','Upload at least one Marking record first.':'Primero cargá al menos un registro de corrección.',
+    'Complete Marking status and upload at least one Results record before completing this row.':'Completá la corrección y cargá al menos un registro de resultados antes de completar esta fila.',
+
     'Digitalisation process':'Proceso de digitalización',
     'Examination records and results · Changes save automatically':'Registros de exámenes y resultados · Los cambios se guardan automáticamente',
     'SHIPPED BUNDLES':'BUNDLES ENVIADOS','Shipped bundle filter':'Filtro de bundles enviados','Digitalisation bundles':'Bundles de digitalización',

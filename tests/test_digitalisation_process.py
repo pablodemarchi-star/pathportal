@@ -27,7 +27,9 @@ class DigitalisationProcessTest(unittest.TestCase):
         response=self.client.post(self.bundles,data=dict(year='2026',action='create',csrf_token='test',session_ids=[str(self.record.id)],shipment_date='15/11/2026'))
         self.assertEqual(response.status_code,200,response.json)
         self.bundle_id=response.json['state']['bundles'][0]['id']
-        db.session.get(m.DigitalisationBundle,self.bundle_id).shipment_address='Correction company, Main street 123'
+        bundle=db.session.get(m.DigitalisationBundle,self.bundle_id)
+        bundle.shipment_address='Correction company, Main street 123'
+        bundle.exam_set_number='W1026';bundle.marking_criteria_l='https://drive.google.com/drive/folders/listening';bundle.marking_criteria_rw='https://drive.google.com/drive/folders/reading'
         self.record.digitalised_exams_url='https://drive.google.com/drive/folders/digitalised';db.session.commit()
         self.uploads=[]
         uploader=patch('app.digitalisation_process.drive.upload',side_effect=self.upload);uploader.start();self.addCleanup(uploader.stop)
@@ -68,6 +70,9 @@ class DigitalisationProcessTest(unittest.TestCase):
 
     def action(self,action,index=0,client=None,url=None,**fields):
         row=self.row(index,client,url)
+        if action=='complete' and row['marking'] and row['results'] and row['marking_status']!='Completed':
+            changed=self.action('marking_status',index,client,url,marking_status='Completed')
+            self.assertEqual(changed.status_code,200,changed.json);row=changed.json['row']
         data=dict(action=action,csrf_token='test',revision=row['revision']);data.update(fields)
         endpoint=(url.rsplit('/data',1)[0] if url else self.process)+'/rows/'+row['id']
         return (client or self.client).post(endpoint,data=data)

@@ -71,6 +71,7 @@ def ship_readiness(bundle,members):
     from app.return_package import local_today,presentation as package_presentation
     from app.package_review import presentation as review_presentation
     reasons=[]
+    if not all((bundle.exam_set_number,bundle.marking_criteria_l,bundle.marking_criteria_rw)):reasons.append('Configure Exam set number and both marking criteria links before confirming Shipped.')
     if not (bundle.shipment_address or '').strip():reasons.append('Configure Shipment address before confirming Shipped.')
     if not members:reasons.append('Add at least one session.')
     if local_today()<bundle.shipment_date:reasons.append('Shipment date has not been reached.')
@@ -94,10 +95,10 @@ def bundle_data(bundle,members=None):
     incompatible=any(item['format']!='Onsite' or item['year']!=bundle.year for item in members)
     early=bool(latest and bundle.shipment_date.isoformat()<latest)
     warning='Configure Estimated arrival date for every session in this bundle.' if missing else 'Remove sessions that no longer belong to this Onsite session year.' if incompatible else 'Shipment date is earlier than the latest Estimated arrival date. Update Shipment date.' if early else ''
-    revision=hashlib.sha256(json.dumps([bundle.revision,bundle.deleted,str(bundle.shipped_at),bundle.shipment_date.isoformat(),bundle.shipment_address,members],sort_keys=True).encode()).hexdigest()
+    revision=hashlib.sha256(json.dumps([bundle.revision,bundle.deleted,str(bundle.shipped_at),bundle.shipment_date.isoformat(),bundle.shipment_address,bundle.exam_set_number,bundle.marking_criteria_l,bundle.marking_criteria_rw,members],sort_keys=True).encode()).hexdigest()
     ship_reasons=[] if bundle.shipped_at else ship_readiness(bundle,members)
     if warning:ship_reasons.insert(0,warning)
-    return dict(shipment_address=bundle.shipment_address or '',shipped=bool(bundle.shipped_at),can_ship=not bundle.shipped_at and not ship_reasons,ship_reasons=ship_reasons,id=bundle.id,code=code(bundle),year=bundle.year,shipment_date=formatted(bundle.shipment_date),shipment_iso=bundle.shipment_date.isoformat(),
+    return dict(exam_set_number=bundle.exam_set_number,marking_criteria_l=bundle.marking_criteria_l,marking_criteria_rw=bundle.marking_criteria_rw,shipment_address=bundle.shipment_address or '',shipped=bool(bundle.shipped_at),can_ship=not bundle.shipped_at and not ship_reasons,ship_reasons=ship_reasons,id=bundle.id,code=code(bundle),year=bundle.year,shipment_date=formatted(bundle.shipment_date),shipment_iso=bundle.shipment_date.isoformat(),
         minimum_date=formatted(date.fromisoformat(latest)) if latest else '',minimum_iso=latest,needs_review=bool(warning),warning=warning,
         revision=revision,sessions=members)
 
@@ -172,7 +173,7 @@ def manage():
     try:
         counter=lock_year(year)
         action=request.form.get('action')
-        if action not in {'create','move','remove','date','address','delete','ship'}:raise ValueError('Select a valid bundling action.')
+        if action not in {'create','move','remove','date','address','delete','ship','criteria'}:raise ValueError('Select a valid bundling action.')
         request_key=request.form.get('request_key','')
         if request_key and not re.fullmatch(r'[A-Za-z0-9-]{16,100}',request_key):raise ValueError('Invalid bundle creation request.')
         if action=='create' and request_key:
@@ -198,7 +199,7 @@ def manage():
             item=locked.get(ident)
             if not item or item.deleted or revisions.get(str(ident))!=bundle_data(item)['revision']:
                 db.session.rollback();return jsonify(ok=False,error='Bundle details changed. Review the latest dates and try again.',state=state(year)),409
-        if any(item.shipped_at for item in locked.values()):raise ValueError('Shipped bundles are locked. Their shipment date and session assignments cannot be changed.')
+        if action!='criteria' and any(item.shipped_at for item in locked.values()):raise ValueError('Shipped bundles are locked. Their shipment date and session assignments cannot be changed.')
         target=locked.get(target_id)
         if action!='create' and (not target or target.year!=year):raise ValueError('Select a bundle from the current session year.')
         if action=='ship':
@@ -236,6 +237,14 @@ def manage():
                 else:db.session.add(m.DigitalisationBundleSession(exam_session_id=record.id,bundle_id=target.id))
             for ident in changed_sources:locked[ident].revision+=1
             audit(target,'group_sessions',session_ids=selected,shipment_date=shipment)
+        elif action=='criteria':
+            from app.digitalisation_process import safe_url
+            field=request.form.get('field');value=request.form.get('value','').strip()
+            if field not in {'exam_set_number','marking_criteria_l','marking_criteria_rw'}:raise ValueError('Select a valid marking criteria field.')
+            if not value or len(value)>(80 if field=='exam_set_number' else 2000):raise ValueError('Complete this marking criteria field with a valid value.')
+            if field!='exam_set_number' and not safe_url(value):raise ValueError('Enter a valid http or https marking criteria folder link.')
+            audit(target,'criteria',field=field,previous=getattr(target,field),new=value)
+            setattr(target,field,value);target.revision+=1
         elif action=='address':
             address=request.form.get('shipment_address','').strip()
             if len(address)>2000:raise ValueError('Shipment address must not exceed 2,000 characters.')

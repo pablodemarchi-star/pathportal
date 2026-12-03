@@ -4,7 +4,7 @@ class Node{
  constructor(tag='div'){this.tag=tag;this.children=[];this.events={};this.attrs={};this.dataset={};this.value='';this.selectionStart=0;this.hidden=false;this.classList={toggle(){}};}
  append(...nodes){this.children.push(...nodes);}replaceChildren(...nodes){this.children=nodes;}setAttribute(k,v){this.attrs[k]=v;}addEventListener(k,v){this.events[k]=v;}
  walk(){return this.children.flatMap(node=>[node,...node.walk()]);}querySelector(s){return(this.nodes||={})[s]||=(new Node());}
- querySelectorAll(s){return this.walk().filter(node=>s==='[data-dbd-bundle-date]'?Boolean(node.dataset.dbdBundleDate):s==='[data-dbd-bundle-address]'?Boolean(node.dataset.dbdBundleAddress):s==='[data-dbd-session-id]'?Boolean(node.dataset.dbdSessionId):false);}
+ querySelectorAll(s){return this.walk().filter(node=>s==='[data-dbd-bundle-date]'?Boolean(node.dataset.dbdBundleDate):s==='[data-dbd-bundle-address]'?Boolean(node.dataset.dbdBundleAddress):s==='[data-dbd-session-id]'?Boolean(node.dataset.dbdSessionId):s==='[data-dbd-criteria]'?Boolean(node.dataset.dbdCriteria):false);}
  showModal(){this.open=true;}close(){this.open=false;}focus(){document.activeElement=this;}setSelectionRange(a){this.selectionStart=a;}getBoundingClientRect(){return{left:0,right:100,top:0,bottom:100};}
 }
 const dialog=new Node(),opener=new Node();opener.dataset.url='/bundles?year=2026';dialog.dataset={year:'2026',csrf:'test'};
@@ -24,6 +24,7 @@ const fetch=async(url,options={})=>{
   if(['create','move'].includes(fields.action)){server.sessions.filter(item=>ids.includes(item.id)).forEach(item=>item.bundle_id=bundle.id);bundle.shipment_date=fields.shipment_date;}
   if(fields.action==='date')bundle.shipment_date=fields.shipment_date;
   if(fields.action==='address')bundle.shipment_address=fields.shipment_address;
+  if(fields.action==='criteria')bundle[fields.field]=fields.value;
   if(fields.action==='remove')server.sessions.filter(item=>ids.includes(item.id)).forEach(item=>item.bundle_id=null);
   if(fields.action==='delete'){server.bundles=server.bundles.filter(item=>item.id!==bundle.id);server.sessions.filter(item=>item.bundle_id===bundle.id).forEach(item=>item.bundle_id=null);}
  }
@@ -39,6 +40,7 @@ const cards=()=>dialog.querySelector('[data-dbd-bundles]').children;
 const check=id=>sessions().flatMap(node=>node.walk()).find(node=>node.dataset.dbdSessionId===String(id));
 const select=id=>{const input=check(id);input.checked=true;input.events.change();};
 const dateInput=id=>cards().flatMap(node=>node.walk()).find(node=>node.dataset.dbdBundleDate===String(id));
+const criteriaInput=(id,field)=>cards().flatMap(node=>node.walk()).find(node=>node.dataset.dbdCriteria===id+':'+field);
 const addressInput=id=>cards().flatMap(node=>node.walk()).find(node=>node.dataset.dbdBundleAddress===String(id));
 const button=(node,text)=>node.walk().find(item=>item.tag==='button'&&item.textContent===text);
 const createDate=dialog.querySelector('[data-dbd-create-date]'),create=dialog.querySelector('[data-dbd-create]');
@@ -53,6 +55,7 @@ const createDate=dialog.querySelector('[data-dbd-create-date]'),create=dialog.qu
  dateInput(1).value='22112026';dateInput(1).events.input();addressInput(1).value='Company A updated';addressInput(1).events.input();await flush();assert.equal(server.bundles[0].shipment_date,'22/11/2026');assert.equal(server.bundles[0].shipment_address,'Company A updated');
  assert(check(1).disabled);assert(check(2).disabled);
  const unassign=cards()[0].walk().find(node=>node.attrs['aria-label']==='Remove First session from D1-26');unassign.events.click();await settle();await settle();assert(!check(1).disabled);
+ for(const [field,value] of [['exam_set_number','W1026'],['marking_criteria_l','https://drive.google.com/drive/folders/L'],['marking_criteria_rw','https://drive.google.com/drive/folders/RW']]){criteriaInput(1,field).value=value;criteriaInput(1,field).events.input();}await flush();await settle();assert.equal(server.bundles[0].exam_set_number,'W1026');assert(server.bundles[0].marking_criteria_rw.endsWith('/RW'));
  select(1);button(cards()[1],'Add selected here').events.click();await settle();await settle();assert.equal(server.sessions[0].bundle_id,2);assert.equal(server.bundles[1].sessions.length,2);
  fail=true;dateInput(2).value='18122026';dateInput(2).events.input();await flush();assert.equal(dateInput(2).value,'18/12/2026');assert(button(cards()[1],'Retry'));assert.equal(server.bundles[1].shipment_date,'16/12/2026');
  fail=false;button(cards()[1],'Retry').events.click();await settle();await settle();assert.equal(server.bundles[1].shipment_date,'18/12/2026');

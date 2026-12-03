@@ -50,9 +50,9 @@ class OnlineCentreReportTest(unittest.TestCase):
         self.assignment.participation_status='Confirmed';self.assignment.is_remote=True;db.session.commit()
         self.assertEqual(self.post().status_code,200)
 
-    def test_exact_argentina_exam_day_only(self):
+    def test_two_argentina_calendar_days_only(self):
         from app.routes import staff_report_available
-        for instant,expected in [('2026-11-13T02:59:59+00:00',False),('2026-11-13T03:00:00+00:00',True),('2026-11-14T02:59:59+00:00',True),('2026-11-14T03:00:00+00:00',False)]:
+        for instant,expected in [('2026-11-13T02:59:59+00:00',False),('2026-11-13T03:00:00+00:00',True),('2026-11-14T02:59:59+00:00',True),('2026-11-14T03:00:00+00:00',True),('2026-11-15T02:59:59+00:00',True),('2026-11-15T03:00:00+00:00',False)]:
             self.assertEqual(staff_report_available(self.record,datetime.fromisoformat(instant)),expected)
         with patch('app.routes.staff_report_available',return_value=False):
             self.assertEqual(self.client.post(self.url,data={'csrf_token':'test'}).status_code,403)
@@ -69,3 +69,16 @@ class OnlineCentreReportTest(unittest.TestCase):
         self.assertEqual(m.StaffExamSessionEndChecks.query.one().submission_id,submission.id)
         response=self.client.post(self.url.replace('/report','/end-checks'),data={'csrf_token':'test','check':'attendance','checked':'1'})
         self.assertEqual(response.status_code,404)
+
+    def test_next_day_submission_and_rendered_expiration(self):
+        data=dict(csrf_token='test',schedule_outcome='There were no delays',absent_candidates_checked='1',submitted_candidates_checked='1',rw_files_uploaded_checked='1',rw_files_matched_checked='1',listening_files_uploaded_checked='1',listening_files_matched_checked='1',examiner_marks_checked='1',recordings_reminder_confirmed='1',component_completion='complete',it_issues='0')
+        with patch('app.routes.datetime',wraps=datetime) as clock:
+            clock.now.return_value=datetime.fromisoformat('2026-11-14T18:00:00+00:00')
+            page=self.client.get('/my-exam-sessions/'+self.share.token).get_data(as_text=True)
+            self.assertIn('data-closes-at="2026-11-15T00:00:00-03:00"',page)
+            self.assertIn('on the exam day and the following day',page)
+            response=self.client.post(self.url,data=data)
+        self.assertEqual(response.status_code,200,response.json)
+        with patch('app.routes.datetime',wraps=datetime) as clock:
+            clock.now.return_value=datetime.fromisoformat('2026-11-15T03:00:00+00:00')
+            self.assertEqual(self.client.post(self.url,data=data).status_code,403)

@@ -334,7 +334,7 @@
   document.querySelectorAll('[data-staff-exam-day-report]').forEach((section) => {
     const link = section.querySelector('[data-exam-day-report-link]');
     const opensAt = Date.parse(section.dataset.opensAt);
-    const closesAt = opensAt + 24 * 60 * 60 * 1000;
+    const closesAt = section.dataset.closesAt ? Date.parse(section.dataset.closesAt) : opensAt + 24 * 60 * 60 * 1000;
     const refresh = () => {
       const now = Date.now();
       const examDate = (Number.isFinite(opensAt) && now >= opensAt && now < closesAt);
@@ -342,7 +342,7 @@
       section.classList.toggle('is-unavailable', !examDate);
       const badge = section.querySelector('[data-report-availability]');
       if (badge) {
-        badge.textContent = examDate ? 'Available' : 'Available on exam date';
+        badge.textContent = examDate ? 'Available' : (section.dataset.availabilityLabel || 'Available on exam date');
         badge.classList.toggle('is-available', examDate);
       }
       const dialog = section.querySelector('[data-session-report-dialog]');
