@@ -3,6 +3,24 @@
   const storageKey='digitalisation-process-language';let language='en';
   try{if(localStorage.getItem(storageKey)==='es')language='es';}catch(_){}
   const spanish={
+    'BUNDLES TO BE SHIPPED':'BUNDLES POR ENVIAR','Bundle shipment overview':'Resumen del envío del bundle','BUNDLE SHIPMENT OVERVIEW':'RESUMEN DEL ENVÍO DEL BUNDLE',
+    'Shipped':'Enviado','To be shipped':'Por enviar','Shipment date':'Fecha de envío','View sessions and approximate candidates':'Ver sesiones y cantidades aproximadas de candidatos',
+    'Approximate totals by module':'Totales aproximados por módulo','Approximate candidates':'Candidatos aproximados','Sessions in this bundle':'Sesiones de este bundle','sessions':'sesiones',
+    'No sessions added yet.':'Todavía no se agregaron sesiones.','Approximate figures':'Cantidades aproximadas',
+    'Figures are based on the latest registrations. Final quantities depend on the candidates present and absent at each exam session.':'Las cantidades se basan en las últimas inscripciones. Las cantidades finales dependen de los candidatos presentes y ausentes en cada sesión de examen.',
+    '— Module not included or registration figures not yet available.':'— Módulo no incluido o cantidades de inscripciones todavía no disponibles.',
+
+    '+ Add Extra help':'+ Agregar ayuda adicional','Candidate who received extra help':'Candidato que recibió ayuda adicional','Candidate number:':'Número de candidato:',
+    'Link to the RW exam:':'Enlace al examen RW:','Link to the LS exam:':'Enlace al examen LS:','Link to the S exam:':'Enlace al examen S:',
+    'Confirm':'Confirmar','Cancel':'Cancelar','Reviewed':'Revisado','Pending review':'Pendiente de revisión','Mark as reviewed':'Marcar como revisado','Return to pending review':'Volver a pendiente de revisión',
+    'Delete this Extra help record?':'¿Eliminar este registro de ayuda adicional?',
+    'Return this Extra help record to pending review? Marking status will return to In progress if completed, and Results status will return to Pending.':'¿Volver a dejar este registro de ayuda adicional pendiente de revisión? Si la corrección está completada, volverá a En curso y los resultados volverán a Pendiente.',
+    'Review all Extra help records before completing Marking status.':'Revisá todos los registros de ayuda adicional antes de completar la corrección.',
+    'Enter a candidate number (up to 80 characters).':'Ingresá un número de candidato (hasta 80 caracteres).','Enter a valid http or https exam link.':'Ingresá un enlace al examen válido (http o https).',
+    'This Extra help record does not belong to this row.':'Este registro de ayuda adicional no corresponde a esta fila.',
+    'Reconfirm Extra help deletion.':'Confirmá la eliminación del registro de ayuda adicional.','Reconfirm returning Extra help to pending review.':'Confirmá que el registro de ayuda adicional vuelva a pendiente de revisión.',
+    'Select a valid Extra help review status.':'Seleccioná un estado de revisión válido para la ayuda adicional.',
+
     'Marking status':'Estado de corrección','Results status':'Estado de resultados','In progress':'En curso','Partially completed':'Parcialmente completado',
     'marking criteria set':'criterios de corrección','Sinapsis access details':'Datos de acceso a Sinapsis','Sinapsis access details for markers':'Datos de acceso a Sinapsis para correctores',
     'Use the following credentials to ':'Utilizá las siguientes credenciales para ','access Sinapsis':'acceder a Sinapsis',' and upload marks for the different modules of an exam session:':' y cargar las notas de los distintos módulos de una sesión de examen:',

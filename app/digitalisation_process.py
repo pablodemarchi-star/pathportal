@@ -41,11 +41,22 @@ def create_rows(bundle):
         for key,modules in groups(record).items():
             files=[dict(name=submitted[module].document.filename,url=f'https://drive.google.com/file/d/{submitted[module].document_id}/view',module=module) for module in modules if module in submitted and submitted[module].document]
             from app.shipped_packages import files_data
-            snapshot=dict(shipped_packages=files_data(record,key),name=record.exam_session_name,date=record.session_date.strftime('%d/%m/%Y'),module=LABELS[key],submitted=files,folder=safe_url(record.digitalised_exams_url))
+            snapshot=dict(extra_help_module='RW' if key=='rw' else 'LS' if 'Listening and speaking' in modules else 'S',shipped_packages=files_data(record,key),name=record.exam_session_name,date=record.session_date.strftime('%d/%m/%Y'),module=LABELS[key],submitted=files,folder=safe_url(record.digitalised_exams_url))
             db.session.add(m.DigitalisationProcessRow(id=str(uuid.uuid4()),bundle_id=bundle.id,exam_session_id=record.id,module_group=key,snapshot=json.dumps(snapshot)))
 
 
 def file_data(item):return dict(id=item.id,name=item.document.filename,url=f'https://drive.google.com/file/d/{item.document_id}/view')
+
+
+def extra_help_module(row):
+    snapshot=json.loads(row.snapshot)
+    if snapshot.get('extra_help_module') in {'RW','LS','S'}:return snapshot['extra_help_module']
+    if row.module_group=='rw':return 'RW'
+    modules=[file.get('module') for file in snapshot.get('submitted',[])]
+    if not modules:
+        from app.package_review import groups
+        modules=groups(db.session.get(m.ExamSession,row.exam_session_id)).get(row.module_group,[])
+    return 'LS' if 'Listening and speaking' in modules else 'S'
 
 
 def row_data(row,external,can_edit):
@@ -55,22 +66,52 @@ def row_data(row,external,can_edit):
     data=dict(id=row.id,**json.loads(row.snapshot),marking_status=row.marking_status,status=status,can_edit=bool(can_edit and not blocked),
         revision=hashlib.sha256(json.dumps([row.revision,[(item.id,item.document_id) for item in files]]).encode()).hexdigest(),
         marking=[file_data(item) for item in files if item.kind=='marking'],results=[file_data(item) for item in files if item.kind=='results'])
-    data['can_complete']=bool(data['can_edit'] and row.marking_status=='Completed' and data['marking'] and data['results'])
+    data['extra_help']=json.loads(row.extra_help or '[]')
+    data['extra_help_module']=extra_help_module(row)
+    data['extra_help_pending']=any(not item['reviewed'] for item in data['extra_help'])
+    data['can_complete']=bool(not data['extra_help_pending'] and data['can_edit'] and row.marking_status=='Completed' and data['marking'] and data['results'])
     if not external:data.update(can_reopen=bool(can_edit and (row.status=='Completed' or not row.external_open)),external_open=row.external_open)
     return data
+
+
+def bundle_overview(records,counts):
+    from app.post_attendance import modules
+    names=['Reading and writing','Listening and speaking','Speaking']
+    sessions=[];totals={name:0 for name in names}
+    for record in sorted(records,key=lambda record:(record.session_date,record.exam_session_name,record.id)):
+        active=modules(record)
+        values={name:counts.get(record.id,{}).get(name) for name in names if name in active}
+        for name,value in values.items():
+            if value is None:totals[name]=None
+            elif totals[name] is not None:totals[name]+=value
+        sessions.append(dict(name=record.exam_session_name,date=record.session_date.strftime('%d/%m/%Y'),counts=values))
+    return dict(sessions=sessions,totals=totals)
 
 
 def state(external=False,year=None):
     from app.routes import user_can_edit
     can_edit=True if external else user_can_edit('pre_session_control_tower')
-    query=m.DigitalisationBundle.query.filter(m.DigitalisationBundle.shipped_at.isnot(None),m.DigitalisationBundle.deleted.is_(False))
+    from sqlalchemy import or_
+    from app.return_package import local_today
+    from app.routes import latest_monthly_registration_counts
+    query=m.DigitalisationBundle.query.filter(m.DigitalisationBundle.deleted.is_(False),or_(m.DigitalisationBundle.shipped_at.isnot(None),m.DigitalisationBundle.shipment_date>=local_today()))
     if year:query=query.filter_by(year=year)
-    from app.digitalisation_bundles import code
-    bundles=[]
-    for bundle in query.order_by(m.DigitalisationBundle.year.desc(),m.DigitalisationBundle.number.desc()).all():
+    from app.digitalisation_bundles import code,bundle_has_pen
+    bundles=[];upcoming=[]
+    visible=query.order_by(m.DigitalisationBundle.year.desc(),m.DigitalisationBundle.number.desc()).all()
+    links=m.DigitalisationBundleSession.query.filter(m.DigitalisationBundleSession.bundle_id.in_([bundle.id for bundle in visible])).all() if visible else []
+    ids={link.exam_session_id for link in links}
+    records={record.id:record for record in m.ExamSession.query.filter(m.ExamSession.id.in_(ids)).order_by(m.ExamSession.session_date,m.ExamSession.id).all()} if ids else {}
+    counts=latest_monthly_registration_counts(list(ids))
+    for bundle in visible:
+        members=[records[link.exam_session_id] for link in links if link.bundle_id==bundle.id and link.exam_session_id in records]
+        overview=bundle_overview(members,counts)
+        if not bundle.shipped_at:
+            upcoming.append(dict(id=bundle.id,code=code(bundle),shipment_date=bundle.shipment_date.strftime('%d/%m/%Y'),shipment_iso=bundle.shipment_date.isoformat(),overview=overview))
+            continue
         rows=[row_data(row,external,can_edit) for row in m.DigitalisationProcessRow.query.filter_by(bundle_id=bundle.id).order_by(m.DigitalisationProcessRow.exam_session_id,m.DigitalisationProcessRow.module_group.desc()).all()]
-        bundles.append(dict(exam_set_number=bundle.exam_set_number,marking_criteria_l=safe_url(bundle.marking_criteria_l),marking_criteria_rw=safe_url(bundle.marking_criteria_rw),id=bundle.id,code=code(bundle),shipment_date=bundle.shipment_date.strftime('%d/%m/%Y'),status='Completed' if rows and all(row['status']=='Completed' for row in rows) else 'Pending',rows=rows))
-    result=dict(external=external,can_edit=can_edit,bundles=bundles,marker_access=dict(username=current_app.config.get('DIGITALISATION_MARKER_USERNAME') or os.environ.get('DIGITALISATION_MARKER_USERNAME','sil.bonacalza@gmail.com'),password=current_app.config.get('DIGITALISATION_MARKER_PASSWORD') or os.environ.get('DIGITALISATION_MARKER_PASSWORD','dataprima2026')))
+        bundles.append(dict(overview=overview,has_pen=bundle_has_pen(bundle),pen_marking_criteria_l=safe_url(bundle.pen_marking_criteria_l),pen_marking_criteria_rw=safe_url(bundle.pen_marking_criteria_rw),exam_set_number=bundle.exam_set_number,marking_criteria_l=safe_url(bundle.marking_criteria_l),marking_criteria_rw=safe_url(bundle.marking_criteria_rw),id=bundle.id,code=code(bundle),shipment_date=bundle.shipment_date.strftime('%d/%m/%Y'),status='Completed' if rows and all(row['status']=='Completed' for row in rows) else 'Pending',rows=rows))
+    result=dict(upcoming_bundles=sorted(upcoming,key=lambda item:(item['shipment_iso'],item['id'])),external=external,can_edit=can_edit,bundles=bundles,marker_access=dict(username=current_app.config.get('DIGITALISATION_MARKER_USERNAME') or os.environ.get('DIGITALISATION_MARKER_USERNAME','sil.bonacalza@gmail.com'),password=current_app.config.get('DIGITALISATION_MARKER_PASSWORD') or os.environ.get('DIGITALISATION_MARKER_PASSWORD','dataprima2026')))
     if not external:
         share=db.session.get(m.DigitalisationProcessShare,1)
         result['share']=dict(enabled=bool(share and share.enabled),url=url_for('digitalisation_process.shared',token=share.token,_external=True) if share and share.enabled else '')
@@ -157,13 +198,39 @@ def update(row_id,token=None):
         elif action=='marking_status':
             value=request.form.get('marking_status')
             if value not in {'Pending','In progress','Partially completed','Completed'}:raise ValueError('Select a valid Marking status.')
+            if value=='Completed' and current['extra_help_pending']:raise ValueError('Review all Extra help records before completing Marking status.')
             if value in {'Partially completed','Completed'} and not current['marking']:raise ValueError('Upload at least one Marking record first.')
             if value!=row.marking_status:row.status='Pending'
             row.marking_status=value
         elif action=='results_pending':row.status='Pending'
         elif action=='complete':
-            if row.marking_status!='Completed' or not current['marking'] or not current['results']:raise ValueError('Complete Marking status and upload at least one Results record before completing this row.')
+            if current['extra_help_pending'] or row.marking_status!='Completed' or not current['marking'] or not current['results']:raise ValueError('Complete Marking status and upload at least one Results record before completing this row.')
             row.status='Completed';row.external_open=False
+        elif action in {'extra_help_add','extra_help_review','extra_help_delete'}:
+            items=json.loads(row.extra_help or '[]')
+            if action=='extra_help_add':
+                candidate=request.form.get('candidate_number','').strip()
+                link=request.form.get('exam_url','').strip()
+                if not candidate or len(candidate)>80:raise ValueError('Enter a candidate number (up to 80 characters).')
+                if len(link)>2000 or not safe_url(link):raise ValueError('Enter a valid http or https exam link.')
+                item=dict(id=str(uuid.uuid4()),candidate_number=candidate,url=link,module=extra_help_module(row),reviewed=False)
+                items.append(item)
+            else:
+                item=next((item for item in items if item['id']==request.form.get('extra_help_id')),None)
+                if item is None:raise ValueError('This Extra help record does not belong to this row.')
+                if action=='extra_help_delete':
+                    if request.form.get('confirmed')!='1':raise ValueError('Reconfirm Extra help deletion.')
+                    items.remove(item)
+                else:
+                    value=request.form.get('reviewed')
+                    if value not in {'0','1'}:raise ValueError('Select a valid Extra help review status.')
+                    if value=='0' and request.form.get('confirmed')!='1':raise ValueError('Reconfirm returning Extra help to pending review.')
+                    item['reviewed']=value=='1'
+            payload['extra_help']=dict(item)
+            row.extra_help=json.dumps(items)
+            if action=='extra_help_add' or action=='extra_help_review' and not item['reviewed']:
+                row.status='Pending'
+                if row.marking_status=='Completed':row.marking_status='In progress'
         elif action in {'upload','replace','delete'}:
             kind=request.form.get('kind')
             if kind not in FOLDERS:raise ValueError('Select Marking record or Results record.')

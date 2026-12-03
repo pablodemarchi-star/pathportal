@@ -3346,6 +3346,8 @@ class DigitalisationBundle(db.Model):
     exam_set_number = db.Column(db.String(80), nullable=False, default='', server_default='')
     marking_criteria_l = db.Column(db.Text, nullable=False, default='', server_default='')
     marking_criteria_rw = db.Column(db.Text, nullable=False, default='', server_default='')
+    pen_marking_criteria_l = db.Column(db.Text, nullable=False, default='', server_default='')
+    pen_marking_criteria_rw = db.Column(db.Text, nullable=False, default='', server_default='')
     shipment_address = db.Column(db.Text, nullable=False, default='', server_default='')
     shipped_at = db.Column(db.DateTime(timezone=True), nullable=True)
     shipped_by = db.Column(db.String(120), nullable=True)
@@ -3391,6 +3393,7 @@ class DigitalisationProcessShare(db.Model):
 
 
 class DigitalisationProcessRow(db.Model):
+    extra_help = db.Column(db.Text, nullable=False, default='[]', server_default='[]')
     marking_status = db.Column(db.String(30), nullable=False, default='Pending', server_default='Pending')
     id = db.Column(db.String(36), primary_key=True)
     bundle_id = db.Column(db.Integer, db.ForeignKey('digitalisation_bundle.id'), nullable=False, index=True)

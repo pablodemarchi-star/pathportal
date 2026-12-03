@@ -74,6 +74,108 @@ class DigitalisationStatusesTest(unittest.TestCase):
         self.assertEqual(self.action('replace',kind='marking',file_id=file['id'],confirmed='1',documents=(self.workbook(),'replacement.xlsx')).status_code,200)
         self.assertEqual(self.row()['status'],'Pending')
 
+    def test_pen_links_required_and_shared_with_external_portal(self):
+        self.prepare()
+        view=self.client.get(self.bundles+'?year=2026').json['state']['bundles'][0]
+        self.assertFalse(view['has_pen'])
+        self.record.pen_enabled=True;db.session.commit()
+        view=self.client.get(self.bundles+'?year=2026').json['state']['bundles'][0]
+        self.assertTrue(view['has_pen'])
+        self.assertFalse(view['can_ship'])
+        self.assertEqual(self.ship().status_code,400)
+        self.assertEqual(self.criteria('pen_marking_criteria_l','javascript:alert(1)').status_code,400)
+        self.assertEqual(self.criteria('pen_marking_criteria_l','https://drive.google.com/drive/folders/PEN-L').status_code,200)
+        self.assertEqual(self.ship().status_code,400)
+        self.assertEqual(self.criteria('pen_marking_criteria_rw','https://drive.google.com/drive/folders/PEN-RW').status_code,200)
+        self.assertEqual(self.ship().status_code,200)
+        public,url=self.public()
+        for data in [self.process_state(),self.process_state(public,url)]:
+            bundle=data['bundles'][0]
+            self.assertTrue(bundle['has_pen'])
+            self.assertEqual(bundle['exam_set_number'],'W1026')
+            self.assertTrue(bundle['pen_marking_criteria_l'].endswith('/PEN-L'))
+            self.assertTrue(bundle['pen_marking_criteria_rw'].endswith('/PEN-RW'))
+
+    def test_extra_help_validation_review_reset_delete_and_completed_locks(self):
+        self.prepare();self.ship()
+        self.upload_record('marking');self.upload_record('results')
+        self.action('marking_status',marking_status='Completed')
+        for candidate,link in [('', 'https://drive.google.com/exam'),('12345',''),('12345','javascript:alert(1)')]:
+            self.assertEqual(self.action('extra_help_add',candidate_number=candidate,exam_url=link).status_code,400)
+        self.assertEqual(self.action('extra_help_add',candidate_number='0012345',exam_url='https://drive.google.com/exam').status_code,200)
+        row=self.row();entry=row['extra_help'][0]
+        self.assertEqual(entry['candidate_number'],'0012345');self.assertEqual(entry['module'],'RW')
+        self.assertFalse(entry['reviewed']);self.assertTrue(row['extra_help_pending'])
+        self.assertEqual(row['marking_status'],'In progress');self.assertEqual(row['status'],'Pending')
+        self.assertEqual(self.action('marking_status',marking_status='Completed').status_code,400)
+        self.assertEqual(self.action('extra_help_add',candidate_number='54321',exam_url='https://drive.google.com/exam2').status_code,200)
+        self.assertEqual(self.action('extra_help_review',extra_help_id=entry['id'],reviewed='1').status_code,200)
+        self.assertEqual(self.action('marking_status',marking_status='Completed').status_code,400)
+        other=self.row()['extra_help'][1]
+        self.assertEqual(self.action('extra_help_delete',extra_help_id=other['id']).status_code,400)
+        self.assertEqual(self.action('extra_help_delete',extra_help_id=other['id'],confirmed='1').status_code,200)
+        self.assertEqual(self.action('marking_status',marking_status='Completed').status_code,200)
+        self.assertEqual(self.action('extra_help_review',extra_help_id=entry['id'],reviewed='0').status_code,400)
+        self.assertEqual(self.action('extra_help_review',extra_help_id=entry['id'],reviewed='0',confirmed='1').status_code,200)
+        self.assertEqual(self.row()['marking_status'],'In progress')
+        self.action('extra_help_review',extra_help_id=entry['id'],reviewed='1')
+        self.action('marking_status',marking_status='Completed');self.action('complete')
+        for action,fields in [('extra_help_add',dict(candidate_number='7',exam_url='https://drive.google.com/exam')),('extra_help_review',dict(extra_help_id=entry['id'],reviewed='0',confirmed='1')),('extra_help_delete',dict(extra_help_id=entry['id'],confirmed='1'))]:
+            self.assertEqual(self.action(action,**fields).status_code,403)
+        self.assertEqual(len(self.row()['extra_help']),1)
+
+    def test_extra_help_external_persistence_row_ownership_and_concurrency(self):
+        self.prepare();self.ship();public,url=self.public()
+        self.assertEqual(self.action('extra_help_add',client=public,url=url,candidate_number='12345',exam_url='https://drive.google.com/exam').status_code,200)
+        entry=self.row()['extra_help'][0]
+        self.assertEqual(self.row(0,public,url)['extra_help'][0],entry)
+        self.assertEqual(self.action('extra_help_delete',index=1,extra_help_id=entry['id'],confirmed='1').status_code,400)
+        stale=self.row()
+        self.assertEqual(self.action('extra_help_review',client=public,url=url,extra_help_id=entry['id'],reviewed='1').status_code,200)
+        response=self.client.post(self.process+'/rows/'+stale['id'],data=dict(csrf_token='test',revision=stale['revision'],action='extra_help_delete',extra_help_id=entry['id'],confirmed='1'))
+        self.assertEqual(response.status_code,409)
+        self.assertTrue(self.row()['extra_help'][0]['reviewed'])
+
+    def test_extra_help_module_names_for_combined_and_speaking_only(self):
+        self.prepare();self.ship()
+        self.assertEqual(self.row(0)['extra_help_module'],'RW')
+        self.assertEqual(self.row(1)['extra_help_module'],'LS')
+        row=db.session.get(m.DigitalisationProcessRow,self.row(1)['id'])
+        snapshot=json.loads(row.snapshot);snapshot['extra_help_module']='S';snapshot['submitted']=[item for item in snapshot['submitted'] if item['module']=='Speaking'];row.snapshot=json.dumps(snapshot);db.session.commit()
+        self.assertEqual(self.action('extra_help_add',index=1,candidate_number='12345',exam_url='https://drive.google.com/exam').status_code,200)
+        self.assertEqual(self.row(1)['extra_help'][0]['module'],'S')
+        snapshot.pop('extra_help_module');row.snapshot=json.dumps(snapshot);db.session.commit()
+        self.assertEqual(self.row(1)['extra_help_module'],'S')
+
+    def test_bundle_overview_includes_today_and_future_in_both_views(self):
+        from datetime import date
+        public,url=self.public()
+        for module,count in [('Reading and writing',25),('Listening and speaking',18),('Speaking',7)]:
+            db.session.add(m.ExamSessionMonthlyRegistration(exam_session_id=self.record.id,month=11,module=module,registration_number=count))
+        db.session.add(m.ExamSessionMonthlyRegistration(exam_session_id=self.record.id,month=10,module='Reading and writing',registration_number=99))
+        db.session.add_all([m.DigitalisationBundle(year=2026,number=2,shipment_date=date(2026,11,16)),m.DigitalisationBundle(year=2026,number=3,shipment_date=date(2026,11,14)),m.DigitalisationBundle(year=2026,number=4,shipment_date=date(2026,11,20),deleted=True)])
+        db.session.commit()
+        for data in [self.process_state(),self.process_state(public,url)]:
+            self.assertEqual([bundle['code'] for bundle in data['upcoming_bundles']],['D1-26','D2-26'])
+            self.assertEqual(data['bundles'],[])
+            bundle=data['upcoming_bundles'][0]
+            self.assertNotIn('rows',bundle)
+            self.assertEqual(bundle['overview']['totals'],{'Reading and writing':25,'Listening and speaking':18,'Speaking':7})
+        self.prepare();self.assertEqual(self.ship().status_code,200)
+        data=self.process_state(public,url)
+        self.assertEqual([bundle['code'] for bundle in data['upcoming_bundles']],['D2-26'])
+        self.assertEqual(data['bundles'][0]['overview']['sessions'][0]['counts']['Reading and writing'],25)
+
+    def test_bundle_overview_aggregates_without_inventing_missing_counts(self):
+        from app.digitalisation_process import bundle_overview
+        from datetime import date
+        records=[m.ExamSession(id=1,exam_session_name='First',session_date=date(2026,12,5),modules='Reading and writing,Listening and speaking,Speaking'),m.ExamSession(id=2,exam_session_name='Second',session_date=date(2026,12,7),modules='Reading and writing,Listening and speaking')]
+        counts={1:{'Reading and writing':25,'Listening and speaking':18,'Speaking':7},2:{'Reading and writing':30,'Listening and speaking':20}}
+        overview=bundle_overview(records,counts)
+        self.assertEqual(overview['totals'],{'Reading and writing':55,'Listening and speaking':38,'Speaking':7})
+        del counts[2]['Reading and writing']
+        self.assertIsNone(bundle_overview(records,counts)['totals']['Reading and writing'])
+
     def test_existing_database_migration_preserves_completed_rows(self):
         from sqlalchemy import text
         from app.schema_migrations import migrate_final_checks_workflow
@@ -81,9 +183,12 @@ class DigitalisationStatusesTest(unittest.TestCase):
         db.session.execute(text("UPDATE digitalisation_process_row SET status='Completed'"))
         db.session.commit()
         db.session.execute(text('ALTER TABLE digitalisation_process_row DROP COLUMN marking_status'))
-        for field in ['exam_set_number','marking_criteria_l','marking_criteria_rw']:
+        db.session.execute(text('ALTER TABLE digitalisation_process_row DROP COLUMN extra_help'))
+        for field in ['exam_set_number','marking_criteria_l','marking_criteria_rw','pen_marking_criteria_l','pen_marking_criteria_rw']:
             db.session.execute(text('ALTER TABLE digitalisation_bundle DROP COLUMN '+field))
         db.session.commit()
         migrate_final_checks_workflow();db.session.expire_all()
-        self.assertTrue(all(row.marking_status=='Completed' for row in m.DigitalisationProcessRow.query.all()))
+        self.assertTrue(all(row.marking_status=='Completed' and row.extra_help=='[]' for row in m.DigitalisationProcessRow.query.all()))
         self.assertEqual(db.session.get(m.DigitalisationBundle,self.bundle_id).exam_set_number,'')
+        self.assertEqual(db.session.get(m.DigitalisationBundle,self.bundle_id).pen_marking_criteria_l,'')
+        self.assertEqual(db.session.get(m.DigitalisationBundle,self.bundle_id).pen_marking_criteria_rw,'')

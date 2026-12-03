@@ -67,11 +67,16 @@ def alert_listing():
     return jsonify(ok=True,alerts=shipment_alerts(year))
 
 
+def bundle_has_pen(bundle):
+    return db.session.query(m.ExamSession.id).join(m.DigitalisationBundleSession,m.DigitalisationBundleSession.exam_session_id==m.ExamSession.id).filter(m.DigitalisationBundleSession.bundle_id==bundle.id,m.ExamSession.pen_enabled.is_(True)).first() is not None
+
+
 def ship_readiness(bundle,members):
     from app.return_package import local_today,presentation as package_presentation
     from app.package_review import presentation as review_presentation
     reasons=[]
     if not all((bundle.exam_set_number,bundle.marking_criteria_l,bundle.marking_criteria_rw)):reasons.append('Configure Exam set number and both marking criteria links before confirming Shipped.')
+    if bundle_has_pen(bundle) and not all((bundle.pen_marking_criteria_l,bundle.pen_marking_criteria_rw)):reasons.append('Configure both PEN marking criteria links before confirming Shipped.')
     if not (bundle.shipment_address or '').strip():reasons.append('Configure Shipment address before confirming Shipped.')
     if not members:reasons.append('Add at least one session.')
     if local_today()<bundle.shipment_date:reasons.append('Shipment date has not been reached.')
@@ -95,10 +100,10 @@ def bundle_data(bundle,members=None):
     incompatible=any(item['format']!='Onsite' or item['year']!=bundle.year for item in members)
     early=bool(latest and bundle.shipment_date.isoformat()<latest)
     warning='Configure Estimated arrival date for every session in this bundle.' if missing else 'Remove sessions that no longer belong to this Onsite session year.' if incompatible else 'Shipment date is earlier than the latest Estimated arrival date. Update Shipment date.' if early else ''
-    revision=hashlib.sha256(json.dumps([bundle.revision,bundle.deleted,str(bundle.shipped_at),bundle.shipment_date.isoformat(),bundle.shipment_address,bundle.exam_set_number,bundle.marking_criteria_l,bundle.marking_criteria_rw,members],sort_keys=True).encode()).hexdigest()
+    revision=hashlib.sha256(json.dumps([bundle.revision,bundle.deleted,str(bundle.shipped_at),bundle.shipment_date.isoformat(),bundle.shipment_address,bundle.exam_set_number,bundle.marking_criteria_l,bundle.marking_criteria_rw,bundle.pen_marking_criteria_l,bundle.pen_marking_criteria_rw,bundle_has_pen(bundle),members],sort_keys=True).encode()).hexdigest()
     ship_reasons=[] if bundle.shipped_at else ship_readiness(bundle,members)
     if warning:ship_reasons.insert(0,warning)
-    return dict(exam_set_number=bundle.exam_set_number,marking_criteria_l=bundle.marking_criteria_l,marking_criteria_rw=bundle.marking_criteria_rw,shipment_address=bundle.shipment_address or '',shipped=bool(bundle.shipped_at),can_ship=not bundle.shipped_at and not ship_reasons,ship_reasons=ship_reasons,id=bundle.id,code=code(bundle),year=bundle.year,shipment_date=formatted(bundle.shipment_date),shipment_iso=bundle.shipment_date.isoformat(),
+    return dict(has_pen=bundle_has_pen(bundle),pen_marking_criteria_l=bundle.pen_marking_criteria_l,pen_marking_criteria_rw=bundle.pen_marking_criteria_rw,exam_set_number=bundle.exam_set_number,marking_criteria_l=bundle.marking_criteria_l,marking_criteria_rw=bundle.marking_criteria_rw,shipment_address=bundle.shipment_address or '',shipped=bool(bundle.shipped_at),can_ship=not bundle.shipped_at and not ship_reasons,ship_reasons=ship_reasons,id=bundle.id,code=code(bundle),year=bundle.year,shipment_date=formatted(bundle.shipment_date),shipment_iso=bundle.shipment_date.isoformat(),
         minimum_date=formatted(date.fromisoformat(latest)) if latest else '',minimum_iso=latest,needs_review=bool(warning),warning=warning,
         revision=revision,sessions=members)
 
@@ -240,7 +245,7 @@ def manage():
         elif action=='criteria':
             from app.digitalisation_process import safe_url
             field=request.form.get('field');value=request.form.get('value','').strip()
-            if field not in {'exam_set_number','marking_criteria_l','marking_criteria_rw'}:raise ValueError('Select a valid marking criteria field.')
+            if field not in {'exam_set_number','marking_criteria_l','marking_criteria_rw','pen_marking_criteria_l','pen_marking_criteria_rw'}:raise ValueError('Select a valid marking criteria field.')
             if not value or len(value)>(80 if field=='exam_set_number' else 2000):raise ValueError('Complete this marking criteria field with a valid value.')
             if field!='exam_set_number' and not safe_url(value):raise ValueError('Enter a valid http or https marking criteria folder link.')
             audit(target,'criteria',field=field,previous=getattr(target,field),new=value)
