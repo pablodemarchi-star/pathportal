@@ -16,9 +16,9 @@ class DigitalisationStatusesTest(unittest.TestCase):
     def upload_record(self,kind):
         return self.action('upload',kind=kind,documents=(self.workbook(),kind+'.xlsx'))
 
-    def criteria(self,field,value):
+    def criteria(self,field,value,password=""):
         view=self.client.get(self.bundles+'?year=2026').json['state']['bundles'][0]
-        return self.client.post(self.bundles,data=dict(year='2026',action='criteria',csrf_token='test',bundle_id=self.bundle_id,field=field,value=value,revisions=json.dumps({str(self.bundle_id):view['revision']})))
+        return self.client.post(self.bundles,data=dict(year='2026',action='criteria',csrf_token='test',bundle_id=self.bundle_id,field=field,value=value,password=password,revisions=json.dumps({str(self.bundle_id):view['revision']})))
 
     def test_marking_results_prerequisites_locks_resets_and_missing_last_file(self):
         self.prepare();self.assertEqual(self.ship().status_code,200)
@@ -55,7 +55,9 @@ class DigitalisationStatusesTest(unittest.TestCase):
         self.assertEqual(self.ship().status_code,400)
         self.assertEqual(self.criteria('marking_criteria_rw','https://drive.google.com/drive/folders/RW').status_code,200)
         self.assertEqual(self.ship().status_code,200)
-        self.assertEqual(self.criteria('exam_set_number','W1126').status_code,200)
+        self.assertEqual(self.criteria('exam_set_number','W1126').status_code,403)
+        self.assertEqual(self.criteria('exam_set_number','W1126',password='wrong').status_code,403)
+        self.assertEqual(self.criteria('exam_set_number','W1126',password='EditOK').status_code,200)
         data=self.process_state()['bundles'][0]
         self.assertEqual(data['exam_set_number'],'W1126')
         self.assertTrue(data['marking_criteria_l'].endswith('/L'))
@@ -164,7 +166,7 @@ class DigitalisationStatusesTest(unittest.TestCase):
         self.prepare();self.assertEqual(self.ship().status_code,200)
         data=self.process_state(public,url)
         self.assertEqual([bundle['code'] for bundle in data['upcoming_bundles']],['D2-26'])
-        self.assertEqual(data['bundles'][0]['overview']['sessions'][0]['counts']['Reading and writing'],25)
+        self.assertEqual(data['bundles'][0]['overview']['sessions'][0]['counts']['Reading and writing'],m.ReturnSubmittedExam.query.filter_by(exam_session_id=self.record.id,module='Reading and writing').one().candidates)
 
     def test_bundle_overview_aggregates_without_inventing_missing_counts(self):
         from app.digitalisation_process import bundle_overview
@@ -175,6 +177,31 @@ class DigitalisationStatusesTest(unittest.TestCase):
         self.assertEqual(overview['totals'],{'Reading and writing':55,'Listening and speaking':38,'Speaking':7})
         del counts[2]['Reading and writing']
         self.assertIsNone(bundle_overview(records,counts)['totals']['Reading and writing'])
+
+    def test_shipped_submitted_corrections_require_password_and_retain_required_data(self):
+        from app.submitted_exams import presentation
+        self.prepare();self.ship()
+        endpoint=f'/pre-session-control-tower/post/sessions/{self.record.id}/submitted-exams'
+        def change(action='count',password='',count='12',**fields):
+            card=next(card for card in presentation(self.record)['cards'] if card['module']=='Reading and writing')
+            return self.client.post(endpoint,data=dict(csrf_token='test',module=card['module'],revision=card['revision'],action=action,password=password,count=count,**fields))
+        self.assertTrue(presentation(self.record)['shipped'])
+        before=m.ReturnSubmittedExam.query.filter_by(exam_session_id=self.record.id,module='Reading and writing').one().candidates
+        for action in ['authorise','count','upload','delete']:
+            self.assertEqual(change(action).status_code,403)
+            self.assertEqual(change(action,password='wrong').status_code,403)
+        self.assertEqual(m.ReturnSubmittedExam.query.filter_by(exam_session_id=self.record.id,module='Reading and writing').one().candidates,before)
+        self.assertEqual(change('authorise',password='EditOK').status_code,200)
+        self.assertEqual(change(password='EditOK',count='').status_code,400)
+        self.assertEqual(change('delete',password='EditOK').status_code,400)
+        self.assertEqual(change(password='EditOK').status_code,200)
+        public,url=self.public()
+        for data in [self.process_state(),self.process_state(public,url)]:
+            self.assertEqual(data['bundles'][0]['overview']['totals']['Reading and writing'],12)
+        self.assertTrue(m.DigitalisationBundleEvent.query.filter_by(bundle_id=self.bundle_id,action='submitted_correction').first())
+        self.assertEqual(change('upload',password='EditOK',document=(self.workbook(),'Corrected.xlsx')).status_code,200)
+        snapshot=json.loads(db.session.get(m.DigitalisationProcessRow,self.row()['id']).snapshot)
+        self.assertTrue(any('process-file-' in file['url'] for file in snapshot['submitted'] if file['module']=='Reading and writing'))
 
     def test_existing_database_migration_preserves_completed_rows(self):
         from sqlalchemy import text

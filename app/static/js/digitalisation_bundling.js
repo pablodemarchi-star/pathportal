@@ -100,9 +100,10 @@
       const current=drafts.get(id);if(current){current.saving=false;if(current.value!==value)saveDate(id);}
     });
   };
-  const saveCriteria=(id,field)=>{
+  const saveCriteria=async(id,field)=>{
     const key=id+':'+field,draft=criteria.get(key);if(!draft?.dirty||draft.saving)return;clearTimeout(draft.timer);const value=draft.value.trim();if(!value)return;draft.saving=true;
-    mutate({action:'criteria',bundle_id:id,field,value},()=>{if(criteria.get(key)?.value.trim()===value)criteria.delete(key);},message=>{if(criteria.has(key))criteria.get(key).error=message;}).then(()=>{const current=criteria.get(key);if(current){current.saving=false;if(current.value.trim()!==value)saveCriteria(id,field);}});
+    let password='';if(state?.bundles.find(bundle=>bundle.id===id)?.shipped){password=await window.requestShipmentEditPassword('This bundle has been shipped. Enter the authorisation password to change its marking criteria.');if(password===null){criteria.delete(key);render();return;}}
+    mutate({action:'criteria',bundle_id:id,field,value,password},()=>{if(criteria.get(key)?.value.trim()===value)criteria.delete(key);},message=>{if(criteria.has(key))criteria.get(key).error=message;}).then(()=>{const current=criteria.get(key);if(current){current.saving=false;if(current.value.trim()!==value)saveCriteria(id,field);}});
   };
   const saveAddress=id=>{
     const draft=addresses.get(id),bundle=state?.bundles.find(item=>item.id===id);if(!draft?.dirty||draft.saving||!bundle||bundle.shipped)return;

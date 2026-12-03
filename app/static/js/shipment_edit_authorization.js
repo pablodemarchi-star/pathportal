@@ -1,0 +1,9 @@
+/* Passwords stay in memory and are never persisted in browser storage. */
+window.requestShipmentEditPassword=message=>new Promise(resolve=>{
+  const make=(tag,text)=>{const node=document.createElement(tag);if(text!==undefined)node.textContent=text;return node;};
+  const dialog=make('dialog');dialog.className='shipment-edit-dialog';dialog.setAttribute('aria-label','Authorise changes to a shipped bundle');
+  const heading=make('header'),title=make('h3','Shipped bundle · Authorisation required'),close=make('button','×');close.type='button';close.setAttribute('aria-label','Close authorisation');heading.append(title,close);
+  const form=make('form'),intro=make('p',message),label=make('label','Authorisation password'),input=make('input');input.type='password';input.required=true;input.autocomplete='off';input.name='shipment_authorisation';label.append(input);
+  const actions=make('div'),cancel=make('button','Cancel'),confirm=make('button','Continue');cancel.type='button';confirm.type='submit';actions.append(cancel,confirm);form.append(intro,label,actions);dialog.append(heading,form);document.body.append(dialog);
+  let finished=false;const finish=value=>{if(finished)return;finished=true;input.value='';dialog.close();dialog.remove();resolve(value);};close.addEventListener('click',()=>finish(null));cancel.addEventListener('click',()=>finish(null));dialog.addEventListener('cancel',event=>{event.preventDefault();finish(null);});dialog.addEventListener('click',event=>{if(event.target!==dialog)return;const box=dialog.getBoundingClientRect();if(event.clientX<box.left||event.clientX>box.right||event.clientY<box.top||event.clientY>box.bottom)finish(null);});form.addEventListener('submit',event=>{event.preventDefault();if(form.reportValidity())finish(input.value);});dialog.showModal();input.focus();
+});

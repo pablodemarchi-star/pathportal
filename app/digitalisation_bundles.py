@@ -244,6 +244,9 @@ def manage():
             audit(target,'group_sessions',session_ids=selected,shipment_date=shipment)
         elif action=='criteria':
             from app.digitalisation_process import safe_url
+            if target.shipped_at:
+                import secrets
+                if not secrets.compare_digest(request.form.get('password','').encode(),b'EditOK'):return jsonify(ok=False,error='A valid authorisation password is required to change a shipped bundle.'),403
             field=request.form.get('field');value=request.form.get('value','').strip()
             if field not in {'exam_set_number','marking_criteria_l','marking_criteria_rw','pen_marking_criteria_l','pen_marking_criteria_rw'}:raise ValueError('Select a valid marking criteria field.')
             if not value or len(value)>(80 if field=='exam_set_number' else 2000):raise ValueError('Complete this marking criteria field with a valid value.')

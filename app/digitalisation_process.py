@@ -103,9 +103,12 @@ def state(external=False,year=None):
     ids={link.exam_session_id for link in links}
     records={record.id:record for record in m.ExamSession.query.filter(m.ExamSession.id.in_(ids)).order_by(m.ExamSession.session_date,m.ExamSession.id).all()} if ids else {}
     counts=latest_monthly_registration_counts(list(ids))
+    submitted_counts={}
+    for item in m.ReturnSubmittedExam.query.filter(m.ReturnSubmittedExam.exam_session_id.in_(ids)).all() if ids else []:
+        submitted_counts.setdefault(item.exam_session_id,{})[item.module]=item.candidates
     for bundle in visible:
         members=[records[link.exam_session_id] for link in links if link.bundle_id==bundle.id and link.exam_session_id in records]
-        overview=bundle_overview(members,counts)
+        overview=bundle_overview(members,submitted_counts if bundle.shipped_at else counts)
         if not bundle.shipped_at:
             upcoming.append(dict(id=bundle.id,code=code(bundle),shipment_date=bundle.shipment_date.strftime('%d/%m/%Y'),shipment_iso=bundle.shipment_date.isoformat(),overview=overview))
             continue

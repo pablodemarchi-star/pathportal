@@ -3,6 +3,8 @@
   const storageKey='digitalisation-process-language';let language='en';
   try{if(localStorage.getItem(storageKey)==='es')language='es';}catch(_){}
   const spanish={
+    'Submitted exams':'Exámenes entregados','Submitted totals by module':'Totales entregados por módulo','Submitted exam totals':'Totales de exámenes entregados','Exact totals from Submitted exam records in Sinapsis for each session.':'Cantidades exactas de Submitted exam records in Sinapsis de cada sesión.','— Module not included.':'— Módulo no incluido.',
+
     'BUNDLES TO BE SHIPPED':'BUNDLES POR ENVIAR','Bundle shipment overview':'Resumen del envío del bundle','BUNDLE SHIPMENT OVERVIEW':'RESUMEN DEL ENVÍO DEL BUNDLE',
     'Shipped':'Enviado','To be shipped':'Por enviar','Shipment date':'Fecha de envío','View sessions and approximate candidates':'Ver sesiones y cantidades aproximadas de candidatos',
     'Approximate totals by module':'Totales aproximados por módulo','Approximate candidates':'Candidatos aproximados','Sessions in this bundle':'Sesiones de este bundle','sessions':'sesiones',

@@ -14,6 +14,14 @@ FOLDER = '1NvRpJSvcxkVhnG3ib7DHYnK7grf5v__f'
 ACTION_DESCRIPTION = "Complete session's submitted exam records"
 
 
+def shipped_bundle(record,lock=False):
+    from app import models as m
+    membership=db.session.get(m.DigitalisationBundleSession,record.id)
+    query=m.DigitalisationBundle.query.filter_by(id=membership.bundle_id) if membership else None
+    bundle=(query.populate_existing().with_for_update().first() if lock else query.first()) if query is not None else None
+    return bundle if bundle and bundle.shipped_at and not bundle.deleted else None
+
+
 def revision(item):
     return hashlib.sha256(json.dumps([item.document_id,item.candidates,item.updated_at.isoformat() if item.updated_at else None] if item else [],default=str).encode()).hexdigest()
 
@@ -35,7 +43,7 @@ def presentation(record, today=None):
     names=list(dict.fromkeys(assignment.team_member.full_name for assignment in supervisors if assignment.team_member))
     enabled=all(today>member.session_date for member,_ in group(record))
     completed=bool(cards and all(card['file'] and card['count'] and card['count']>=1 for card in cards))
-    return dict(action=tracking(record,today=today,enabled=enabled,completed=completed),enabled=enabled,name=record.exam_session_name,supervisors=names,cards=cards,
+    return dict(shipped=bool(shipped_bundle(record)),action=tracking(record,today=today,enabled=enabled,completed=completed),enabled=enabled,name=record.exam_session_name,supervisors=names,cards=cards,
         completed=completed,
         can_edit=bool(has_request_context() and user_can_edit('pre_session_control_tower') and enabled),
         url=f'/pre-session-control-tower/post/sessions/{record.id}/submitted-exams')
@@ -97,6 +105,12 @@ def update(session_id):
         record=ExamSession.query.filter_by(id=session_id,format='Onsite').with_for_update().first_or_404()
         state=presentation(record)
         if not state['can_edit']:return jsonify(ok=False,error='Submitted exam records are blocked until Return package is SEMI-UNBLOCKED.'),403
+        bundle=shipped_bundle(record,lock=True)
+        if bundle:
+            import secrets
+            if not secrets.compare_digest(request.form.get('password','').encode(),b'EditOK'):
+                return jsonify(ok=False,password_required=True,error='A valid authorisation password is required to change Submitted records after shipment.'),403
+        if request.form.get('action')=='authorise':return jsonify(ok=True,submitted_exams=state)
         module=request.form.get('module','')
         if module not in modules(record):raise ValueError('Select a module enabled for this exam session.')
         item=ReturnSubmittedExam.query.filter_by(exam_session_id=record.id,module=module).populate_existing().first()
@@ -106,8 +120,12 @@ def update(session_id):
         count=request.form.get('count','').strip()
         if count and (not re.fullmatch(r'[0-9]+',count) or len(count)>10 or not 1<=int(count)<=2147483647):
             raise ValueError('Total number of candidates must be a whole number of at least 1.')
+        if bundle and (not count or action=='delete'):
+            raise ValueError('Shipped records must retain a candidate total and an Excel file. Replace the file instead of deleting it.')
         if item is None:
             item=ReturnSubmittedExam(exam_session_id=record.id,module=module);db.session.add(item)
+        before=dict(count=item.candidates,file=item.document.filename if item.document else None)
+        if bundle and action=='count' and not item.document:raise ValueError('Upload the required Submitted Excel file before changing its total.')
         item.candidates=int(count) if count else None
         old=item.document
         if action=='upload':
@@ -121,6 +139,15 @@ def update(session_id):
             trashed.append(old.file_id);drive.trash(old.file_id);db.session.delete(old)
         from datetime import datetime, timezone
         item.updated_at=datetime.now(timezone.utc);item.updated_by=session.get('user')
+        if bundle:
+            from app import models as m
+            db.session.add(m.DigitalisationBundleEvent(bundle_id=bundle.id,action='submitted_correction',created_by=session.get('user'),payload=json.dumps(dict(session_id=record.id,module=module,action=action,before=before,count=item.candidates,file=item.document.filename if item.document else None))))
+            # Update the shipped row's file link when replacing its Submitted list.
+            for row in m.DigitalisationProcessRow.query.filter_by(bundle_id=bundle.id,exam_session_id=record.id).all():
+                snapshot=json.loads(row.snapshot)
+                if module in [file.get('module') for file in snapshot.get('submitted',[])]:
+                    snapshot['submitted']=[dict(module=module,name=item.document.filename,url=f'https://drive.google.com/file/d/{item.document.file_id}/view') if file.get('module')==module else file for file in snapshot['submitted']]
+                    row.snapshot=json.dumps(snapshot);row.revision+=1
         db.session.commit()
     except ValueError as error:
         db.session.rollback();restore(trashed)
