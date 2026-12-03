@@ -47,7 +47,7 @@ def feedback_states(cards, now=None, external=False):
         allowed=bool(choices) if external else record.exam_session_organised_by!='Path Examinations'
         sent=all(item['submitted'] for item in choices) if choices else bool(ExamCentreFeedback.query.filter_by(exam_session_id=record.id).first()) if not external else False
         result.append(dict(card,feedback_allowed=allowed,external_feedback_options=choices,feedback_submitted=sent,
-            feedback_available=allowed and card['session_date']==today,
+            feedback_available=allowed and card['session_date']==today,feedback_date_available=card['session_date']==today,
             feedback_opens_at=datetime.combine(card['session_date'],time.min,tzinfo=LOCAL_TZ).isoformat() if card['session_date'] else ''))
     return result
 

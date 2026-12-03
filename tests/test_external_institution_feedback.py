@@ -137,6 +137,28 @@ class ExternalInstitutionFeedbackTest(unittest.TestCase):
         for title in ['Exam centre feedback','External feedback - North Institute','External feedback - South Institute']:self.assertIn('<h3>'+title+'</h3>',html)
         self.assertIn('Improve the timing',html)
 
+    def test_availability_tag_precedes_selector_and_exists_without_institutions(self):
+        from datetime import timedelta
+        self.configure(path=True)
+        for language,available,unavailable in [('en','Available','Available on exam date'),('es','Disponible','Disponible el día del examen')]:
+            html=self.client.get(self.external_page+'?lang='+language).get_data(as_text=True)
+            self.assertIn('data-feedback-status>'+available+'</span>',html)
+            self.assertLess(html.index('data-feedback-status'),html.index('data-feedback-institution>'))
+            for item in self.institutions:item.active=False
+            db.session.commit()
+            html=self.client.get(self.external_page+'?lang='+language).get_data(as_text=True)
+            self.assertIn('data-feedback-status>'+available+'</span>',html)
+            self.assertNotIn('data-centre-feedback-form',html)
+            for item in self.institutions:item.active=True
+            db.session.commit()
+            self.record.session_date+=timedelta(days=1);db.session.commit()
+            html=self.client.get(self.external_page+'?lang='+language).get_data(as_text=True)
+            self.assertIn('data-feedback-status>'+unavailable+'</span>',html)
+            self.record.session_date-=timedelta(days=1);db.session.commit()
+        self.external_post();self.external_post(1)
+        html=self.client.get(self.external_page).get_data(as_text=True)
+        self.assertIn('data-feedback-status>Feedback form submitted</span>',html)
+
     def test_existing_database_gets_feedback_configuration_default(self):
         from sqlalchemy import text
         from app.schema_migrations import migrate_final_checks_workflow
