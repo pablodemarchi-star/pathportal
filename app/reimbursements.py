@@ -170,8 +170,8 @@ def validate_values():
     concept=request.form.get('concept','').strip();description=request.form.get('description','').strip()
     if not re.fullmatch(r'\d{1,14}(?:\.\d{1,2})?',amount) or Decimal(amount)<=0:raise ValueError('Amount must be positive. Use a dot for decimals and no thousands separators (maximum 2 decimals).')
     if currency not in FEE_CURRENCY_OPTIONS:raise ValueError('Select a valid currency.')
-    if not concept or len(concept.split())>4 or len(concept)>300:raise ValueError('Concept is required and must contain at most 4 words.')
-    if len(description.split())>10 or len(description)>1000:raise ValueError('Description is optional and must contain at most 10 words.')
+    if not concept or len(concept.split())>10 or len(concept)>300:raise ValueError('Concept is required and must contain at most 10 words.')
+    if len(description.split())>20 or len(description)>1000:raise ValueError('Description is optional and must contain at most 20 words.')
     return dict(amount=Decimal(amount),currency=currency,concept=concept,description=description)
 
 

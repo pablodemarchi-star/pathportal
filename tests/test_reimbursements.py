@@ -72,11 +72,11 @@ class ReimbursementTest(unittest.TestCase):
     def test_positive_dot_amount_word_limits_receipts_and_csrf(self):
         for amount in ['0','-1','1,25','1e3','NaN','0.001']:
             self.assertEqual(self.create(amount=amount).status_code,400)
-        self.assertEqual(self.create(concept='one two three four five').status_code,400)
-        self.assertEqual(self.create(description='one two three four five six seven eight nine ten eleven').status_code,400)
+        self.assertEqual(self.create(concept=' '.join(['word']*11)).status_code,400)
+        self.assertEqual(self.create(description=' '.join(['word']*21)).status_code,400)
         self.assertEqual(self.create(receipts=[]).status_code,400)
         self.assertEqual(self.create(csrf_token='bad').status_code,403)
-        self.assertEqual(self.create(description='',receipts=[(io.BytesIO(b'one'),'one.any'),(io.BytesIO(b'two'),'two.wav')]).status_code,200)
+        self.assertEqual(self.create(concept=' '.join(['word']*10),description=' '.join(['word']*20),receipts=[(io.BytesIO(b'one'),'one.any'),(io.BytesIO(b'two'),'two.wav')]).status_code,200)
         self.assertEqual(len(self.row()['receipts']),2)
         self.assertEqual(self.row()['status'],'In review')
         self.assertEqual(self.row()['amount'],'100.25')
