@@ -152,6 +152,18 @@
         </tr>
       {% endfor %}
     </tbody>
+    {% if fee_summary %}
+    <tfoot class="staff-fee-totals">
+      {% for total in fee_summary %}
+      <tr>
+        {% if loop.first %}<td colspan="3" rowspan="{{ fee_summary|length }}"><strong>Total loaded · {{ selected_session_year }}</strong><small>{{ fee_row_count }} entries · All pages · Includes completed payments</small></td>{% endif %}
+        <td class="strong">{{ total.total }}</td>
+        <td><span class="currency-chip currency-chip-{{ total.currency|lower }}">{{ total.currency }}</span></td>
+        {% if loop.first %}<td colspan="4" rowspan="{{ fee_summary|length }}"></td>{% endif %}
+      </tr>
+      {% endfor %}
+    </tfoot>
+    {% endif %}
   </table>
 </section>
 

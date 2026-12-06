@@ -18143,6 +18143,12 @@ def staff_payments():
     if payment_tab not in {'fees','approval','payments'}:abort(400)
     if payment_tab!='fees':
         return render_template('staff_payments/reimbursements.html',selected_session_year=selected_year,session_years=session_years,payment_counts=payment_counts,payment_tab=payment_tab,csrf_token=session.get('csrf_token'))
+    fee_totals = empty_currency_totals()
+    for row in payment_rows:
+        add_currency_total(fee_totals, row['currency_label'], Decimal(row['total_label']))
+    fee_summary = [{'currency': currency, 'total': format_money_amount(fee_totals[currency])}
+                   for currency in FEE_CURRENCY_OPTIONS if fee_totals[currency] != Decimal('0')]
+    fee_row_count = len(payment_rows)
     payment_rows, pagination = paginate_items(payment_rows)
     payment_settings = staff_payment_settings()
     from app.models import GoogleDriveStaffInvoiceUpload
@@ -18153,6 +18159,7 @@ def staff_payments():
     return render_template(
         "staff_payments/index.html",payment_counts=payment_counts,payment_tab=payment_tab,
         invoices_by_member=invoices_by_member,
+        fee_summary=fee_summary, fee_row_count=fee_row_count,
         rows=payment_rows,
         pagination=pagination,
         session_years=session_years,

@@ -206,6 +206,21 @@ class ReimbursementTest(unittest.TestCase):
         ensure_schema();db.session.expire_all()
         self.assertFalse(self.card.reimbursements_enabled)
 
+    def test_fee_totals_include_all_pages_completed_rows_and_separate_currencies(self):
+        rows=[dict(member=self.person,account_id='',total_label='100',currency_label='ARS',
+                   session_count=0,sessions=[],invoice_verified=False,payment_completed=index==5,
+                   status='Pending',popover_total_label='ARS 100') for index in range(6)]
+        rows.append(dict(rows[0],total_label='12',currency_label='USD'))
+        with patch('app.routes.build_staff_payment_rows',return_value=rows):
+            response=self.admin.get('/staff-payments?session_year=2026&page_size=5')
+        self.assertEqual(response.status_code,200)
+        html=response.get_data(as_text=True)
+        footer=html.split('<tfoot class="staff-fee-totals">')[1].split('</tfoot>')[0]
+        self.assertIn('600',footer);self.assertIn('12',footer)
+        self.assertIn('ARS',footer);self.assertIn('USD',footer)
+        self.assertIn('7 entries',footer)
+        self.assertEqual(html.count('<tr data-staff-payment-row '),5)
+
     def test_portal_section_requires_enabled_session_or_existing_requests(self):
         url='/my-exam-sessions/'+self.share.token+'?session_year=2026'
         def visible():
