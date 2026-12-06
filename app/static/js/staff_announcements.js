@@ -9,6 +9,7 @@
     const root=dialog.querySelector('[data-staff-announcement-console]');if(!root)return;
     const status=root.querySelector('[data-playback-status]'),message=root.querySelector('[data-playback-message]'),controls=root.querySelector('[data-device-controls]'),list=root.querySelector('[data-playback-list]');
     const device=crypto.randomUUID()+crypto.randomUUID(),audio=window.PathAnnouncementAudio?new window.PathAnnouncementAudio():new Audio();audio.preload='auto';
+    if(!window.PathAnnouncementAudio){audio.setAttribute('playsinline','');audio.hidden=true;document.body?.append(audio);}
     const dock=node('aside',undefined,'announcement-device-dock');dock.hidden=true;docks.append(dock);
     const openAudiences=new Set();
     let safeUntil=0,controlsSignature='',dockButton,dockCopy;

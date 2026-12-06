@@ -3,11 +3,22 @@
   'use strict';
   const Context=window.AudioContext||window.webkitAudioContext;
   if(!Context)return;
+  const navigator=window.navigator;
+  const appleMobile=Boolean(navigator&&(/iP(?:hone|ad|od)/.test(navigator.userAgent||'')||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1)));
+  // Older iOS cannot change Web Audio's ambient/silent-switch routing. Use the
+  // console's native media element fallback on those devices instead.
+  if(appleMobile&&!navigator.audioSession)return;
+  const useMediaPlayback=()=>{
+    if(!navigator?.audioSession)return;
+    navigator.audioSession.type='playback';
+    if(navigator.audioSession.type!=='playback')throw Error('This browser could not enable media audio playback. Please reopen the portal in Safari.');
+  };
   window.PathAnnouncementAudio=class {
     constructor(){this.context=null;this.listeners={};this.buffer=null;this.source=null;this.offset=0;this.startedAt=0;this.wanted=false;this.version=0;this._src='';this.controller=null;}
     addEventListener(name,handler){(this.listeners[name]||=[]).push(handler);}
     emit(name){for(const handler of this.listeners[name]||[])handler();}
     async unlock(){
+      useMediaPlayback();
       this.context ||= new Context();
       // Call resume and start a silent buffer directly within the tap handler.
       const resumed=this.context.resume();
@@ -22,6 +33,7 @@
     load(){}
     removeAttribute(name){if(name==='src')this.src='';}
     async play(){
+      useMediaPlayback();
       if(!this.context||this.context.state!=='running')throw Error('Tap Use this device for playback to enable audio in this browser.');
       this.wanted=true;const version=this.version;
       if(!this.buffer){
