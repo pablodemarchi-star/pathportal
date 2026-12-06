@@ -49,6 +49,38 @@ RECIPIENT_CONFIRMATION = "I confirm that I have read and understood the instruct
 SUPERVISOR_CONFIRMATION = "I confirm that the staff member responsible for returning the exam materials has been notified and has acknowledged understanding of the required procedures and deadlines, as outlined in this section."
 
 
+def last_session_role(record, assignment, assignment_type):
+    """Find the viewer's final confirmed responsibility in the session's year."""
+    from app.models import ExamSession, ExamSessionSupervisorAssignment, ExamSessionExaminerAssignment
+    if (record.format != 'Onsite' or not record.session_date or not assignment
+            or assignment.participation_status != 'Confirmed'):
+        return ''
+    if assignment_type == 'supervisor':
+        label = 'Supervisor'
+    elif assignment_type == 'examiner' and assignment.is_shipment_recipient:
+        label = 'Examiner in charge'
+    else:
+        return ''
+    if assignment.team_member_id:
+        person_field, person_id = 'team_member_id', assignment.team_member_id
+    elif assignment.potential_entry_id:
+        person_field, person_id = 'potential_entry_id', assignment.potential_entry_id
+    else:
+        return ''
+    for model in (ExamSessionSupervisorAssignment, ExamSessionExaminerAssignment):
+        later = model.query.join(ExamSession).filter(
+            getattr(model, person_field) == person_id,
+            model.participation_status == 'Confirmed',
+            ExamSession.session_date > record.session_date,
+            db.extract('year', ExamSession.session_date) == record.session_date.year,
+        )
+        if model is ExamSessionExaminerAssignment:
+            later = later.filter(model.is_shipment_recipient.is_(True))
+        if later.first():
+            return ''
+    return label
+
+
 def report_return_view(record, assignment, share):
     """All Onsite supervisors must acknowledge the configured return procedure."""
     if record.format != 'Onsite':

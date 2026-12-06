@@ -58,6 +58,25 @@ class SharedStaffReportTest(unittest.TestCase):
             self.assertEqual(response.status_code, 200, response.json)
         return self.draft().json
 
+    def test_collection_is_examiner_only_and_required_for_shared_completion(self):
+        self.record.modules='Listening and speaking';db.session.commit()
+        for share,locked in [(self.share,True),(self.examiner_share,False)]:
+            html=self.client.get(f'/my-exam-sessions/{share.token}?session_year=2026').get_data(as_text=True)
+            block=html.split('data-report-block="collection"')[1].split('</li>')[0]
+            self.assertIn('report-role-chip is-examiner',block)
+            self.assertEqual('disabled data-report-role-locked' in block,locked)
+        self.assertEqual(self.draft(changes={'speakers_dice_collected':['1']}).status_code,403)
+        saved=self.complete_answers()
+        self.assertFalse(saved['completion']['examiner'])
+        self.assertFalse(saved['completion']['ready'])
+        self.assertEqual(self.post(shared_report_revision=str(saved['revision']),speakers_dice_collected='1').status_code,400)
+        saved=self.draft(self.examiner_url,changes={'speakers_dice_collected':['1']}).json
+        self.assertTrue(saved['completion']['blocks']['collection'])
+        self.assertTrue(saved['completion']['ready'])
+        response=self.post(shared_report_revision=str(saved['revision']))
+        self.assertEqual(response.status_code,200,response.json)
+        self.assertTrue(m.StaffExamSessionReport.query.one().speakers_dice_collected)
+
     def test_shared_drafts_merge_independent_answers_and_reject_conflicting_answers(self):
         self.assertEqual(self.draft().json['values'], {})
         first = self.draft(self.examiner_url, changes={'schedule_outcome':'There were no delays'})

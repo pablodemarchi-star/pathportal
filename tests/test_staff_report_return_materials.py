@@ -18,6 +18,37 @@ class StaffReportReturnMaterialsTest(unittest.TestCase):
     post = fixtures.StaffSessionReportTest.post
     review_answers = fixtures.StaffSessionReportTest.review_answers
 
+    def test_last_confirmed_session_combines_supervisor_and_recipient_roles_by_year(self):
+        from datetime import date
+        from app.staff_return_materials import last_session_role
+        role=lambda: last_session_role(self.record,self.assignment,'supervisor')
+        self.assertEqual(role(),'Supervisor')
+        later=m.ExamSession(exam_session_name='Later session',category='Path School',status='Pending',session_date=date(2026,12,1),shifts='Morning',modules='Reading and writing',format='Onsite')
+        db.session.add(later);db.session.flush()
+        examiner=m.ExamSessionExaminerAssignment(exam_session_id=later.id,team_member_id=self.person.id,participation_status='Confirmed',is_shipment_recipient=False)
+        db.session.add(examiner);db.session.commit()
+        self.assertEqual(role(),'Supervisor')
+        examiner.is_shipment_recipient=True;db.session.commit()
+        self.assertEqual(role(),'')
+        self.assertEqual(last_session_role(later,examiner,'examiner'),'Examiner in charge')
+        examiner.participation_status='Pending';db.session.commit()
+        self.assertEqual(role(),'Supervisor')
+        examiner.participation_status='Confirmed';later.session_date=date(2027,1,1);db.session.commit()
+        self.assertEqual(role(),'Supervisor')
+        later.session_date=date(2026,12,1);examiner.is_shipment_recipient=False
+        supervisor=m.ExamSessionSupervisorAssignment(exam_session_id=later.id,team_member_id=self.person.id,participation_status='Confirmed')
+        db.session.add(supervisor);db.session.commit()
+        self.assertEqual(role(),'')
+        supervisor.participation_status='Declined';db.session.commit()
+        self.assertEqual(role(),'Supervisor')
+
+    def test_last_session_notice_renders_before_instructions_without_listening_module(self):
+        self.record.modules='Reading and writing';db.session.commit()
+        html,section=self.page()
+        self.assertIn('last session as Supervisor',html)
+        self.assertIn('all speakers and dice provided by Path Examinations',html)
+        self.assertLess(html.index('last session as Supervisor'),html.index('data-report-return-confirmed'))
+
     def control(self):
         return m.ExamSessionSinapsisControl.query.filter_by(exam_session_id=self.record.id).one()
 

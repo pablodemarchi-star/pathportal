@@ -4,7 +4,7 @@ from app.models import ExamSessionExaminerAssignment
 
 SUPERVISOR_FIELDS = {'absent_candidates_checked', 'submitted_candidates_checked', 'session_completed_checked',
                      'centre_feedback_confirmed', 'recordings_reminder_confirmed', 'return_materials_verified', 'return_package_reviewed'}
-EXAMINER_FIELDS = {'schedule_outcome', 'reasons', 'facilities_outcome', 'facilities_comments', 'return_verification',
+EXAMINER_FIELDS = {'speakers_dice_collected', 'schedule_outcome', 'reasons', 'facilities_outcome', 'facilities_comments', 'return_verification',
                    'emergency_pack_outcome', 'emergency_pack_reasons', 'marketing_confirmed', 'optional_comments',
                    'return_instructions_confirmed', '_return_instructions_version'}
 RETURN_STEPS = ['submitted_papers', 'submitted_packages', 'absent_packages', 'sealing', 'labelling', 'institutional_verification']
@@ -56,7 +56,7 @@ def return_view(record, share):
 
 
 def completion(record, values, submission, share):
-    from app.routes import staff_report_feedback_submitted, staff_report_recordings_required
+    from app.routes import staff_report_feedback_submitted, staff_report_recordings_required, staff_report_collection_required
     from app.staff_report_media import media_for_submission, session_pictures_folder
     from app.staff_report_review import validate_assessments
     form = form_values(values)
@@ -82,9 +82,10 @@ def completion(record, values, submission, share):
         media=bool(session_pictures_folder(record) and media_for_submission(record, submission) and checked('marketing_confirmed')),
         feedback=bool(staff_report_feedback_submitted(record) and checked('centre_feedback_confirmed') and (not staff_report_recordings_required(record) or checked('recordings_reminder_confirmed'))),
         return_materials=bool(examiner(record) and return_info['complete'] and checked('return_instructions_confirmed') and form.get('return_instructions_version') == return_info['version']),
+        collection=not staff_report_collection_required(record) or checked('speakers_dice_collected'),
         return_materials_verification=checked('return_materials_verified'),
         comments=len(form.get('optional_comments', '')) <= 10000,
     )
-    examiner_complete = all(blocks[key] for key in ('schedule', 'facilities', 'materials', 'emergency', 'review', 'media', 'return_materials', 'comments'))
+    examiner_complete = all(blocks[key] for key in ('schedule', 'facilities', 'materials', 'emergency', 'review', 'media', 'return_materials', 'comments', 'collection'))
     supervisor_complete = blocks['attendance'] and blocks['feedback'] and blocks['return_materials_verification'] and blocks['package_review']
     return dict(blocks=blocks, examiner=examiner_complete, supervisor=supervisor_complete, ready=examiner_complete and supervisor_complete)

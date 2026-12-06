@@ -1155,6 +1155,7 @@ class StaffExamSessionReport(db.Model):
     staff_assessments = db.Column(db.Text, nullable=False, default="[]", server_default="[]")
     marketing_confirmed = db.Column(db.Boolean, nullable=False, default=False, server_default=db.false())
     marketing_media = db.Column(db.Text, nullable=False, default="[]", server_default="[]")
+    speakers_dice_collected = db.Column(db.Boolean, nullable=False, default=False, server_default=db.false())
     centre_feedback_confirmed = db.Column(db.Boolean, nullable=False, default=False, server_default=db.false())
     recordings_reminder_confirmed = db.Column(db.Boolean, nullable=False, default=False, server_default=db.false())
     optional_comments = db.Column(db.Text, nullable=False, default="", server_default="")

@@ -197,6 +197,15 @@
                 </fieldset>
               </li>
               {% endif %}
+              {% if detail.end_checks.report_collection_required %}
+              <li data-report-stage="checks"{% if shared_role %} data-report-owner="examiner" data-report-block="collection"{% endif %}>
+                {% if shared_role %}<div class="report-owner-heading"><span class="report-role-chip is-examiner">Examiner</span>{% if shared_role != 'examiner' %}<small>To be completed by the Examiner</small>{% endif %}<span class="report-block-status" data-report-block-status></span></div>{% endif %}
+                <fieldset class="report-owned-fields"{% if shared_role and shared_role != 'examiner' %} disabled data-report-role-locked{% endif %}>
+                  <b class="staff-report-check-title">Collection of speakers and dice</b>
+                  <label class="staff-session-report-checkbox"><input type="checkbox" name="speakers_dice_collected" value="1" required><span>I confirm that I have collected <strong>all speakers and dice</strong> from the examiners at the end of this exam session.</span></label>
+                </fieldset>
+              </li>
+              {% endif %}
               {% if detail.format == 'Onsite' %}
               {% include 'pre_session_control_tower/_staff_report_return_materials.html' %}
               {% endif %}

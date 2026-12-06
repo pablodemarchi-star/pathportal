@@ -20736,6 +20736,20 @@ def staff_portal_speaking_record_url(record, role, person_ref):
     return "https://drive.google.com/file/d/" + document.file_id + "/view" if document and document.file_id else ""
 
 
+def staff_report_collection_required(record):
+    if record.format != 'Onsite':
+        return False
+    if 'listening and speaking' in {module.lower() for module in record.modules_list()}:
+        return True
+    latest_month = db.session.query(db.func.max(ExamSessionMonthlyRegistration.month)).filter_by(exam_session_id=record.id).scalar()
+    return latest_month is not None and ExamSessionMonthlyRegistration.query.filter(
+        ExamSessionMonthlyRegistration.exam_session_id == record.id,
+        ExamSessionMonthlyRegistration.month == latest_month,
+        db.func.lower(ExamSessionMonthlyRegistration.module) == 'listening and speaking',
+        ExamSessionMonthlyRegistration.registration_number > 0,
+    ).first() is not None
+
+
 def staff_report_recordings_required(record):
     if record.format in {"Online", "Online at exam centre"}:
         return bool({module.lower() for module in record.modules_list()} & {"speaking", "listening and speaking"})
@@ -20885,6 +20899,9 @@ def submit_staff_session_report(token, submission_id, _editing=None):
         if shared_roles:
             return_acknowledgement['context']['supervisor_return_verified'] = True
             return_acknowledgement['context']['supervisor_return_package_reviewed'] = True
+    collection_required = staff_report_collection_required(record) and _editing is None
+    if collection_required and report_form.get('speakers_dice_collected') != '1':
+        return jsonify(ok=False, error="Please confirm the collection of all speakers and dice from the examiners."), 400
     recordings_required = staff_report_recordings_required(record)
     recordings_confirmed = report_form.get("recordings_reminder_confirmed") == "1"
     if recordings_required and not recordings_confirmed:
@@ -20909,6 +20926,7 @@ def submit_staff_session_report(token, submission_id, _editing=None):
         values = dict(submission_id=submission.id, exam_session_id=record.id,
                                         author_name=person.full_name if person else "", author_person_ref=person_ref, schedule_outcome=outcome,
                                         optional_comments=optional_comments, important_considerations=json.dumps(considerations), module_comments=module_comments, it_issues=it_issues, it_absences=json.dumps(it_absences), component_completion=component_completion, component_absences=json.dumps(component_absences),
+                                        speakers_dice_collected=(report_form.get("speakers_dice_collected") == "1" if collection_required else bool(_editing and _editing.speakers_dice_collected)),
                                         centre_feedback_confirmed=feedback_required,
                                         recordings_reminder_confirmed=recordings_required and recordings_confirmed,
                                         marketing_confirmed=not online, marketing_media=json.dumps([item.file_id for item in media]),
@@ -20970,7 +20988,7 @@ def staff_end_checks_view(record, role, status, submission, share):
     from app.post_attendance import EXAMS
     from app.staff_report_components import it_module_options
     from app.staff_report_media import media_view, report_for_session
-    from app.staff_return_materials import report_return_view
+    from app.staff_return_materials import report_return_view, last_session_role
     if status != "Confirmed":
         return {}
     saved = submission.end_checks
@@ -21011,6 +21029,8 @@ def staff_end_checks_view(record, role, status, submission, share):
         "institutional_feedback_submitted": record.format in {"Online", "Online at exam centre"} or staff_report_feedback_submitted(record),
         "feedback_status_url": url_for("staff.staff_report_feedback_status", token=share.token, submission_id=submission.id),
         "return_materials": (shared_return_view(record, share) if shared_roles else report_return_view(record, assignment, share)) if report_eligible else None,
+        "last_session_role": last_session_role(record, assignment, submission.assignment_type) if report_eligible else '',
+        "report_collection_required": staff_report_collection_required(record) and not report_for_session(record),
         "report_recordings_required": staff_report_recordings_required(record),
         "assessment_roster": (shared_roster(record) if shared_roles else assessment_roster(record)) if report_eligible else [],
         "assessment_criteria": assessment_criteria(record),

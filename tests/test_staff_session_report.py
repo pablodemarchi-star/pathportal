@@ -48,7 +48,7 @@ class StaffSessionReportTest(unittest.TestCase):
         db.session.remove(); db.drop_all(); self.context.pop()
 
     def post(self, **values):
-        data = dict(csrf_token='test', schedule_outcome='There were no delays', absent_candidates_checked='1', submitted_candidates_checked='1', facilities_outcome='Satisfactory', emergency_pack_outcome='No, it was not needed', marketing_confirmed='1', centre_feedback_confirmed='1')
+        data = dict(csrf_token='test', speakers_dice_collected='1', schedule_outcome='There were no delays', absent_candidates_checked='1', submitted_candidates_checked='1', facilities_outcome='Satisfactory', emergency_pack_outcome='No, it was not needed', marketing_confirmed='1', centre_feedback_confirmed='1')
         data['return_verification'] = ['submitted_papers', 'submitted_packages', 'absent_packages', 'sealing', 'labelling', 'institutional_verification']
         from app.routes import staff_report_online_attendance_fields, staff_report_module_sections
         for field in staff_report_online_attendance_fields(self.record):
@@ -74,6 +74,38 @@ class StaffSessionReportTest(unittest.TestCase):
         data.update(values)
         with patch('app.routes.staff_report_available', return_value=True), patch('app.routes.staff_report_feedback_submitted', return_value=feedback_submitted):
             return self.client.post(self.url, data=data)
+
+    def test_collection_only_for_onsite_listening_speaking_configuration_or_candidates(self):
+        from app.routes import staff_report_collection_required
+        for module in ['Speaking', 'Reading and writing']:
+            self.record.modules=module
+            self.assertFalse(staff_report_collection_required(self.record))
+        self.record.modules='Listening and speaking'
+        self.assertTrue(staff_report_collection_required(self.record))
+        for format in ['Online', 'Online at exam centre']:
+            self.record.format=format
+            self.assertFalse(staff_report_collection_required(self.record))
+        self.record.format='Onsite';self.record.modules='Speaking'
+        db.session.add(m.ExamSessionMonthlyRegistration(exam_session_id=self.record.id,month=11,module='Listening and speaking',registration_number=2))
+        db.session.commit()
+        self.assertTrue(staff_report_collection_required(self.record))
+        db.session.add(m.ExamSessionMonthlyRegistration(exam_session_id=self.record.id,month=12,module='Listening and speaking',registration_number=0))
+        db.session.commit()
+        self.assertFalse(staff_report_collection_required(self.record))
+
+    def test_collection_required_to_submit_and_preserves_submitted_report(self):
+        url=f'/my-exam-sessions/{self.share.token}?session_year=2026'
+        self.assertNotIn('name="speakers_dice_collected"',self.client.get(url).get_data(as_text=True))
+        self.record.modules='Listening and speaking';db.session.commit()
+        html=self.client.get(url).get_data(as_text=True)
+        self.assertIn('name="speakers_dice_collected" value="1" required',html)
+        self.assertLess(html.index('Exam centre feedback</b>'),html.index('Collection of speakers and dice'))
+        self.assertEqual(self.post(speakers_dice_collected='').status_code,400)
+        self.assertEqual(self.post(speakers_dice_collected='1').status_code,200)
+        report=m.StaffExamSessionReport.query.one()
+        self.assertTrue(report.speakers_dice_collected)
+        self.assertEqual(self.post(speakers_dice_collected='').status_code,409)
+        self.assertTrue(m.StaffExamSessionReport.query.one().speakers_dice_collected)
 
     def test_midnight_boundaries_in_gmt_minus_three(self):
         for instant, expected in [('2026-11-13T02:59:59+00:00', False), ('2026-11-13T03:00:00+00:00', True),

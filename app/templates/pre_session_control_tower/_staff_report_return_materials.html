@@ -9,6 +9,9 @@
   <p class="staff-report-return-warning" role="alert" data-report-return-blocked>{{ report_return.error }}</p>
   {% endif %}
   {% set return_info = report_return.info %}
+  {% if detail.end_checks.last_session_role %}
+  <div class="staff-report-return-warning" role="note">As this is your <strong>last session as {{ detail.end_checks.last_session_role }}</strong>, please ensure that <strong>all speakers and dice provided by Path Examinations are included in the return package shipment</strong>.</div>
+  {% endif %}
   {% set return_dialog_id = 'report-return-instructions-' ~ detail.end_checks.session_report_url|replace('/', '-') %}
   {% with show_package_dimensions=false %}
     {% include 'pre_session_control_tower/_staff_return_configuration.html' %}
