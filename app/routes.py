@@ -2670,6 +2670,10 @@ def delete_exam_session_dependencies(session_id):
     ExamSessionPenControl.query.filter_by(exam_session_id=session_id).delete(synchronize_session=False)
     db.session.flush()
     from app.models import ExamRecordsControl, ExaminerSpeakingRecord, BeyondSetupControl, RWMarkingRecord, SpeakingRecordsSetup, ListeningRecordsSetup, ListeningMarkingRecord
+    from app.exam_records import discard_file
+    for document_model in (ExaminerSpeakingRecord, RWMarkingRecord, ListeningMarkingRecord):
+        for document in document_model.query.filter_by(exam_session_id=session_id).all():
+            discard_file(document.file_id)
     ListeningRecordsSetup.query.filter_by(exam_session_id=session_id).delete(synchronize_session=False)
     ListeningMarkingRecord.query.filter_by(exam_session_id=session_id).delete(synchronize_session=False)
     SpeakingRecordsSetup.query.filter_by(exam_session_id=session_id).delete(synchronize_session=False)

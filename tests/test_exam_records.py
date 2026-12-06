@@ -15,7 +15,14 @@ class ExamRecordsTest(unittest.TestCase):
     tearDownBase = drive.GoogleDriveTest.tearDownBase
     tearDown = drive.GoogleDriveTest.tearDown
     api = drive.GoogleDriveTest.api
-    http = drive.GoogleDriveTest.http
+    def http(self, req, timeout=None):
+        if req.get_method()=='PATCH':
+            from urllib.parse import urlsplit
+            ident=urlsplit(req.full_url).path.rsplit('/',1)[-1]
+            self.trashed.append(ident)
+            payload=json.loads(req.data)
+            return drive.FakeResponse(json.dumps(dict(id=ident,trashed=payload['trashed'])).encode())
+        return drive.GoogleDriveTest.http(self,req,timeout=timeout)
 
     def setUp(self):
         drive.GoogleDriveTest.setUp(self)
@@ -122,10 +129,52 @@ class ExamRecordsTest(unittest.TestCase):
         self.assertEqual(state(self.record)['count'], 1)
         self.assertTrue(state(self.record)['started'])
         self.assertEqual(self.speaking(3).status_code, 200)
+        old_file_id=document.file_id
         self.assertEqual(self.upload(previous=document.file_id).status_code, 200)
+        self.assertIn(old_file_id,self.trashed)
         self.assertEqual(ExaminerSpeakingRecord.query.count(), 1)
         self.assertEqual(state(self.record)['speaking']['count'], 2)
         self.assertEqual(self.upload(previous='stale').status_code, 409)
+
+    def test_failed_drive_trash_keeps_original_and_discards_new_upload(self):
+        from app.google_drive import DriveStorageError
+        self.assertEqual(self.upload().status_code,200)
+        old=ExaminerSpeakingRecord.query.one().file_id
+        with patch('app.exam_records.set_document_trashed') as trash:
+            trash.side_effect=lambda ident,trashed=True: (_ for _ in ()).throw(DriveStorageError('Drive unavailable')) if trashed else None
+            response=self.upload(previous=old)
+        self.assertEqual(response.status_code,503)
+        self.assertEqual(ExaminerSpeakingRecord.query.one().file_id,old)
+        self.assertEqual(ExaminerSpeakingRecord.query.count(),1)
+        trash.assert_any_call(old)
+        trash.assert_any_call(old,False)
+        self.assertIn('uploaded-file-0000000002',self.trashed)
+
+    def test_database_failure_restores_previous_drive_file(self):
+        self.assertEqual(self.upload().status_code,200)
+        old=ExaminerSpeakingRecord.query.one().file_id
+        self.app.config['PROPAGATE_EXCEPTIONS']=False
+        with patch.object(db.session,'commit',side_effect=RuntimeError('Database unavailable')):
+            response=self.upload(previous=old)
+        self.assertEqual(response.status_code,500)
+        self.assertEqual(ExaminerSpeakingRecord.query.one().file_id,old)
+        changes=[(call.args[0].full_url,json.loads(call.args[0].data)) for call in self.http.call_args_list if call.args[0].get_method()=='PATCH']
+        self.assertTrue(any(old in url and body['trashed'] is True for url,body in changes))
+        self.assertTrue(any(old in url and body['trashed'] is False for url,body in changes))
+        self.assertIn('uploaded-file-0000000002',self.trashed)
+
+    def test_session_deletion_trashes_all_three_record_types(self):
+        from app.models import RWMarkingRecord,ListeningMarkingRecord
+        from app.routes import delete_exam_session_dependencies
+        self.assertEqual(self.upload().status_code,200)
+        self.complete_beyond_five();self.assertEqual(self.rw_upload().status_code,200)
+        for step in range(1,6):self.assertEqual(self.listening(step).status_code,200)
+        self.assertEqual(self.listening_upload().status_code,200)
+        models=(ExaminerSpeakingRecord,RWMarkingRecord,ListeningMarkingRecord)
+        ids={model.query.one().file_id for model in models}
+        delete_exam_session_dependencies(self.record.id);db.session.commit()
+        self.assertTrue(ids.issubset(set(self.trashed)))
+        self.assertTrue(all(model.query.count()==0 for model in models))
 
     def test_speaking_steps_require_files_and_cascade(self):
         self.assertEqual(self.speaking(2).status_code, 409)
@@ -282,6 +331,7 @@ class ExamRecordsTest(unittest.TestCase):
         self.assertEqual(self.rw_upload(previous=old_id, filename='replacement.xls').status_code, 200)
         self.assertEqual(RWMarkingRecord.query.count(), 1)
         self.assertNotEqual(document.file_id, old_id)
+        self.assertIn(old_id,self.trashed)
         self.assertEqual(document.filename, 'RW marking record - B2 Online - 15-12-2026.xls')
         self.assertEqual(state(self.record)['beyond']['count'], 5)
         self.assertEqual(self.rw_upload(previous=old_id).status_code, 409)
@@ -415,6 +465,7 @@ class ExamRecordsTest(unittest.TestCase):
         self.assertEqual(self.listening(6).status_code, 200)
         old_file = document.file_id
         self.assertEqual(self.listening_upload(previous=old_file).status_code, 200)
+        self.assertIn(old_file,self.trashed)
         self.assertEqual(ListeningMarkingRecord.query.count(), 1)
         self.assertEqual(state(self.record)['listening']['count'], 5)
         self.assertEqual(state(self.record)['beyond']['count'], 6)

@@ -8,16 +8,38 @@ import hashlib
 import json
 import re
 
-from flask import Blueprint, abort, current_app, jsonify, request, session, send_file
+from flask import Blueprint, abort, current_app, jsonify, request, session, send_file, g, has_app_context
 from sqlalchemy import event, inspect
 from sqlalchemy.orm import Session
 from app import db, login_required, validate_csrf
 from app.models import (ExamSession, ExamRecordsControl, ExaminerSpeakingRecord, BeyondSetupControl, RWMarkingRecord, SpeakingRecordsSetup,
     ListeningRecordsSetup, ListeningMarkingRecord, ExamSessionScheduleWorkflow, ExamSessionSupervisorAssignment,
     ExamSessionExaminerAssignment, ExamSessionInternAssignment, ExamSessionStaffingControl)
-from app.google_drive import DriveStorageError, folder_metadata, upload_document
+from app.google_drive import DriveStorageError, folder_metadata, upload_document, set_document_trashed
 
 exam_records_bp = Blueprint('exam_records', __name__)
+
+
+def discard_file(file_id):
+    if not file_id:return
+    if not hasattr(g,'_staged_exam_record_trash'):g._staged_exam_record_trash=[]
+    if file_id in g._staged_exam_record_trash:return
+    # Record attempts too: a timeout may happen after Drive applied the PATCH.
+    g._staged_exam_record_trash.append(file_id)
+    try:set_document_trashed(file_id)
+    except DriveStorageError as exc:
+        raise DriveStorageError('The previous exam record could not be moved to Drive trash. The original record has been kept; please retry.') from exc
+
+
+def restore_discarded_files():
+    for file_id in reversed(g.pop('_staged_exam_record_trash',[])):
+        try:set_document_trashed(file_id,False)
+        except Exception:current_app.logger.exception('Could not restore an exam record after a failed change: %s',file_id)
+
+
+@event.listens_for(Session,'after_commit')
+def files_committed(unit):
+    if has_app_context() and unit is db.session():g.pop('_staged_exam_record_trash',None)
 
 
 @dataclass
@@ -231,6 +253,7 @@ def update(session_id):
         if (not rw_upload and not person) or len(files) != 1 or not files[0].filename:
             return jsonify(ok=False, error='Select exactly one Excel file.' if rw_upload else 'Select one file for a confirmed Examiner.'), 400
         previous = current[kind]['document'] if rw_upload else person['document']
+        previous_file_id = previous.file_id if previous else ''
         if request.form.get('previous_file_id', '') != (previous.file_id if previous else ''):
             return jsonify(ok=False, error='This record has changed. Reload the page before replacing it.'), 409
         folder_url = urlsplit(record.digitalised_exams_url or '')
@@ -249,6 +272,8 @@ def update(session_id):
             folder_metadata(match[1])
             target = RWMarkingRecordTarget(session_id, previous, kind) if rw_upload else ExamRecordTarget(session_id, person['ref'], previous)
             upload_document(upload, target, SimpleNamespace(folder_id=match[1]))
+            if previous_file_id and previous_file_id != target.document.file_id:
+                discard_file(previous_file_id)
             control.started = True
             if rw_upload:
                 setup = db.session.get(setup_model, session_id)
