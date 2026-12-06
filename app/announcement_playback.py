@@ -152,7 +152,10 @@ def playback(token,session_id):
         if not 16<=len(command)<=100:abort(400)
         if key not in {item.id for item in available(record,share)}:abort(403)
         if command in data.get('requests',[]):return jsonify(ok=True,**snapshot(record,share))
-        if data.get('status') not in {'idle','paused'}:abort(409,description='An announcement is currently loading or playing. Please wait until it finishes or is stopped.')
+        if data.get('status') not in {'idle','paused'}:
+            status=data.get('status')
+            message='An announcement is loading on the playback device. Please wait.' if status=='loading' else 'Please wait until it finishes or is stopped.'
+            return jsonify(ok=False,error=message,playback_status=status),409
         data.update(status='loading',current=key,command=command,error='',requests=(data.get('requests',[])+[command])[-30:])
     elif action in {'heartbeat','release','pause','resume','stop','started','ended','failed'}:
         check_device(data)

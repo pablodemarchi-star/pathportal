@@ -12,16 +12,16 @@
     if(!window.PathAnnouncementAudio){audio.setAttribute('playsinline','');audio.hidden=true;document.body?.append(audio);}
     const dock=node('aside',undefined,'announcement-device-dock');dock.hidden=true;docks.append(dock);
     const openAudiences=new Set();
-    let safeUntil=0,controlsSignature='',dockButton,dockCopy;
+    let safeUntil=0,controlsSignature='',dockButton,dockCopy,noticeStatus='';
     let state,active=false,busy=false,loading=false,reconnecting=false,playingCommand='',watchdog,signature='',generation=0,transition=false;
     const url=root.dataset.api+'?device='+encodeURIComponent(device);
-    const say=text=>{message.textContent=text;};
+    const say=(text,playbackStatus='')=>{message.textContent=text;noticeStatus=playbackStatus;};
     const button=(text,handler,cls='announcement-control')=>{const item=node('button',text,cls);item.type='button';item.disabled=busy;item.addEventListener('click',handler);return item;};
     const halt=()=>{generation++;audio.pause();audio.removeAttribute('src');audio.load();playingCommand='';transition=false;};
     const lost=text=>{halt();clearTimeout(watchdog);active=false;signature='';say(text||'The playback device disconnected. Activate it again before continuing.');if(state){state.own_device=false;state.online=false;state.status='offline';paint();}};
-    const request=async(options={})=>{const controller=typeof AbortController==='function'?new AbortController():null;const timeout=controller?setTimeout(()=>controller.abort(),8000):null;try{const response=await fetch(url,{cache:'no-store',...options,...(controller?{signal:controller.signal}:{})});const result=await response.json();if(!response.ok||!result.ok){const error=Error(result.error||'Session audio is unavailable. Check your connection.');error.status=response.status;throw error;}return result;}finally{if(timeout)clearTimeout(timeout);}};
+    const request=async(options={})=>{const controller=typeof AbortController==='function'?new AbortController():null;const timeout=controller?setTimeout(()=>controller.abort(),8000):null;try{const response=await fetch(url,{cache:'no-store',...options,...(controller?{signal:controller.signal}:{})});const result=await response.json();if(!response.ok||!result.ok){const error=Error(result.error||'Session audio is unavailable. Check your connection.');error.status=response.status;error.playbackStatus=result.playback_status||'';throw error;}return result;}finally{if(timeout)clearTimeout(timeout);}};
     const post=async(action,fields={})=>{const sentAt=Date.now();const body=new FormData();body.set('csrf_token',root.dataset.csrf);body.set('device',device);body.set('action',action);for(const [key,value]of Object.entries(fields)){if(Array.isArray(value))value.forEach(item=>body.append(key,item));else body.set(key,value);}const result=await request({method:'POST',body});if(action==='heartbeat'||action==='claim')safeUntil=sentAt+20000;accept(result);return result;};
-    const task=async fn=>{if(busy)return;busy=true;say('');paint();try{await fn();}catch(error){say(error.message);}finally{busy=false;signature='';paint();}};
+    const task=async fn=>{if(busy)return;busy=true;say('');paint();try{await fn();}catch(error){say(error.message,error.playbackStatus||'');}finally{busy=false;signature='';paint();}};
     const observedPlayback=()=>{
       if(audio.interrupted){audio.pause();return 'failed';}
       if(transition)return 'loading';
@@ -33,11 +33,12 @@
     const playRequest=item=>task(async()=>{
       if(active)await heartbeat();else accept(await request());
       if(!state.online)throw Error('The playback device is disconnected.');
-      if(state.status==='loading')throw Error('An announcement is loading on the playback device. Please wait.');
-      if(!['idle','paused'].includes(state.status))throw Error('An announcement is currently playing. Please wait until it finishes or is stopped.');
+      if(state.status==='loading')throw Object.assign(Error('An announcement is loading on the playback device. Please wait.'),{playbackStatus:'loading'});
+      if(!['idle','paused'].includes(state.status))throw Object.assign(Error('Please wait until it finishes or is stopped.'),{playbackStatus:'playing'});
       await post('play',{id:item.id,command:crypto.randomUUID()});
     });
     const accept=result=>{if(state&&result.revision<state.revision)return;state=result;
+      if(noticeStatus&&state.status!==noticeStatus)say('');
       if(active&&!state.own_device){lost('This device is no longer active. Playback has stopped.');return;}
       if(active){if(safeUntil<=Date.now()){lost('The connection was lost. Activate the device again.');return;}clearTimeout(watchdog);watchdog=setTimeout(()=>lost('The connection was lost. Playback has stopped for safety. Activate the device again.'),safeUntil-Date.now());}
       paint();sync();
@@ -76,7 +77,8 @@
       const occupied=['loading','playing','paused'].includes(state.status);
       status.className='announcement-device-status '+(state.online?'is-connected':'is-offline');status.replaceChildren(node('span',state.online?'● Connected':'○ Disconnected','announcement-connection-chip'),node('strong',state.owner_name?'Playback: '+state.owner_name:'Playback responsible person not assigned'));
       status.append(node('p',occupied?(state.status==='paused'?'Paused: ':state.status==='loading'?'Loading audio: ':'Now playing: ')+state.current_title:'All session audio plays on the designated device.'));
-      if(occupied)status.append(node('small',state.status==='paused'?'You can start another announcement. It will replace this paused audio.':'Other announcements cannot start until this audio finishes or is stopped.'));
+      if(state.status==='playing')status.append(node('small','An announcement is currently playing.'));
+      else if(state.status==='loading')status.append(node('small','An announcement is loading.'));
       if(state.error&&!message.textContent)say(state.error);
       dock.hidden=!active||!state.own_device||dialog.open;if(!dockButton){dockCopy=node('small');dockButton=button('Open audio controls',()=>open(opener));dock.append(node('strong','● Playback device connected'),dockCopy,dockButton);}dockCopy.textContent=state.session_name||state.owner_name;
       const controlKey=JSON.stringify([state.responsible,active,state.own_device,state.online,state.handover_wait>0,state.status==='paused',occupied,busy]);
