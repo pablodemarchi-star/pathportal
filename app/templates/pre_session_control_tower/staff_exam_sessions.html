@@ -11,8 +11,9 @@
 </head>
 <body>
 <script defer src="{{ url_for('static', filename='js/staff_session_dates.js', v='20261125-1') }}"></script>
-<link rel="stylesheet" href="{{ url_for('static', filename='css/announcements.css', v='20261206-playback-2') }}">
-<script defer src="{{ url_for('static', filename='js/staff_announcements.js', v='20261206-playback-2') }}"></script>
+<link rel="stylesheet" href="{{ url_for('static', filename='css/announcements.css', v='20261206-mobile-3') }}">
+<script defer src="{{ url_for('static', filename='js/announcement_audio.js', v='20261206-mobile-3') }}"></script>
+<script defer src="{{ url_for('static', filename='js/staff_announcements.js', v='20261206-mobile-3') }}"></script>
 {% for exam_session in (confirmed_regular_sessions + confirmed_remote_sessions)|unique(attribute='id') %}
 {% set announcements_detail = session_details[exam_session.id]|selectattr('announcements')|first %}
 {% if announcements_detail %}

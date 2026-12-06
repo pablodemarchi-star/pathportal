@@ -9,7 +9,7 @@ from app import db, login_required, validate_csrf
 from app import models as m
 
 bp=Blueprint('announcement_playback',__name__)
-LEASE_SECONDS=12
+LEASE_SECONDS=30
 
 
 def roster(record):
@@ -84,10 +84,10 @@ def snapshot(record,share):
     visible=available(record,share)
     current_visible=bool(current and current.id in {item.id for item in visible})
     own_device=bool(responsible and online and data.get('device')==hashlib.sha256((request.form.get('device','') or request.args.get('device','')).encode()).hexdigest())
-    return dict(revision=row.revision if row else 0,owner_name=owner['name'] if owner else '',owner_ref=owner['ref'] if owner else '',responsible=responsible,
+    return dict(session_name=record.exam_session_name,revision=row.revision if row else 0,owner_name=owner['name'] if owner else '',owner_ref=owner['ref'] if owner else '',responsible=responsible,
         online=online,own_device=own_device,status=data.get('status','idle') if online else 'offline',
         current_id=current.id if current_visible else '',current_title=current.title if current_visible else 'Another announcement' if current else '',command=data.get('command','') if responsible else '',
-        handover_wait=max(0,math.ceil(data.get('handover_after',0)-now())),error=data.get('error',''),people=people if responsible else [],permissions=data.get('permissions',{}) if responsible else {},
+        permissions_revision=data.get('permissions_revision',0),handover_wait=max(0,math.ceil(data.get('handover_after',0)-now())),error=data.get('error',''),people=people if responsible else [],permissions=data.get('permissions',{}) if responsible else {},
         announcements=[dict(id=item.id,title=item.title, audio_url=url_for('announcements.staff_audio',token=share.token,session_id=record.id,announcement_id=item.id) if responsible else '') for item in visible])
 
 
@@ -116,7 +116,7 @@ def management(session_id):
         if ref and ref not in {person['ref'] for person in roster(record)}:abort(400,description='Choose a confirmed staff member assigned to this session.')
         if ref!=data.get('owner',''):
             handover_after=data.get('expires',0) if live(data) else data.get('handover_after',0)
-            data.update(owner=ref,device='',expires=0,status='idle',current='',command='',permissions={},handover_after=handover_after)
+            data.update(owner=ref,device='',expires=0,status='idle',current='',command='',permissions={},permissions_revision=data.get('permissions_revision',0)+1,handover_after=handover_after)
             if row is None:row=m.SessionAnnouncementPlayback(exam_session_id=record.id);db.session.add(row)
             row.data=json.dumps(data);db.session.commit()
     from app.routes import user_can_edit,logistics_actions_are_blocked
@@ -140,11 +140,12 @@ def playback(token,session_id):
         data.update(status='idle',current='',command='',error='')
         data.update(device=token_hash,expires=now()+LEASE_SECONDS)
     elif action=='permissions':
-        if request.form.get('revision')!=str(row.revision if row else 0):abort(409,description='Announcements changed. Review the latest permissions before saving again.')
+        if request.form.get('revision')!=str(data.get('permissions_revision',0)):abort(409,description='Announcements changed. Review the latest permissions before saving again.')
         key=request.form.get('id');refs=request.form.getlist('staff')
         if not m.ExamSessionAnnouncement.query.filter_by(id=key,exam_session_id=record.id).first():abort(404)
         if not set(refs)<={person['ref'] for person in roster(record)}:abort(400)
         data.setdefault('permissions',{})[key]=sorted(set(refs))
+        data['permissions_revision']=data.get('permissions_revision',0)+1
     elif action=='play':
         if not live(data) or not any(person['ref']==data.get('owner') for person in roster(record)):abort(409,description='The playback device is disconnected. Please contact the playback responsible person.')
         key=request.form.get('id');command=request.form.get('command','')

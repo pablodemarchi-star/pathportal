@@ -34,7 +34,7 @@ class AnnouncementPlaybackTest(unittest.TestCase):
 
     def state(self):return self.client.get(self.base+'?device='+self.device).json
 
-    def permit(self):return self.command('permissions',id=self.audio.id,revision=self.state()['revision'],staff=[str(self.other.id)])
+    def permit(self):return self.command('permissions',id=self.audio.id,revision=self.state()['permissions_revision'],staff=[str(self.other.id)])
 
     def test_confirmed_owner_controls_visibility_and_only_one_device_can_claim(self):
         self.assertEqual(self.client.get(self.other_base).status_code,404)
@@ -101,7 +101,7 @@ class AnnouncementPlaybackTest(unittest.TestCase):
         self.command('claim');self.permit()
         self.assertEqual(self.command('permissions',id=self.audio.id,revision='0',staff=[str(self.other.id)]).status_code,409)
         self.assertEqual(self.client.post(self.base,data=dict(action='stop',device=self.device)).status_code,403)
-        self.assertEqual(self.command('permissions',id=self.audio.id,revision=self.state()['revision'],staff=[]).status_code,200)
+        self.assertEqual(self.command('permissions',id=self.audio.id,revision=self.state()['permissions_revision'],staff=[]).status_code,200)
         self.assertEqual(self.command('play',other=True,id=self.audio.id,command='command-000000000001').status_code,404)
         public=self.app.test_client()
         self.assertEqual(public.post(self.management,data={}).status_code,302)
@@ -111,3 +111,20 @@ class AnnouncementPlaybackTest(unittest.TestCase):
             self.assertFalse(self.client.get(self.management).json['can_edit'])
             response=self.client.post(self.management,data=dict(csrf_token='test',revision=self.state()['revision'],owner_ref=str(self.other.id)))
             self.assertEqual(response.status_code,403)
+
+    def test_heartbeats_do_not_conflict_with_staff_permissions(self):
+        self.command('claim')
+        revision=self.state()['permissions_revision']
+        self.assertEqual(self.command('heartbeat').status_code,200)
+        response=self.command('permissions',id=self.audio.id,revision=revision,staff=[str(self.other.id)])
+        self.assertEqual(response.status_code,200)
+        self.assertEqual(self.client.get(self.other_base).status_code,200)
+
+    def test_device_lease_tolerates_a_brief_mobile_network_delay(self):
+        with patch('app.announcement_playback.now',return_value=1000):
+            self.assertEqual(self.command('claim').status_code,200)
+        with patch('app.announcement_playback.now',return_value=1015):
+            self.assertTrue(self.state()['online'])
+            self.assertEqual(self.command('heartbeat').status_code,200)
+        with patch('app.announcement_playback.now',return_value=1046):
+            self.assertFalse(self.state()['online'])
