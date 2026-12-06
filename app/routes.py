@@ -10245,6 +10245,7 @@ def bundle_detail_action_items(
     sessions_logistics_action_mode=False,
     finance=None,
     include_sections=False,
+    session_format=None,
 ):
     actions = []
 
@@ -10318,6 +10319,7 @@ def bundle_detail_action_items(
     actions = [row if "section" in row else {**row, "section": "staffing"} for row in actions] if include_sections else actions
     logistics = logistics or {}
     if sessions_logistics_action_mode:
+        logistics_department = "MANAGEMENT" if session_format == "Onsite" else "LOGISTICS"
         finance = finance or {}
         finance_actions = session_finance_action_items(finance, schedule_preparation_unlocked)
         logistics_status = logistics.get("status")
@@ -10336,13 +10338,13 @@ def bundle_detail_action_items(
             }], "logistics") + finance_actions
         if logistics_status == "not_started":
             return tag([{
-                "department": "LOGISTICS",
+                "department": logistics_department,
                 "description": "Start Logistics planning",
                 "overdue": logistics_overdue,
             }], "logistics") + finance_actions
         if logistics_status == "in_progress":
             return tag([{
-                "department": "LOGISTICS",
+                "department": logistics_department,
                 "description": "Continue with Logistics planning",
                 "overdue": logistics_overdue,
             }], "logistics") + finance_actions
@@ -13942,7 +13944,7 @@ def department_my_actions(schedule_views, bundle_views, pending_bundle, staffing
             staffing_contract=staffing_contracts.get(record.id), staffing_control=view.get("staffing_control"),
             logistics=view.get("logistics"), logistics_gate=view.get("logistics_gate"),
             logistics_deadline_badge=view.get("logistics_deadline_badge"), finance=view.get("finance"),
-            sessions_logistics_action_mode=True, include_sections=True)
+            sessions_logistics_action_mode=True, include_sections=True, session_format=record.format)
         for action in session_actions:
             if action.get("section") in {"logistics", "finance"}:
                 add(view, action, action["section"])
@@ -19314,6 +19316,7 @@ def pre_session_control_tower(_count_only=False):
                 logistics_deadline_badge=logistics_deadline_badge,
                 logistics_control=logistics_control_presentation,
                 package_deadline_badge=package_deadline_badge,
+                session_format=session_record.format,
                 sessions_logistics_action_mode=selected_view == "sessions",
                 finance=finance_contract,
                 include_sections=True,
@@ -27522,6 +27525,7 @@ def pre_session_dashboard_sessions_department_action_count(department, selected_
             logistics_deadline_badge=logistics_deadline_badge,
             finance=finance_readiness_contract(finance_controls_by_session.get(session_record.id), today=today, session_date=session_record.session_date),
             sessions_logistics_action_mode=True,
+            session_format=session_record.format,
         )
         count += sum(
             1

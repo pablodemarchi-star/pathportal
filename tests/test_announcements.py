@@ -76,7 +76,7 @@ class AnnouncementsTest(unittest.TestCase):
 
     def test_ready_action_deadline_and_edit_add_delete_reset(self):
         self.enable()
-        self.assertEqual(pending_action(self.record, today=date(2026, 12, 15))[0], dict(department='LOGISTICS', description='Upload session announcements', section='logistics', overdue=True))
+        self.assertEqual(pending_action(self.record, today=date(2026, 12, 15))[0], dict(department='MANAGEMENT', description='Upload session announcements', section='logistics', overdue=True))
         result = self.save(); key = result.json['announcements'][0]['id']
         self.assertTrue(self.post('ready').json['ready'])
         self.assertEqual(pending_action(self.record), [])
@@ -189,13 +189,30 @@ class AnnouncementsTest(unittest.TestCase):
         self.assertEqual(len(actions), 1)
         self.assertTrue(actions[0]['overdue'])
         with self.app.test_request_context():
-            session['user_department'] = 'Logistics'
+            session['user_department'] = 'Management'
             rows = department_my_actions([view], [], None, {}, today=date(2026, 12, 15))
             self.assertTrue(any(a['description'] == 'Upload session announcements' for row in rows for a in row['actions']))
+            session['user_department'] = 'Logistics'
+            rows = department_my_actions([view], [], None, {}, today=date(2026, 12, 15))
+            self.assertFalse(any(a['description'] == 'Upload session announcements' for row in rows for a in row['actions']))
         self.assertIsNotNone(logistics_session_deadline(self.record))
         self.save(); self.post('ready')
         view = schedule_workflow_view(self.record)
         self.assertFalse(any(a['description'] == 'Upload session announcements' for a in view['bundle_detail_actions']))
+
+    def test_onsite_planning_actions_go_to_management_my_actions_only(self):
+        from app.routes import schedule_workflow_view,department_my_actions
+        from flask import session
+        for status,description in [('not_started','Start Logistics planning'),('in_progress','Continue with Logistics planning')]:
+            view=schedule_workflow_view(self.record)
+            view['logistics']={'status':status}
+            view['logistics_gate']={'is_unblocked':True}
+            with self.app.test_request_context():
+                for department,expected in [('Management',True),('Logistics',False)]:
+                    session['user_department']=department
+                    rows=department_my_actions([view],[],None,{},today=date(2026,12,15))
+                    found=any(action['description']==description for row in rows for action in row['actions'])
+                    self.assertEqual(found,expected)
 
     def test_internal_section_speaker_and_assets_render_onsite_only(self):
         url = f'/pre-session-control-tower?session_year=2026&session_modal={self.record.id}&open_schedule_modal={self.record.id}&logistics_only=1'

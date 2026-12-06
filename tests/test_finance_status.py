@@ -128,6 +128,18 @@ class FinanceStatusTest(unittest.TestCase):
                 self.assertEqual(actions, logistics_actions)
                 self.assertFalse(any(action.get('department') == 'FINANCE' for action in actions))
 
+    def test_onsite_logistics_planning_is_management_without_changing_online(self):
+        from app.routes import bundle_detail_action_items
+        for format,department in [('Onsite','MANAGEMENT'),('Online','LOGISTICS'),('Online at exam centre','LOGISTICS')]:
+            for status in ['not_started','in_progress']:
+                rows=bundle_detail_action_items(schedule_status='Approved',schedule_gate={'is_ready':True},
+                    schedule_next_action='',schedule_responsible='ADMIN',logistics={'status':status},
+                    logistics_gate={'is_unblocked':True},sessions_logistics_action_mode=True,
+                    include_sections=True,session_format=format)
+                actions=[row for row in rows if row['section']=='logistics']
+                self.assertEqual(len(actions),1)
+                self.assertEqual(actions[0]['department'],department)
+
     def test_logistics_actions_cover_management_and_omit_inactive_states(self):
         from app.routes import bundle_detail_action_items
         for status, unblocked, expected in [

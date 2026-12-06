@@ -37,7 +37,7 @@ def pending_action(record, today=None):
     from app.routes import logistics_session_deadline, LOCAL_TZ
     from datetime import datetime
     deadline = logistics_session_deadline(record)
-    return [dict(department='LOGISTICS', description='Upload session announcements', section='logistics',
+    return [dict(department='MANAGEMENT', description='Upload session announcements', section='logistics',
                  overdue=bool(deadline and deadline < (today or datetime.now(LOCAL_TZ).date())))]
 
 
