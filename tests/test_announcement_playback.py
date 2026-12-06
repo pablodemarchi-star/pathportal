@@ -50,7 +50,7 @@ class AnnouncementPlaybackTest(unittest.TestCase):
         self.other_assignment.participation_status='Pending';db.session.commit()
         self.assertEqual(self.client.get(self.other_base).status_code,404)
 
-    def test_playing_and_paused_audio_block_additional_requests(self):
+    def test_playing_blocks_new_requests_and_paused_audio_can_be_replaced(self):
         self.command('claim');self.permit()
         key='command-000000000001'
         self.assertEqual(self.command('play',other=True,id=self.audio.id,command=key).status_code,200)
@@ -60,8 +60,9 @@ class AnnouncementPlaybackTest(unittest.TestCase):
         self.assertEqual(self.command('started',command=key).status_code,200)
         self.assertEqual(self.command('pause',command=key).status_code,200)
         self.assertEqual(self.state()['status'],'paused')
-        self.assertEqual(self.command('play',other=True,id=self.audio.id,command='command-000000000003').status_code,409)
-        self.assertEqual(self.command('resume',command=key).status_code,200)
+        self.assertEqual(self.command('play',other=True,id=self.audio.id,command='command-000000000003').status_code,200)
+        self.assertEqual(self.command('resume',command=key).status_code,409)
+        key='command-000000000003'
         self.assertEqual(self.command('started',command=key).status_code,200)
         self.assertEqual(self.command('ended',command='stale-command-id').status_code,409)
         self.assertEqual(self.command('ended',command=key).status_code,200)
@@ -128,3 +129,27 @@ class AnnouncementPlaybackTest(unittest.TestCase):
             self.assertEqual(self.command('heartbeat').status_code,200)
         with patch('app.announcement_playback.now',return_value=1046):
             self.assertFalse(self.state()['online'])
+
+    def test_device_report_releases_finished_audio_without_completion_notification(self):
+        self.command('claim')
+        key='command-000000000001'
+        self.command('play',id=self.audio.id,command=key)
+        self.command('started',command=key)
+        self.assertEqual(self.state()['status'],'playing')
+        response=self.command('heartbeat',command=key,device_state='idle')
+        self.assertEqual(response.status_code,200)
+        self.assertEqual(self.state()['status'],'idle')
+        self.assertEqual(self.command('play',id=self.audio.id,command='command-000000000002').status_code,200)
+
+    def test_device_report_preserves_unseen_requests_and_intentionally_paused_audio(self):
+        self.command('claim')
+        key='command-000000000001'
+        self.command('play',id=self.audio.id,command=key)
+        self.command('heartbeat',command='older-command',device_state='idle')
+        self.assertEqual(self.state()['status'],'loading')
+        self.command('heartbeat',command=key,device_state='loading')
+        self.assertEqual(self.state()['status'],'loading')
+        self.command('started',command=key);self.command('pause',command=key)
+        self.command('heartbeat',command=key,device_state='idle')
+        self.assertEqual(self.state()['status'],'paused')
+        self.assertEqual(self.command('play',id=self.audio.id,command='command-000000000002').status_code,200)

@@ -152,11 +152,17 @@ def playback(token,session_id):
         if not 16<=len(command)<=100:abort(400)
         if key not in {item.id for item in available(record,share)}:abort(403)
         if command in data.get('requests',[]):return jsonify(ok=True,**snapshot(record,share))
-        if data.get('status')!='idle':abort(409,description='An announcement is currently playing or paused. Please wait until it finishes or is stopped.')
+        if data.get('status') not in {'idle','paused'}:abort(409,description='An announcement is currently loading or playing. Please wait until it finishes or is stopped.')
         data.update(status='loading',current=key,command=command,error='',requests=(data.get('requests',[])+[command])[-30:])
     elif action in {'heartbeat','release','pause','resume','stop','started','ended','failed'}:
         check_device(data)
-        if action=='heartbeat':data['expires']=now()+LEASE_SECONDS
+        if action=='heartbeat':
+            data['expires']=now()+LEASE_SECONDS
+            observed=request.form.get('device_state')
+            if (request.form.get('command')==data.get('command') and data.get('current')
+                    and data.get('status')!='paused' and observed in {'idle','failed'}):
+                data.update(status='idle',current='')
+                if observed=='failed':data['error']='Audio playback was interrupted. Check the playback device and try again.'
         elif action=='release':data.update(device='',expires=0,status='idle',current='',command='')
         else:
             if request.form.get('command')!=data.get('command'):abort(409,description='The current announcement changed.')

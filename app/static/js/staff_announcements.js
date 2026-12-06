@@ -21,7 +21,21 @@
     const request=async(options={})=>{const controller=typeof AbortController==='function'?new AbortController():null;const timeout=controller?setTimeout(()=>controller.abort(),8000):null;try{const response=await fetch(url,{cache:'no-store',...options,...(controller?{signal:controller.signal}:{})});const result=await response.json();if(!response.ok||!result.ok){const error=Error(result.error||'Session audio is unavailable. Check your connection.');error.status=response.status;throw error;}return result;}finally{if(timeout)clearTimeout(timeout);}};
     const post=async(action,fields={})=>{const sentAt=Date.now();const body=new FormData();body.set('csrf_token',root.dataset.csrf);body.set('device',device);body.set('action',action);for(const [key,value]of Object.entries(fields)){if(Array.isArray(value))value.forEach(item=>body.append(key,item));else body.set(key,value);}const result=await request({method:'POST',body});if(action==='heartbeat'||action==='claim')safeUntil=sentAt+20000;accept(result);return result;};
     const task=async fn=>{if(busy)return;busy=true;say('');paint();try{await fn();}catch(error){say(error.message);}finally{busy=false;signature='';paint();}};
-    const playRequest=item=>task(async()=>{if(!state.online)throw Error('The playback device is disconnected.');if(state.status!=='idle')throw Error('An announcement is currently playing or paused. Please wait until it finishes or is stopped.');await post('play',{id:item.id,command:crypto.randomUUID()});});
+    const observedPlayback=()=>{
+      if(audio.interrupted){audio.pause();return 'failed';}
+      if(transition)return 'loading';
+      if(audio.isPlaying===true||audio.isPlaying===undefined&&audio.paused===false)return 'playing';
+      if(state?.status==='paused')return 'paused';
+      return 'idle';
+    };
+    const heartbeat=()=>post('heartbeat',{command:playingCommand,device_state:observedPlayback()});
+    const playRequest=item=>task(async()=>{
+      if(active)await heartbeat();else accept(await request());
+      if(!state.online)throw Error('The playback device is disconnected.');
+      if(state.status==='loading')throw Error('An announcement is loading on the playback device. Please wait.');
+      if(!['idle','paused'].includes(state.status))throw Error('An announcement is currently playing. Please wait until it finishes or is stopped.');
+      await post('play',{id:item.id,command:crypto.randomUUID()});
+    });
     const accept=result=>{if(state&&result.revision<state.revision)return;state=result;
       if(active&&!state.own_device){lost('This device is no longer active. Playback has stopped.');return;}
       if(active){if(safeUntil<=Date.now()){lost('The connection was lost. Activate the device again.');return;}clearTimeout(watchdog);watchdog=setTimeout(()=>lost('The connection was lost. Playback has stopped for safety. Activate the device again.'),safeUntil-Date.now());}
@@ -29,21 +43,23 @@
     };
     const sync=async()=>{
       if(!active||!state?.own_device)return;
+      if(transition&&playingCommand&&playingCommand!==state.command)halt();
       if(state.status==='idle'||state.status==='offline'){if(playingCommand)halt();return;}
       if(state.status==='paused'){audio.pause();return;}
       if(transition)return;
       if(state.status==='loading'){
         const item=state.announcements.find(item=>item.id===state.current_id);if(!item)return;
-        transition=true;const attempt=generation,command=state.command;
+        transition=true;const attempt=generation,command=state.command;let timeout;
         try{
           if(playingCommand!==command){audio.pause();audio.src=item.audio_url+'?device='+encodeURIComponent(device);playingCommand=command;audio.load();}
-          await audio.play();
-          if(attempt!==generation||state.command!==command||!active){audio.pause();return;}
+          await Promise.race([audio.play(),new Promise((_,reject)=>{timeout=setTimeout(()=>reject(Error('The audio took too long to load. Please retry.')),20000);})]);
+          clearTimeout(timeout);
+          if(attempt!==generation||state.command!==command||!active)return;
           if(state.status==='paused'){audio.pause();return;}
           if(audio.isPlaying===false){transition=false;sync();return;}
           await post('started',{command});
-        }catch(error){audio.pause();if(active&&state.command===command&&state.status!=='paused'){say('This audio could not be played. Check the device volume and connection, then retry.');try{await post('failed',{command});}catch(_){lost();}}}
-        finally{transition=false;}
+        }catch(error){if(attempt!==generation||state.command!==command)return;audio.pause();audio.removeAttribute('src');if(state.status==='paused')playingCommand='';if(active&&state.command===command&&state.status!=='paused'){say('This audio could not be played. Check the device volume and connection, then retry.');try{await post('failed',{command});}catch(failure){if([400,401,403,404,409].includes(failure.status))lost(failure.message);else say('Resetting audio playback. Retrying automatically…');}}}
+        finally{clearTimeout(timeout);if(attempt===generation)transition=false;}
       }
     };
     const activate=()=>task(async()=>{
@@ -58,8 +74,8 @@
     const paint=()=>{if(!state)return;
       const occupied=['loading','playing','paused'].includes(state.status);
       status.className='announcement-device-status '+(state.online?'is-connected':'is-offline');status.replaceChildren(node('span',state.online?'● Connected':'○ Disconnected','announcement-connection-chip'),node('strong',state.owner_name?'Playback: '+state.owner_name:'Playback responsible person not assigned'));
-      status.append(node('p',occupied?(state.status==='paused'?'Paused: ':'Now playing: ')+state.current_title:'All session audio plays on the designated device.'));
-      if(occupied)status.append(node('small','Other announcements cannot start until this audio finishes or is stopped.'));
+      status.append(node('p',occupied?(state.status==='paused'?'Paused: ':state.status==='loading'?'Loading audio: ':'Now playing: ')+state.current_title:'All session audio plays on the designated device.'));
+      if(occupied)status.append(node('small',state.status==='paused'?'You can start another announcement. It will replace this paused audio.':'Other announcements cannot start until this audio finishes or is stopped.'));
       if(state.error&&!message.textContent)say(state.error);
       dock.hidden=!active||!state.own_device||dialog.open;if(!dockButton){dockCopy=node('small');dockButton=button('Open audio controls',()=>open(opener));dock.append(node('strong','● Playback device connected'),dockCopy,dockButton);}dockCopy.textContent=state.session_name||state.owner_name;
       const controlKey=JSON.stringify([state.responsible,active,state.own_device,state.online,state.handover_wait>0,state.status==='paused',occupied,busy]);
@@ -76,9 +92,9 @@
       }
       if(!state.announcements.length)list.append(node('p','No announcements have been assigned to you.'));
     };
-    const load=async()=>{if(loading||(busy&&!active))return;loading=true;try{if(active)await post('heartbeat');else accept(await request());if(reconnecting){say('Connection restored.');reconnecting=false;}}catch(error){if(active){if([400,401,403,404,409].includes(error.status))lost(error.message);else{reconnecting=true;say('Connection interrupted. Reconnecting to the playback device…');}}else{say(error.message);if(state){state.online=false;state.status='offline';signature='';paint();}}}finally{loading=false;}};
-    audio.addEventListener('ended',()=>{if(active&&playingCommand)post('ended',{command:playingCommand}).catch(error=>lost(error.message));});
-    audio.addEventListener('error',()=>{if(active&&playingCommand&&!transition)post('failed',{command:playingCommand}).catch(error=>lost(error.message));});
+    const load=async()=>{if(loading||(busy&&!active))return;loading=true;try{if(active)await heartbeat();else accept(await request());if(reconnecting){say('Connection restored.');reconnecting=false;}}catch(error){if(active){if([400,401,403,404,409].includes(error.status))lost(error.message);else{reconnecting=true;say('Connection interrupted. Reconnecting to the playback device…');}}else{say(error.message);if(state){state.online=false;state.status='offline';signature='';paint();}}}finally{loading=false;}};
+    audio.addEventListener('ended',()=>{if(active&&playingCommand)post('ended',{command:playingCommand}).catch(()=>say('Finalising playback. Retrying automatically…'));});
+    audio.addEventListener('error',()=>{if(active&&playingCommand&&!transition)post('failed',{command:playingCommand}).catch(()=>say('Resetting audio playback. Retrying automatically…'));});
     const open=source=>{opener=source;if(!dialog.open)dialog.showModal();paint();load();};bound.set(dialog,open);
     link.addEventListener('click',event=>{event.preventDefault();open(link);});
     dialog.querySelector('[data-announcements-close]').addEventListener('click',()=>dialog.close());

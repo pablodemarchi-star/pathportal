@@ -17,7 +17,8 @@
     }
     get src(){return this._src;}
     set src(value){this.pause();this.version++;this.controller?.abort();this.controller=null;this._src=value;this.buffer=null;this.offset=0;}
-    get isPlaying(){return Boolean(this.source);}
+    get isPlaying(){return Boolean(this.source&&this.context?.state==='running');}
+    get interrupted(){return Boolean(this.source&&this.context?.state!=='running');}
     load(){}
     removeAttribute(name){if(name==='src')this.src='';}
     async play(){
