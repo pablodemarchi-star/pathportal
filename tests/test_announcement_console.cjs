@@ -1,0 +1,31 @@
+const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
+class Node{
+ constructor(tag='div',text=''){this.tag=tag;this.textContent=text;this.children=[];this.handlers={};this.dataset={};this.classList={add(){},toggle(){}};this.disabled=false;}
+ append(...nodes){this.children.push(...nodes);}replaceChildren(...nodes){this.children=[...nodes];}setAttribute(k,v){this[k]=v;}removeAttribute(k){delete this[k];}addEventListener(k,f){this.handlers[k]=f;}walk(){return this.children.flatMap(c=>[c,...c.walk()]);}querySelector(s){return this.selectors?.[s]||null;}showModal(){this.open=true;}close(){this.open=false;this.handlers.close?.();}focus(){}getBoundingClientRect(){return{left:0,right:100,top:0,bottom:100};}
+}
+const settle=async()=>{for(let i=0;i<8;i++)await new Promise(r=>setImmediate(r));};
+function boot(responsible=false){
+ const link=new Node('a'),dialog=new Node('dialog'),root=new Node(),status=new Node(),message=new Node(),controls=new Node(),list=new Node(),close=new Node('button');link.dataset.announcementsOpen='modal';root.dataset={api:'/playback',csrf:'csrf'};root.selectors={'[data-playback-status]':status,'[data-playback-message]':message,'[data-device-controls]':controls,'[data-playback-list]':list};dialog.selectors={'[data-staff-announcement-console]':root,'[data-announcements-close]':close};
+ const events={},intervals=[],timers=new Map(),audios=[],posts=[];let id=0;
+ const document={querySelectorAll:()=>[link],getElementById:()=>dialog,createElement:tag=>new Node(tag),addEventListener:(key,fn)=>events[key]=fn,hidden:false};
+ class Audio extends Node{constructor(){super('audio');audios.push(this);this.plays=0;this.pauses=0;}play(){this.plays++;return Promise.resolve();}pause(){this.pauses++;}load(){}}
+ class FormData{constructor(){this.values={};}set(k,v){this.values[k]=v;}append(k,v){(this.values[k]||=[]).push(v);}}
+ const server={revision:1,responsible,owner_ref:'1',owner_name:'Supervisor One',own_device:false,online:!responsible,status:responsible?'offline':'idle',current_id:'',current_title:'',command:'',people:responsible?[{ref:'1',name:'Supervisor One',roles:['Supervisor']},{ref:'2',name:'Examiner Two',roles:['Examiner']}]:[],permissions:{},announcements:[{id:'track',title:'Opening announcement',audio_url:responsible?'/audio':''}]};
+ const fetch=async(url,options={})=>{if(options.method){const f=options.body.values;posts.push(f);server.revision++;if(f.action==='claim'){server.own_device=true;server.online=true;server.status='idle';}if(f.action==='play'){server.status='loading';server.command=f.command;server.current_id='track';server.current_title='Opening announcement';}if(f.action==='started')server.status='playing';if(f.action==='pause')server.status='paused';if(f.action==='resume')server.status='loading';if(['stop','ended','failed'].includes(f.action)){server.status='idle';server.current_id='';}if(f.action==='permissions')server.permissions[f.id]=f.staff||[];if(f.action==='release'){server.online=false;server.own_device=false;server.status='offline';}}
+ return{ok:true,json:async()=>({ok:true,...structuredClone(server)})};};
+ vm.runInNewContext(fs.readFileSync('app/static/js/staff_announcements.js','utf8'),{document,window:{addEventListener:(key,fn)=>events[key]=fn},fetch,FormData,Audio,crypto:{randomUUID:()=>String(++id).padEnd(36,'a')},setInterval:fn=>intervals.push(fn),setTimeout:fn=>{timers.set(++id,fn);return id;},clearTimeout:key=>timers.delete(key)});
+ const click=async node=>{node.handlers.click({preventDefault(){}});await settle();};
+ return{link,dialog,controls,list,status,message,server,posts,audios,events,document,timers,intervals,click,button:(root,text)=>root.walk().find(n=>n.tag==='button'&&n.textContent===text),poll:async()=>{intervals[0]();await settle();}};
+}
+(async()=>{
+ const remote=boot();await remote.click(remote.link);assert.equal(remote.audios[0].plays,0);await remote.click(remote.button(remote.list,'Request playback'));assert.equal(remote.posts[0].action,'play');assert.equal(remote.audios[0].plays,0);
+ const before=remote.posts.length;await remote.click(remote.button(remote.list,'Request playback'));assert.equal(remote.posts.length,before);assert(remote.message.textContent.includes('currently playing or paused'));
+ remote.server.status='paused';await remote.poll();await remote.click(remote.button(remote.list,'Request playback'));assert.equal(remote.posts.length,before);assert.equal(remote.audios[0].plays,0);
+ const owner=boot(true);await owner.click(owner.link);await owner.click(owner.button(owner.controls,'Use this device for playback'));assert(owner.server.own_device);assert(owner.list.walk().some(n=>n.tag==='input'&&n.value==='2'));assert(!owner.list.walk().some(n=>n.tag==='input'&&n.value==='1'));
+ const check=owner.list.walk().find(n=>n.tag==='input');check.checked=true;check.handlers.change();await settle();assert.deepEqual(owner.posts.find(p=>p.action==='permissions').staff,['2']);
+ await owner.click(owner.button(owner.list,'Play on designated device'));await settle();assert.equal(owner.server.status,'playing');assert(owner.audios[0].src.startsWith('/audio?device='));
+ await owner.click(owner.button(owner.controls,'Pause'));assert.equal(owner.server.status,'paused');const count=owner.posts.length;await owner.click(owner.button(owner.list,'Play on designated device'));assert.equal(owner.posts.length,count);
+ await owner.click(owner.button(owner.controls,'Resume'));await settle();assert.equal(owner.server.status,'playing');owner.document.hidden=true;owner.events.visibilitychange();await settle();assert(!owner.server.online);assert(owner.audios[0].pauses>0);
+ const stale=boot(true);await stale.click(stale.link);await stale.click(stale.button(stale.controls,'Use this device for playback'));await stale.click(stale.button(stale.list,'Play on designated device'));for(const fn of [...stale.timers.values()])fn();assert(stale.message.textContent.includes('connection was lost'));assert(!stale.audios[0].src);
+ console.log('Announcement console: remote-only commands, occupied/paused guards, owner activation, permissions, playback, pause/resume and disconnect watchdog passed.');
+})().catch(error=>{console.error(error);process.exitCode=1;});

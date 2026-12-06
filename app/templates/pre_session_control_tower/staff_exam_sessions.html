@@ -11,14 +11,19 @@
 </head>
 <body>
 <script defer src="{{ url_for('static', filename='js/staff_session_dates.js', v='20261125-1') }}"></script>
-<link rel="stylesheet" href="{{ url_for('static', filename='css/announcements.css', v='20261125-1') }}">
-<script defer src="{{ url_for('static', filename='js/staff_announcements.js', v='20261125-1') }}"></script>
+<link rel="stylesheet" href="{{ url_for('static', filename='css/announcements.css', v='20261206-playback-2') }}">
+<script defer src="{{ url_for('static', filename='js/staff_announcements.js', v='20261206-playback-2') }}"></script>
 {% for exam_session in (confirmed_regular_sessions + confirmed_remote_sessions)|unique(attribute='id') %}
 {% set announcements_detail = session_details[exam_session.id]|selectattr('announcements')|first %}
 {% if announcements_detail %}
 <dialog class="announcements-dialog" id="staff-announcements-{{ exam_session.id }}" aria-labelledby="announcements-title-{{ exam_session.id }}">
   <header><div><span class="eyebrow">{{ exam_session.exam_session_name }}</span><h2 id="announcements-title-{{ exam_session.id }}">Announcements</h2></div><button type="button" class="icon-button" data-announcements-close aria-label="Close Announcements">×</button></header>
-  <div class="announcements-playlist">{% for announcement in announcements_detail.announcements %}<article><h3>{{ announcement.title }}</h3><audio controls preload="none" src="{{ announcement.audio_url }}" aria-label="{{ announcement.title }}">Your browser does not support audio playback.</audio></article>{% endfor %}</div>
+  <div data-staff-announcement-console data-api="{{ url_for('announcement_playback.playback',token=share_token,session_id=exam_session.id) }}" data-csrf="{{ invoice_csrf }}">
+    <div class="announcement-device-status" data-playback-status role="status" aria-live="polite">Connecting to session audio…</div>
+    <p class="announcement-console-message" data-playback-message role="alert"></p>
+    <div class="announcement-device-controls" data-device-controls></div>
+    <div class="announcements-playlist" data-playback-list>{% for announcement in announcements_detail.announcements %}<article><h3>{{ announcement.title }}</h3></article>{% endfor %}</div>
+  </div>
 </dialog>
 {% endif %}{% endfor %}
 <main class="staff-exam-sessions-shell">

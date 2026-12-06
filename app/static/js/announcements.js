@@ -38,7 +38,7 @@
       const badge = section.querySelector('[data-announcements-badge]');
       badge.textContent = ready.checked ? 'Completed' : 'Pending'; badge.classList.toggle('is-ready', ready.checked);
       section.querySelector('[data-announcements-empty]').hidden = state.cards.size > 0;
-      section.querySelector('[data-announcements-help]').textContent = ready.checked ? 'Ready for confirmed supervisors in their session portals.' : 'Add at least one announcement and finish all changes before confirming.';
+      section.querySelector('[data-announcements-help]').textContent = ready.checked ? 'Ready for the playback responsible person and the staff members they authorise.' : 'Add at least one announcement and finish all changes before confirming.';
     };
     const apply = result => { state.revision = result.revision; state.enabled = result.enabled; state.ready = result.ready; };
     const post = async fields => {

@@ -141,7 +141,13 @@ class AnnouncementsTest(unittest.TestCase):
         self.assertEqual(self.app.test_client().get(audio).status_code, 404)
         self.post('ready')
         page = self.portal(); self.assertIn('data-announcements-open=', page); self.assertIn('Listen carefully</h3>', page)
-        self.assertIn(audio, page); self.assertNotIn('uploaded-file-', page)
+        self.assertNotIn(audio, page); self.assertNotIn('uploaded-file-', page)
+        management=self.url.replace('/announcements','/announcement-device')
+        self.assertEqual(self.client.post(management,data=dict(csrf_token='test',revision='0',owner_ref=str(self.person.id))).status_code,200)
+        playback=f'/my-exam-sessions/{self.share.token}/sessions/{self.record.id}/announcement-playback'
+        self.assertEqual(self.client.post(playback,data=dict(csrf_token='test',action='claim',device='a'*64)).status_code,200)
+        self.assertEqual(self.client.post(playback,data=dict(csrf_token='test',action='play',device='a'*64,id=key,command='test-playback-command')).status_code,200)
+        audio+='?device='+'a'*64
         with patch('app.announcements.stream_document', return_value=Response(b'audio', mimetype='audio/mpeg')):
             response = self.app.test_client().get(audio)
         self.assertEqual(response.status_code, 200); self.assertEqual(response.headers['Cache-Control'], 'private, no-store')

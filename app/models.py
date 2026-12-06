@@ -3541,3 +3541,11 @@ class StaffReimbursementEvent(db.Model):
     payload = db.Column(db.Text,nullable=False)
     actor = db.Column(db.String(200),nullable=False)
     created_at = db.Column(db.DateTime(timezone=True),nullable=False,default=lambda: datetime.now(timezone.utc))
+
+
+class SessionAnnouncementPlayback(db.Model):
+    exam_session_id = db.Column(db.Integer, db.ForeignKey('exam_session.id', ondelete='CASCADE'), primary_key=True)
+    data = db.Column(db.Text, nullable=False, default='{}', server_default='{}')
+    revision = db.Column(db.Integer, nullable=False, default=1)
+    exam_session = db.relationship('ExamSession', backref=db.backref('announcement_playback', uselist=False, cascade='all, delete-orphan'))
+    __mapper_args__ = {'version_id_col': revision}

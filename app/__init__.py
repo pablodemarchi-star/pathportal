@@ -197,6 +197,8 @@ def create_app():
     app.register_blueprint(shared_staff_report_bp)
     from app.announcements import bp as announcements_bp
     app.register_blueprint(announcements_bp)
+    from app.announcement_playback import bp as announcement_playback_bp
+    app.register_blueprint(announcement_playback_bp)
     from app.pen_arrangements import pen_bp
     app.register_blueprint(pen_bp)
     from app.finance_completion import completion_bp

@@ -175,31 +175,20 @@ def audio(session_id, announcement_id):
 
 
 def staff_allowed(record, share):
-    from app.routes import staff_submission_assignment
-    if not record or record.format != 'Onsite':
-        return False
-    control = db.session.get(Control, record.id)
-    if not control or not control.enabled or not control.ready:
-        return False
-    for submission in share.submissions:
-        if submission.exam_session_id != record.id or submission.assignment_type != 'supervisor':
-            continue
-        assignment, ref = staff_submission_assignment(record, 'supervisor', submission.assignment_id)
-        if assignment and ref == share.person_ref and assignment.participation_status == 'Confirmed':
-            return True
-    return False
+    from app.announcement_playback import eligible
+    return bool(record and eligible(record, share))
 
 
 def staff_view(record, role, assignment, share):
-    if role != 'supervisor' or assignment.participation_status != 'Confirmed' or not staff_allowed(record, share):
+    if not assignment or assignment.participation_status != 'Confirmed' or not staff_allowed(record, share):
         return None
-    rows = Announcement.query.filter_by(exam_session_id=record.id).order_by(Announcement.created_at, Announcement.id).all()
-    return [dict(title=row.title, audio_url=url_for('announcements.staff_audio', token=share.token, session_id=record.id, announcement_id=row.id)) for row in rows] or None
+    from app.announcement_playback import available
+    return [dict(id=row.id,title=row.title) for row in available(record,share)] or None
 
 
 @bp.get('/my-exam-sessions/<token>/sessions/<int:session_id>/announcements/<announcement_id>/audio')
 def staff_audio(token, session_id, announcement_id):
     share = StaffExamSessionsShare.query.filter_by(token=token).first_or_404()
-    if not staff_allowed(db.session.get(ExamSession, session_id), share):
-        abort(404)
+    from app.announcement_playback import authorize_audio
+    authorize_audio(db.get_or_404(ExamSession,session_id),share,announcement_id)
     return stream_document(Announcement.query.filter_by(exam_session_id=session_id, id=announcement_id).first_or_404())
