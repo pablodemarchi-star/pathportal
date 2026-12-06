@@ -604,6 +604,7 @@ def inject_menu_permissions():
         "user_can_view": user_can_view,
         "user_can_edit": user_can_edit,
         "path_session_journey_menu_sessions": path_session_journey_menu_sessions,
+        "online_tower_action_items": online_tower_action_items,
         "schedule_journey_whatsapp_link": schedule_journey_whatsapp_link,
     }
 COMMUNICATIONS_GROUPS = [
@@ -10322,6 +10323,8 @@ def bundle_detail_action_items(
         logistics_department = "MANAGEMENT" if session_format == "Onsite" else "LOGISTICS"
         finance = finance or {}
         finance_actions = session_finance_action_items(finance, schedule_preparation_unlocked)
+        if session_format in {"Online", "Online at exam centre"}:
+            return finance_actions
         logistics_status = logistics.get("status")
         logistics_unblocked = (logistics_gate or {}).get("is_unblocked")
         if logistics_status in {"not_applicable", "completed"} or not logistics_unblocked:
@@ -13887,7 +13890,19 @@ def visible_department_chip_action_rows(bundle_views, pending_shipment_bundle, s
 
 
 MY_ACTION_SECTIONS = {"shipments": "Shipment", "schedule": "Schedule", "staffing": "Staffing",
-                      "packages": "Package", "logistics": "Logistics", "finance": "Finance", "sinapsis": "Final checks", "attendance":"Attendance", "return_package":"Return package", "submitted_exams":"Submitted exam records", "package_review":"Package review and processing", "package_discrepancy":"Package discrepancies", "digitalisation_shipment":"Digitalisation bundling", "digitalisation_bundling":"Digitalisation bundling"}
+                      "packages": "Package", "logistics": "Logistics", "exam_records": "Exam records", "finance": "Finance", "sinapsis": "Final checks", "attendance":"Attendance", "return_package":"Return package", "submitted_exams":"Submitted exam records", "package_review":"Package review and processing", "package_discrepancy":"Package discrepancies", "digitalisation_shipment":"Digitalisation bundling", "digitalisation_bundling":"Digitalisation bundling"}
+
+
+def online_tower_action_items(view, records=None):
+    """One source for the actions shown by the Online tower and My actions."""
+    actions=[action for action in view.get('bundle_detail_actions',[])
+             if action.get('section') in {'schedule','staffing','finance','sinapsis'}]
+    if records is None:
+        from app.exam_records import state
+        records=state(view['session'])
+    view['exam_records']=records
+    if records.get('action'):actions.append(records['action'])
+    return actions
 
 
 def current_action_department():
@@ -13921,6 +13936,8 @@ def department_my_actions(schedule_views, bundle_views, pending_bundle, staffing
             bundle_priorities[record.id] = min(priority, bundle_priorities.get(record.id, priority))
 
     def add(view, action, section, identity=None, sessions=None):
+        if view["session"].format in {"Online", "Online at exam centre"} and section in {"packages", "shipments", "logistics"}:
+            return
         if section not in MY_ACTION_SECTIONS or str(action.get("department") or "").upper() != department:
             return
         if section == "schedule" and bundle_schedules[view["session"].id]["is_secondary"]:
@@ -13937,6 +13954,10 @@ def department_my_actions(schedule_views, bundle_views, pending_bundle, staffing
 
     for view in schedule_views:
         record = view["session"]
+        if record.format in {"Online", "Online at exam centre"}:
+            for action in online_tower_action_items(view):
+                add(view, action, action.get("section"))
+            continue
         for action in view.get("bundle_detail_actions", []):
             add(view, action, action.get("section"))
         session_actions = bundle_detail_action_items(view["status"], view["schedule_gate"], view["next_action"], view["responsible"],
@@ -19607,7 +19628,7 @@ def pre_session_control_tower(_count_only=False):
         department_actions_query=department_actions_query,
         department_actions_overdue=department_actions_overdue,
         department_actions_section=department_actions_section,
-        department_actions_sections=[(key, MY_ACTION_SECTIONS[key]) for key in ("schedule", "staffing", "packages", "shipments", "logistics", "finance", "sinapsis", "attendance", "return_package", "submitted_exams", "package_review", "package_discrepancy", "digitalisation_shipment", "digitalisation_bundling")],
+        department_actions_sections=[(key, MY_ACTION_SECTIONS[key]) for key in ("schedule", "staffing", "packages", "shipments", "logistics", "finance", "exam_records", "sinapsis", "attendance", "return_package", "submitted_exams", "package_review", "package_discrepancy", "digitalisation_shipment", "digitalisation_bundling")],
         department_actions_sort=department_actions_sort,
         department_actions_order=department_actions_order,
         department_actions_count=department_my_actions_count(department_all_rows) if is_my_actions_page else None,

@@ -42,6 +42,60 @@ class ExamRecordsTest(unittest.TestCase):
     def post(self, **values):
         return self.client.post(self.url, data=dict(csrf_token='test', **values))
 
+    def test_online_my_actions_match_visible_tower_actions_without_legacy_logistics(self):
+        from flask import session
+        from app.routes import schedule_workflow_view,department_my_actions,online_tower_action_items
+        for format in ['Online','Online at exam centre']:
+            if format=='Online at exam centre':
+                self.record.modules='Reading and writing'
+                db.session.add(ExamSessionSupervisorAssignment(exam_session_id=self.record.id,team_member_id=self.person.id,participation_status='Confirmed'))
+            self.record.format=format;db.session.commit()
+            view=schedule_workflow_view(self.record)
+            view['bundle_detail_actions']=[
+                dict(section='packages',department='LOGISTICS',description='Continue with session package preparation'),
+                dict(section='packages',department='LOGISTICS',description='Session package preparation has not started yet.'),
+                dict(section='logistics',department='LOGISTICS',description='Start Logistics planning'),
+                dict(section='sinapsis',department='LOGISTICS',description='Visible final check'),
+            ]
+            view['logistics']={'status':'not_started'};view['logistics_gate']={'is_unblocked':True}
+            expected={item['description'] for item in online_tower_action_items(view) if item['department']=='LOGISTICS'}
+            self.assertTrue(any(item['section']=='exam_records' for item in online_tower_action_items(view)))
+            with self.app.test_request_context():
+                session['user_department']='Logistics'
+                rows=department_my_actions([view],[],None,{},today=date(2026,12,1))
+            actual={item['description'] for row in rows for item in row['actions']}
+            self.assertEqual(actual,expected)
+            self.assertFalse(any(row['section'] in {'packages','logistics','shipments'} for row in rows))
+
+    def test_my_actions_render_exam_records_and_its_modal_and_count(self):
+        from app.models import User,UserMenuPermission
+        user=User(full_name='Logistics User',email='logistics-actions@example.com',department='Logistics',password_hash='test',is_active=True)
+        db.session.add(user);db.session.flush()
+        db.session.add(UserMenuPermission(user_id=user.id,menu_key='pre_session_control_tower',can_view=True,can_edit=True))
+        db.session.commit()
+        client=self.app.test_client()
+        with client.session_transaction() as session:
+            session.update(user=user.full_name,user_id=user.id,user_email=user.email,user_department=user.department,csrf_token='test')
+        response=client.get('/my-actions?session_year=2026&page_size=all')
+        self.assertEqual(response.status_code,200)
+        html=response.get_data(as_text=True)
+        self.assertIn('data-my-action-section="exam_records"',html)
+        self.assertIn(f'data-open-modal="exam-records-{self.record.id}"',html)
+        self.assertIn(f'id="exam-records-{self.record.id}"',html)
+        self.assertNotIn('data-my-action-section="packages"',html)
+        self.assertNotIn('data-my-action-section="logistics"',html)
+        table=html.split('my-actions-table">',1)[1].split('</table>',1)[0]
+        for description in ['Continue with session package preparation','Start Logistics planning','Session package preparation has not started yet']:
+            self.assertNotIn(description,table)
+        tower=client.get('/pre-online-session-control-tower?session_year=2026')
+        self.assertEqual(tower.status_code,200)
+        description=state(self.record)['action']['description']
+        self.assertIn(description,table)
+        self.assertIn(description,tower.get_data(as_text=True))
+        response=client.get('/my-actions/count?session_year=2026')
+        self.assertEqual(response.status_code,200)
+        self.assertGreaterEqual(response.json['count'],1)
+
     def upload(self, previous=''):
         current = state(self.record)
         if current['unlocked']:
