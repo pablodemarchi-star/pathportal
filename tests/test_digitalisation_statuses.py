@@ -86,7 +86,7 @@ class DigitalisationStatusesTest(unittest.TestCase):
         self.assertFalse(view['can_ship'])
         self.assertEqual(self.ship().status_code,400)
         self.assertEqual(self.criteria('pen_marking_criteria_l','javascript:alert(1)').status_code,400)
-        self.assertEqual(self.criteria('pen_marking_criteria_l','https://drive.google.com/drive/folders/PEN-L').status_code,200)
+        self.assertEqual(self.criteria('pen_marking_criteria_l','https://drive.google.com/drive/folders/PEN-L').status_code,400)
         self.assertEqual(self.ship().status_code,400)
         self.assertEqual(self.criteria('pen_marking_criteria_rw','https://drive.google.com/drive/folders/PEN-RW').status_code,200)
         self.assertEqual(self.ship().status_code,200)
@@ -95,7 +95,7 @@ class DigitalisationStatusesTest(unittest.TestCase):
             bundle=data['bundles'][0]
             self.assertTrue(bundle['has_pen'])
             self.assertEqual(bundle['exam_set_number'],'W1026')
-            self.assertTrue(bundle['pen_marking_criteria_l'].endswith('/PEN-L'))
+            self.assertNotIn('pen_marking_criteria_l',bundle)
             self.assertTrue(bundle['pen_marking_criteria_rw'].endswith('/PEN-RW'))
 
     def test_extra_help_validation_review_reset_delete_and_completed_locks(self):
