@@ -225,6 +225,18 @@ class AnnouncementsTest(unittest.TestCase):
         self.assertEqual(self.client.post(url, data=dict(csrf_token='test', folder_id=FOLDER_ID)).status_code, 200)
         self.assertEqual(db.session.get(m.GoogleDriveDestination, 'session_announcements').folder_id, FOLDER_ID)
 
+    def test_portal_with_emergency_contact_assignment_does_not_crash(self):
+        self.assignment.participation_status='Cancelled'
+        self.assign('examiner',person=self.person)
+        self.record.emergency_contact_member_id=self.person.id
+        self.record.emergency_contact_participation_status='Confirmed'
+        db.session.add(m.StaffExamSessionSubmission(share_id=self.share.id,exam_session_id=self.record.id,
+            assignment_type='emergency_contact',assignment_id=self.record.id))
+        db.session.commit()
+        self.portal()
+        self.enable();self.save();self.post('ready')
+        self.portal()
+
     def test_supervisor_action_follows_pen_and_audio_changes_hide_both_link_and_modal(self):
         self.record.pen_enabled = True
         db.session.add(m.ExamSessionPenCandidate(id=str(uuid.uuid4()), exam_session_id=self.record.id, candidate_no='0001', candidate_name='PEN Candidate', examiner_refs='[]', recommendations_html=''))

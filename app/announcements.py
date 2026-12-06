@@ -180,7 +180,7 @@ def staff_allowed(record, share):
 
 
 def staff_view(record, role, assignment, share):
-    if not assignment or assignment.participation_status != 'Confirmed' or not staff_allowed(record, share):
+    if role not in {'supervisor', 'examiner', 'intern'} or not assignment or assignment.participation_status != 'Confirmed' or not staff_allowed(record, share):
         return None
     from app.announcement_playback import available
     return [dict(id=row.id,title=row.title) for row in available(record,share)] or None
