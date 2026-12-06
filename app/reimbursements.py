@@ -5,7 +5,7 @@ import re
 import secrets
 import uuid
 from collections import defaultdict
-from datetime import datetime, time, timezone
+from datetime import datetime, time, timezone, timedelta
 from decimal import Decimal
 from flask import Blueprint, abort, current_app, g, jsonify, request, session, url_for, has_request_context
 from app import db, login_required, validate_csrf, models as m
@@ -55,7 +55,7 @@ def eligibility(share,record,existing=None):
     current=now().astimezone(LOCAL_TZ)
     reason=''
     if not confirmed:reason='Confirm your participation before requesting reimbursement.'
-    elif current.date()<record.session_date:reason='Reimbursements open on the exam session date.'
+    elif current.date()<record.session_date-timedelta(days=1):reason='Reimbursements open the day before the exam session.'
     elif due is None:reason='The payment date has not been configured yet.'
     elif current>due:reason='The reimbursement submission deadline has passed.'
     return dict(visible=True,allowed=not reason,reason=reason,deadline=due.isoformat() if due else '',card_id=card.id,role=', '.join(roles))

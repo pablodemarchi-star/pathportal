@@ -56,8 +56,11 @@ class ReimbursementTest(unittest.TestCase):
         self.assignment.participation_status='Pending';db.session.commit()
         self.assertEqual(self.create().status_code,403)
         self.assignment.participation_status='Confirmed';db.session.commit()
-        self.clock.return_value=datetime(2026,11,12,23,tzinfo=timezone.utc)
+        self.clock.return_value=datetime(2026,11,12,2,59,59,tzinfo=timezone.utc)
         self.assertEqual(self.create().status_code,403)
+        self.clock.return_value=datetime(2026,11,12,3,tzinfo=timezone.utc)
+        self.assertTrue(eligibility(self.share,self.record)['allowed'])
+        self.assertEqual(self.create().status_code,200)
         self.clock.return_value=datetime(2026,11,13,15,tzinfo=timezone.utc)
         self.card.reimbursements_enabled=False;db.session.commit()
         self.assertEqual(self.create().status_code,403)
@@ -67,7 +70,7 @@ class ReimbursementTest(unittest.TestCase):
         self.assertEqual(self.create().status_code,200)
         self.clock.return_value=due.astimezone(timezone.utc)+timedelta(seconds=1)
         self.assertEqual(self.create().status_code,403)
-        self.assertEqual(len(self.uploaded),1)
+        self.assertEqual(len(self.uploaded),2)
 
     def test_positive_dot_amount_word_limits_receipts_and_csrf(self):
         for amount in ['0','-1','1,25','1e3','NaN','0.001']:
