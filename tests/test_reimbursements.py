@@ -206,6 +206,23 @@ class ReimbursementTest(unittest.TestCase):
         ensure_schema();db.session.expire_all()
         self.assertFalse(self.card.reimbursements_enabled)
 
+    def test_portal_section_requires_enabled_session_or_existing_requests(self):
+        url='/my-exam-sessions/'+self.share.token+'?session_year=2026'
+        def visible():
+            with patch('app.routes.today_local',return_value=date(2026,11,13)):
+                response=self.client.get(url)
+            self.assertEqual(response.status_code,200)
+            return 'data-reimbursements-portal' in response.get_data(as_text=True)
+        self.card.reimbursements_enabled=False;db.session.commit()
+        self.assertFalse(visible())
+        self.card.reimbursements_enabled=True;db.session.commit()
+        self.assertTrue(visible())
+        self.assertEqual(self.create().status_code,200)
+        self.card.reimbursements_enabled=False;db.session.commit()
+        self.assertTrue(visible())
+        item=m.StaffReimbursement.query.one();item.deleted=True;db.session.commit()
+        self.assertFalse(visible())
+
     def test_render_views_original_fee_table_and_portal_capability(self):
         for tab in ['fees','approval','payments']:
             response=self.admin.get('/staff-payments?session_year=2026&tab='+tab)

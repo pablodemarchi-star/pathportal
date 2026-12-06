@@ -1,6 +1,8 @@
+{% if reimbursement_state.rows or reimbursement_state.windows.values()|selectattr('visible')|list %}
 <section class="staff-exam-sessions-panel" data-reimbursements-portal data-year="{{ selected_session_year }}" data-api="{{ url_for('reimbursements.portal_data',token=share_token,year=selected_session_year) }}" data-csrf="{{ invoice_csrf }}" data-currencies='{{ reimbursement_currencies|tojson }}'>
 <h2>Logistics reimbursements</h2><p class="reimbursement-muted">Submit each expense separately. Only Approved expenses are included in the totals below.</p>
 <p role="status" aria-live="polite" data-reimbursement-message></p><div data-reimbursement-content></div>
 <script type="application/json" data-reimbursement-initial>{{ reimbursement_state|tojson }}</script>
 </section>
+{% endif %}
 <link rel="stylesheet" href="{{ url_for('static',filename='css/reimbursements.css',v='20261205-1') }}"><script src="{{ url_for('static',filename='js/reimbursements.js',v='20261205-1') }}" defer></script>
