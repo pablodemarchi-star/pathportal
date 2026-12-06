@@ -18137,6 +18137,12 @@ def update_user(user_id):
 def staff_payments():
     selected_year, session_years = selected_exam_session_year(include_archived=True)
     payment_rows = build_staff_payment_rows(selected_year)
+    from app.reimbursements import counts as reimbursement_counts
+    payment_counts=reimbursement_counts(selected_year,fee_rows=payment_rows)
+    payment_tab=request.args.get('tab','fees')
+    if payment_tab not in {'fees','approval','payments'}:abort(400)
+    if payment_tab!='fees':
+        return render_template('staff_payments/reimbursements.html',selected_session_year=selected_year,session_years=session_years,payment_counts=payment_counts,payment_tab=payment_tab,csrf_token=session.get('csrf_token'))
     payment_rows, pagination = paginate_items(payment_rows)
     payment_settings = staff_payment_settings()
     from app.models import GoogleDriveStaffInvoiceUpload
@@ -18145,7 +18151,7 @@ def staff_payments():
         .filter(GoogleDriveStaffInvoiceUpload.year == selected_year).all())
     invoices_by_member = {person_ref: document for document, person_ref in invoice_rows}
     return render_template(
-        "staff_payments/index.html",
+        "staff_payments/index.html",payment_counts=payment_counts,payment_tab=payment_tab,
         invoices_by_member=invoices_by_member,
         rows=payment_rows,
         pagination=pagination,
@@ -21178,7 +21184,10 @@ def staff_exam_sessions(token):
             add_currency_total(session_fee_totals, currency, amount)
     from app.models import GoogleDriveStaffInvoiceUpload
     staff_invoice_upload = GoogleDriveStaffInvoiceUpload.query.filter_by(share_id=share.id, year=selected_year).order_by(GoogleDriveStaffInvoiceUpload.created_at.desc()).first()
+    from app.reimbursements import eligibility as reimbursement_eligibility,portal_state as reimbursement_portal_state
+    reimbursement_windows={record.id:reimbursement_eligibility(share,record) for record in ordered_sessions}
     response = current_app.make_response(render_template("pre_session_control_tower/staff_exam_sessions.html",
+        reimbursement_windows=reimbursement_windows,reimbursement_state=reimbursement_portal_state(share,selected_year),reimbursement_currencies=FEE_CURRENCY_OPTIONS,
         staff_name=person.full_name, staff_is_senior=bool(getattr(person, "seniority", False)),
         session_details=session_details, exam_sessions=ordered_sessions, portal_today=portal_today,
         share_token=share.token, session_years=session_years, selected_session_year=selected_year,

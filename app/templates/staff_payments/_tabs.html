@@ -1,0 +1,3 @@
+<nav class="reimbursement-tabs" aria-label="Staff payment views" data-payment-tabs data-count-url="{{ url_for('reimbursements.count_data',year=selected_session_year) }}">
+{% for key,title in [('fees','Fee payments'),('approval','Reimbursement approval'),('payments','Reimbursement payments')] %}<a href="{{ url_for('staff.staff_payments',session_year=selected_session_year,tab=key) }}" class="{% if payment_tab==key %}is-active{% endif %}"{% if payment_tab==key %} aria-current="page"{% endif %}>{{ title }} (<span data-payment-count="{{ key }}">{{ payment_counts[key] }}</span>)</a>{% endfor %}
+</nav>

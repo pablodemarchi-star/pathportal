@@ -115,6 +115,7 @@
     url: row.querySelector('[data-link-url]').value
   }));
   const snapshot = form => ({
+    reimbursements: Boolean(form.querySelector('[name=reimbursements_enabled]')?.checked),
     instructions: form.querySelector('[data-logistics-instructions-editor]')?.innerHTML || '',
     links: linkValues(form),
     sessions: Array.from(form.querySelectorAll('[name=session_ids]:checked'), input => input.value),
@@ -204,6 +205,7 @@
     feedback(form, 'Saving…');
     const data = new FormData(form);
     data.set('instructions_html', draft.instructions);
+    if(form.querySelector('[name=reimbursements_configured]')){data.set('reimbursements_configured','1');data.set('reimbursements_enabled',draft.reimbursements?'1':'0');}
     data.set('links', JSON.stringify(draft.links));
     let saved = false;
     try {
@@ -231,6 +233,7 @@
         // Keep edits made during a request as an unsaved draft, never silently discard them.
         if (!unchanged) throw new Error('Cards combined. Your latest edits are still here; review them and retry to save them to the retained card.');
         const editor = form.querySelector('[data-logistics-instructions-editor]');
+        const reimbursements=form.querySelector('[name=reimbursements_enabled]');if(reimbursements)reimbursements.checked=Boolean(result.card.reimbursements_enabled);
         editor.innerHTML = result.card.instructions_html || '';
         if (!result.card.instructions_html) editor.textContent = result.card.description || '';
         form.querySelector('[data-logistics-links]').replaceChildren(...result.card.links.map(createLinkRow));

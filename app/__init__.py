@@ -158,6 +158,9 @@ def create_app():
     app.register_blueprint(attendance_bp)
     from app.exam_centre_feedback import feedback_bp, feedback_requirements
     app.register_blueprint(feedback_bp)
+    from app.reimbursements import bp as reimbursements_bp, menu_count as staff_payments_menu_count
+    app.register_blueprint(reimbursements_bp)
+    app.jinja_env.globals['staff_payments_menu_count']=staff_payments_menu_count
     app.jinja_env.globals['feedback_requirements']=feedback_requirements
     from app.quality_control import quality_bp
     from app import process_timing

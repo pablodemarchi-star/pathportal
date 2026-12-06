@@ -1,3 +1,4 @@
+<link rel="stylesheet" href="{{ url_for('static',filename='css/reimbursements.css',v='20261205-1') }}">
 {% set card_views = logistics_card_views(session, selected_session_year) %}
 {% if view.logistics.open_roles %}<p class="staffing-schedule-notice">Roles to cover — Logistics must be confirmed again after assigning a replacement.</p>{% endif %}
 {% if view.logistics.pending_definition %}<p class="staffing-schedule-notice">Define Logistics for every assigned staff member in Exam session planner.</p>{% endif %}
@@ -40,7 +41,7 @@
             <input type="hidden" name="instructions_html" value="{{ item.instructions_html|forceescape }}">
           </div>
         </div>
-
+        {% if session.format == 'Onsite' %}<div class="staff-logistics-reimbursements"><input type="hidden" name="reimbursements_configured" value="1"><label><input type="checkbox" name="reimbursements_enabled" value="1"{% if card.reimbursements_enabled %} checked{% endif %}><span>Reimbursements</span></label><small>Allow this staff member to submit individual session expenses through their portal.</small></div>{% endif %}
       </div>
       <section class="staff-logistics-resources" aria-label="Travel resources">
         <div class="staff-logistics-section-heading"><div><h4>Links <small>Optional</small></h4><p>Drag the handle to reorder links. Use ↑ / ↓ on the handle with a keyboard.</p></div><button class="secondary-button compact-action" type="button" data-add-logistics-link>+ Add link</button></div>

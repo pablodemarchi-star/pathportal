@@ -9753,6 +9753,7 @@ const syncStaffPaymentRow = async (row) => {
     payment.disabled = !invoice.checked;
     paymentLabel?.classList.toggle("is-disabled", !invoice.checked);
     statusCell.innerHTML = staffPaymentStatusBadgeHtml(payload.status || staffPaymentStatus(invoice.checked, payment.checked));
+    window.dispatchEvent(new CustomEvent('staff-payments-updated'));
   } catch (error) {
     showStaffPaymentFeedback(error.message);
   }

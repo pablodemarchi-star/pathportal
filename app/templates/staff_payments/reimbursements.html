@@ -1,0 +1,12 @@
+{% extends 'base.html' %}
+{% block title %}Staff payments | Path Examinations{% endblock %}
+{% block content %}
+<header class="page-header"><div><p class="eyebrow">Staff payments</p><h1 data-staff-payments-title>Staff payments ({{ payment_counts.total }})</h1><p>Review individual session expenses and keep approved reimbursements separate from fee payments.</p></div></header>
+{% include 'staff_payments/_tabs.html' %}
+<nav class="year-tabs" aria-label="Reimbursement years">{% for year_item in session_years %}<a class="year-tab{% if year_item.year==selected_session_year %} active{% endif %}" href="{{ url_for('staff.staff_payments',session_year=year_item.year,tab=payment_tab) }}">{{ year_item.year }}</a>{% endfor %}</nav>
+<section data-reimbursements-admin data-view="{{ payment_tab }}" data-year="{{ selected_session_year }}" data-csrf="{{ csrf_token }}" data-api="{{ url_for('reimbursements.data',year=selected_session_year) }}" data-review-base="{{ url_for('reimbursements.review',item_id='__id__') }}" data-pay-base="{{ url_for('reimbursements.pay',batch_id='__id__') }}" data-can-edit="{{ '1' if user_can_edit('staff_payments') else '0' }}">
+<div class="reimbursement-section-heading"><div><h2>{{ 'Reimbursement approval' if payment_tab=='approval' else 'Reimbursement payments' }}</h2><p>{{ 'Approve or reject each expense separately. All receipts remain available for review.' if payment_tab=='approval' else 'Approved expenses are grouped by staff member and currency. Completed payments retain their history.' }}</p></div>{% if payment_tab=='approval' %}<button type="button" class="secondary-button" data-rejected-open>Rejected payments (<span data-rejected-count>0</span>)</button>{% endif %}</div>
+<p role="status" aria-live="polite" data-reimbursement-message></p><div data-reimbursement-content></div>
+</section>
+{% include 'staff_payments/_reimbursement_assets.html' %}
+{% endblock %}

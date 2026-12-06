@@ -20,6 +20,7 @@ DRIVE_SCOPE = 'https://www.googleapis.com/auth/drive.file'
 API = 'https://www.googleapis.com/drive/v3'
 FOLDER_MIME = 'application/vnd.google-apps.folder'
 DESTINATIONS = {
+    'reimbursement_receipts': {'label':'Logistics reimbursement receipts','section':'Staff portal · Reimbursements','category':'reimbursement_receipts','suggested_id':'1G7HWQVmNsNpjCvbRsh7frTW7uPlRzynR','drive_only':True},
     'shipped_packages': {'label':'Shipped return packages','section':'Post · Package review','category':'shipped_packages','suggested_id':'15FrVypkDavpXHu8P9GcCpe6NDD3D1eJt','drive_only':True},
     'submitted_exams': {'label': 'Submitted exams', 'section': 'Post · Return package', 'category': 'submitted_exams',
         'suggested_id': '1NvRpJSvcxkVhnG3ib7DHYnK7grf5v__f', 'drive_only': True},
@@ -201,7 +202,7 @@ def save_folder(key):
         abort(400)
     if key not in DESTINATIONS:
         abort(404)
-    if key in {'submitted_exams','marking_records','results_records','shipped_packages'} and request.form.get('folder_id','').strip()!=DESTINATIONS[key]['suggested_id']:
+    if key in {'submitted_exams','marking_records','results_records','shipped_packages','reimbursement_receipts'} and request.form.get('folder_id','').strip()!=DESTINATIONS[key]['suggested_id']:
         return jsonify(ok=False,error='Select the designated '+DESTINATIONS[key]['label']+' folder.'),400
     if key == 'staff_id_documents' and request.form.get('folder_id', '').strip() != DESTINATIONS[key]['suggested_id']:
         return jsonify(ok=False, error='Select the designated Staff ID documents folder.'), 400

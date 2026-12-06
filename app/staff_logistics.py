@@ -29,6 +29,8 @@ def ensure_schema():
     """Add card references before any ORM payment queries run."""
     card_columns = {column['name'] for column in inspect(db.engine).get_columns('staff_logistics_card')}
     from sqlalchemy import text
+    if 'reimbursements_enabled' not in card_columns:
+        db.session.execute(text('ALTER TABLE staff_logistics_card ADD COLUMN reimbursements_enabled BOOLEAN NOT NULL DEFAULT FALSE'))
     if 'instructions_html' not in card_columns:
         db.session.execute(text("ALTER TABLE staff_logistics_card ADD COLUMN instructions_html TEXT NOT NULL DEFAULT ''"))
     columns = {column['name'] for column in inspect(db.engine).get_columns('payment_request')}
@@ -332,6 +334,8 @@ def save(card_id):
         keeper.status = 'Pending' if changed_scope else status
     elif changed_scope:
         keeper.status = 'Pending'
+    if keeper.id == card.id and 'reimbursements_configured' in request.form:
+        keeper.reimbursements_enabled=request.form.get('reimbursements_enabled')=='1'
     keeper.updated_by = getattr(getattr(g, 'current_user', None), 'email', '')
     db.session.commit()
     payment_html = None
@@ -346,7 +350,7 @@ def save(card_id):
     return jsonify(ok=True, card_id=keeper.id, status=keeper.status, scope_changed=changed_scope,
                    payment_html=payment_html, payment_count=payment_count,
                    retired_card_ids=[row.id for row in candidates if row.id != keeper.id],
-                   card=dict(instructions_html=keeper.instructions_html, description=keeper.description,
+                   card=dict(reimbursements_enabled=keeper.reimbursements_enabled,instructions_html=keeper.instructions_html, description=keeper.description,
                              links=json.loads(keeper.links), session_ids=json.loads(keeper.session_ids)))
 
 

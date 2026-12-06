@@ -1403,6 +1403,7 @@ class ExamSessionStaffingControl(db.Model):
 
 
 class StaffLogisticsCard(db.Model):
+    reimbursements_enabled = db.Column(db.Boolean,nullable=False,default=False,server_default=db.false())
     instructions_html = db.Column(db.Text, nullable=False, default='', server_default='')
     __table_args__ = (db.Index('uq_active_staff_logistics_card', 'person_ref', 'group_session_ids', unique=True,
                              sqlite_where=db.text('active = 1'), postgresql_where=db.text('active = true')),)
@@ -3469,3 +3470,73 @@ class ReturnPackageFile(db.Model):
     document = db.relationship('AttendanceDocument')
     deleted = db.Column(db.Boolean, nullable=False, default=False)
     __table_args__ = (db.UniqueConstraint('exam_session_id','module_group','number',name='uq_return_package_file_number'),)
+
+
+class StaffReimbursement(db.Model):
+    id = db.Column(db.String(36), primary_key=True)
+    person_ref = db.Column(db.String(80), nullable=False, index=True)
+    staff_name = db.Column(db.String(300), nullable=False)
+    exam_session_id = db.Column(db.Integer, db.ForeignKey('exam_session.id'), nullable=False, index=True)
+    card_id = db.Column(db.Integer, db.ForeignKey('staff_logistics_card.id'), nullable=False)
+    role = db.Column(db.String(200), nullable=False)
+    year = db.Column(db.Integer, nullable=False, index=True)
+    amount = db.Column(db.Numeric(16,2), nullable=False)
+    currency = db.Column(db.String(3), nullable=False)
+    concept = db.Column(db.String(300), nullable=False)
+    description = db.Column(db.String(1000), nullable=False, default='')
+    status = db.Column(db.String(20), nullable=False, default='In review', index=True)
+    rejection_reason = db.Column(db.Text, nullable=False, default='')
+    submitted_at = db.Column(db.DateTime(timezone=True), nullable=False, default=lambda: datetime.now(timezone.utc))
+    paid_at = db.Column(db.DateTime(timezone=True))
+    deleted = db.Column(db.Boolean, nullable=False, default=False)
+    revision = db.Column(db.Integer, nullable=False, default=1)
+    exam_session = db.relationship('ExamSession')
+    __mapper_args__ = {'version_id_col': revision}
+    __table_args__ = (db.CheckConstraint('amount > 0',name='ck_reimbursement_positive'),)
+
+
+class StaffReimbursementReceipt(db.Model):
+    original_name = db.Column(db.String(500),nullable=False,default='')
+    id = db.Column(db.String(36), primary_key=True)
+    reimbursement_id = db.Column(db.String(36),db.ForeignKey('staff_reimbursement.id'),nullable=False,index=True)
+    document_id = db.Column(db.String(160),db.ForeignKey('attendance_document.file_id'),nullable=False)
+    document = db.relationship('AttendanceDocument')
+    removed = db.Column(db.Boolean,nullable=False,default=False)
+
+
+class StaffReimbursementPayment(db.Model):
+    __table_args__ = (db.Index('uq_pending_reimbursement_payment','person_ref','year','currency',unique=True,sqlite_where=db.text('active = 1 AND completed_at IS NULL'),postgresql_where=db.text('active = true AND completed_at IS NULL')),)
+    id = db.Column(db.String(36),primary_key=True)
+    staff_name = db.Column(db.String(300),nullable=False,default='')
+    account_id = db.Column(db.String(120),nullable=False,default='')
+    person_ref = db.Column(db.String(80),nullable=False,index=True)
+    year = db.Column(db.Integer,nullable=False,index=True)
+    currency = db.Column(db.String(3),nullable=False)
+    active = db.Column(db.Boolean,nullable=False,default=True)
+    completed_at = db.Column(db.DateTime(timezone=True))
+    completed_by = db.Column(db.String(200))
+    revision = db.Column(db.Integer,nullable=False,default=1)
+    __mapper_args__ = {'version_id_col': revision}
+
+
+class StaffReimbursementPaymentItem(db.Model):
+    __table_args__ = (db.Index('uq_active_reimbursement_allocation','reimbursement_id',unique=True,sqlite_where=db.text('active = 1'),postgresql_where=db.text('active = true')),)
+    id = db.Column(db.Integer,primary_key=True)
+    payment_id = db.Column(db.String(36),db.ForeignKey('staff_reimbursement_payment.id'),nullable=False,index=True)
+    reimbursement_id = db.Column(db.String(36),db.ForeignKey('staff_reimbursement.id'),nullable=False,index=True)
+    active = db.Column(db.Boolean,nullable=False,default=True)
+    amount = db.Column(db.Numeric(16,2),nullable=False)
+    concept = db.Column(db.String(300),nullable=False)
+    session_name = db.Column(db.String(500),nullable=False)
+    reimbursement = db.relationship('StaffReimbursement')
+
+
+class StaffReimbursementEvent(db.Model):
+    id = db.Column(db.Integer,primary_key=True)
+    person_ref = db.Column(db.String(80),nullable=False,index=True)
+    reimbursement_id = db.Column(db.String(36),db.ForeignKey('staff_reimbursement.id'))
+    action = db.Column(db.String(30),nullable=False)
+    request_key = db.Column(db.String(100),nullable=False,unique=True)
+    payload = db.Column(db.Text,nullable=False)
+    actor = db.Column(db.String(200),nullable=False)
+    created_at = db.Column(db.DateTime(timezone=True),nullable=False,default=lambda: datetime.now(timezone.utc))
