@@ -15093,7 +15093,7 @@ def path_session_journey_contract(session_record, audience, today=None, sources=
                 "url": (related.absence_documentation_folder_url or "").strip() if window["state"] == "open" else "",
             })
     from app.absence_submissions import submission_list,institutional_reschedule_options,folder_id as absence_folder_id,COPY as ABSENCE_COPY
-    if audience == "institution" and not is_external:
+    if audience == "institution":
         for card in absence_cards:
             related = db.session.get(ExamSession,card["session_id"])
             card["absence_entries"] = submission_list(related)

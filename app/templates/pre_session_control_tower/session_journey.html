@@ -452,7 +452,7 @@
 <link rel="stylesheet" href="{{ url_for('static', filename='css/exam_centre_feedback.css', v='20261203-external-feedback-assets-9') }}">
 <script src="{{ url_for('static', filename='js/exam_centre_feedback.js', v='20261203-external-feedback-assets-3') }}" defer></script>
 {% endif %}
-{% if journey and journey.audience == 'institution' and not journey.is_external %}
+{% if journey and journey.audience == 'institution' %}
 <link rel="stylesheet" href="{{ url_for('static',filename='css/absence_submissions.css',v='20261118-4') }}">
 <script src="{{ url_for('static',filename='js/absence_submissions.js',v='20261119-5') }}" defer></script>
 {% endif %}

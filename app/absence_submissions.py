@@ -105,7 +105,7 @@ def store_candidate(record,text,trashed,internal=False):
 
 def public_scope(token,session_id):
     from app.routes import monthly_unified_total_session_ids
-    share=m.ExamSessionJourneyShare.query.filter_by(token=token,audience='institution').first_or_404()
+    share=m.ExamSessionJourneyShare.query.filter(m.ExamSessionJourneyShare.token==token,m.ExamSessionJourneyShare.audience.in_(['institution','external'])).first_or_404()
     if not share.is_enabled or share.revoked_at:abort(410)
     if session_id not in monthly_unified_total_session_ids(share.exam_session):abort(404)
     record=db.session.get(m.ExamSession,session_id)

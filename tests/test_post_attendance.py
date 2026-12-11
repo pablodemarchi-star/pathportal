@@ -104,6 +104,68 @@ class PostAttendanceTest(unittest.TestCase):
         with self.open_window():
             return self.client.post(self.public,data=values)
 
+    def test_absence_modal_and_submission_for_all_formats_and_institutional_audiences(self):
+        for format_name in ['Onsite','Online','Online at exam centre']:
+            self.record.format=format_name
+            for audience in ['institution','external']:
+                with self.subTest(format=format_name,audience=audience):
+                    share=m.ExamSessionJourneyShare.query.filter_by(exam_session_id=self.record.id,audience=audience).first()
+                    if share is None:
+                        share=m.ExamSessionJourneyShare(exam_session_id=self.record.id,audience=audience,token='absence-'+audience)
+                        db.session.add(share)
+                    db.session.commit()
+                    with self.open_window():
+                        page=self.client.get(f'/path-session-journey/{share.token}/{audience}')
+                    self.assertEqual(page.status_code,200)
+                    html=page.get_data(as_text=True)
+                    endpoint=f'/path-session-journey/{share.token}/institution/absences/{self.record.id}'
+                    self.assertIn(f'data-url="{endpoint}"',html)
+                    self.assertIn('data-absence-request-form',html)
+                    self.assertIn('data-absence-open',html)
+                    self.assertIn('js/absence_submissions.js',html)
+                    self.assertNotIn(f'href="{self.record.absence_documentation_folder_url}"',html)
+                    number=f'{format_name}-{audience}'
+                    with self.open_window():
+                        result=self.client.post(endpoint,data=dict(csrf_token='test',candidate_number=number,candidate_name='Test candidate',rescheduled_for='next_july_online',document=(io.BytesIO(b'pdf'),'evidence.pdf')))
+                    self.assertEqual(result.status_code,200)
+                    candidate=m.AbsenceCandidate.query.filter_by(number=number).one()
+                    state=self.client.get(self.url).json['state']
+                    self.assertTrue(any(row['id']==candidate.id and row['document'] for row in state['candidates']))
+                    with self.closed_window():
+                        denied=self.client.post(endpoint,data={'csrf_token':'test'})
+                    self.assertEqual(denied.status_code,403)
+
+    def test_external_journey_uploads_absence_through_modal_and_updates_attendance(self):
+        self.share.audience='external'
+        db.session.commit()
+        with self.open_window():
+            response=self.client.get(f'/path-session-journey/{self.share.token}/external')
+        self.assertEqual(response.status_code,200)
+        html=response.get_data(as_text=True)
+        self.assertIn('data-absence-request-form',html)
+        self.assertIn('data-absence-open',html)
+        self.assertIn('js/absence_submissions.js',html)
+        self.assertIn('css/absence_submissions.css',html)
+        self.assertNotIn(f'href="{self.record.absence_documentation_folder_url}"',html)
+        result=self.submit()
+        self.assertEqual(result.status_code,200)
+        candidate=m.AbsenceCandidate.query.one()
+        self.assertEqual(result.json['entries'][0]['candidate_id'],candidate.id)
+        self.assertEqual(self.client.get(self.url).json['state']['candidates'][0]['id'],candidate.id)
+        self.assertEqual(self.client.get(self.public).status_code,200)
+        for audience in ['public','external_public']:
+            other=m.ExamSessionJourneyShare.query.filter_by(exam_session_id=self.record.id,audience=audience).first()
+            if other is None:
+                other=m.ExamSessionJourneyShare(exam_session_id=self.record.id,audience=audience,token='absence-'+audience)
+                db.session.add(other)
+            db.session.commit()
+            endpoint=self.public.replace(self.share.token,other.token)
+            self.assertEqual(self.client.get(endpoint).status_code,404)
+            self.assertEqual(self.client.post(endpoint,data={'csrf_token':'test'}).status_code,404)
+        self.share.is_enabled=False
+        db.session.commit()
+        self.assertEqual(self.client.get(self.public).status_code,410)
+
     def test_post_listing_date_format_separate_concatenated_rows_and_csrf(self):
         same=self.new_session('Today session',self.today)
         self.new_session('Future hidden',date(2026,11,19));self.new_session('Online hidden',date(2026,11,17),'Online')
