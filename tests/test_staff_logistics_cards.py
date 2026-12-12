@@ -140,6 +140,28 @@ class StaffLogisticsCardsTest(unittest.TestCase):
                 html = self.app.test_client().get(f'/my-exam-sessions/{share.token}').get_data(as_text=True)
                 self.assertLess(html.index(f'>{ordered[0]["name"]}</a>'), html.index(f'>{ordered[1]["name"]}</a>'))
 
+    def test_travel_portal_shows_individual_card_instructions(self):
+        admin,_=self.admin_client()
+        share=db.session.get(m.StaffExamSessionsShare,self.submission.share_id)
+        for kind in ['Carpooling','Complex Uber ride','Uber ride']:
+            with self.subTest(kind=kind):
+                card=self.enable(kind)
+                with patch('app.routes.logistics_actions_are_blocked',return_value=False):
+                    response=admin.post(f'/pre-session-control-tower/logistics/cards/{card.id}',data=dict(
+                        csrf_token='test',session_ids=str(self.record.id),status='Pending',
+                        instructions_html='<p><strong>Meet at the station at 08:00</strong></p>',
+                        links=json.dumps([dict(name='Pickup location',url='https://example.com/pickup')])) )
+                self.assertEqual(response.status_code,200)
+                page=self.app.test_client().get(f'/my-exam-sessions/{share.token}')
+                self.assertEqual(page.status_code,200)
+                html=page.get_data(as_text=True)
+                self.assertIn('<strong>Meet at the station at 08:00</strong>',html)
+                self.assertIn('href="https://example.com/pickup"',html)
+                self.assertIn('>Pickup location</a>',html)
+                self.assertNotIn('No logistics instructions have been added yet.',html)
+                if kind == 'Uber ride':
+                    self.assertEqual(html.count('official Uber or Cabify receipts'),1)
+
     def test_payment_created_from_blank_form_links_to_card_and_opens_in_modal(self):
         card=self.enable()
         admin,user=self.admin_client()

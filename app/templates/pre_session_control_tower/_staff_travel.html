@@ -46,7 +46,7 @@ Once the exam session is over, please access the folder below and upload your <s
         {% endif %}
       </section>
     {% endif %}
-    {% if complex_travel and logistics_type != 'Complex logistics' %}
+    {% if (complex_travel and logistics_type != 'Complex logistics') or (logistics_type == 'Uber ride' and (detail.logistics_card_instructions or detail.logistics_card_links)) %}
       {% for instruction in detail.logistics_instructions %}
       <div data-staff-logistics-instructions-item>
         <button type="button" class="staff-detail-link staff-detail-logistics-instructions-button" data-staff-logistics-instructions-open>View instructions{% if instruction.title %} | {{ instruction.title }}{% endif %}</button>
@@ -67,11 +67,18 @@ Once the exam session is over, please access the folder below and upload your <s
       {% else %}
         <p>No logistics instructions have been added yet.</p>
       {% endfor %}
+      {% if detail.logistics_card_links %}
+        <div class="staff-travel-document-links" aria-label="Travel documents and links">
+          {% for link in detail.logistics_card_links %}
+            <a class="staff-travel-document-chip" href="{{ link.url }}" target="_blank" rel="noopener noreferrer">{{ link.name }}</a>
+          {% endfor %}
+        </div>
+      {% endif %}
       {% if logistics_type == 'Carpooling' %}
         <p>Make sure you plan your journey accordingly, allow sufficient travel time and arrive {{ arrival_minutes }} minutes before the start of your first assigned module.</p>
       {% elif logistics_type == 'Complex Uber ride' %}
         <p>Make sure you plan your journey accordingly, allow sufficient travel time and arrive {{ arrival_minutes }} minutes before the start of your first assigned module. {{ reimbursements_copy() }}</p>
-      {% else %}
+      {% elif logistics_type != 'Uber ride' %}
         <p>Once the exam session is over, if you have incurred any <strong>additional expenses previously approved by Path Examinations</strong>, please upload the corresponding receipts to the <strong>Reimbursements</strong> subfolder. <strong>Do not include these expenses in your final invoice.</strong></p>
         <p>Please note that <strong>expenses not approved in advance or without a valid receipt issued in the company’s name cannot be reimbursed.</strong></p>
       {% endif %}

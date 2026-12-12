@@ -21109,9 +21109,10 @@ def staff_exam_centre_contacts(record, role, assignment, status, now=None):
 
 
 def staff_portal_logistics_details(record, assignment):
-    if normalize_assignment_logistics_type(
+    logistics_type = normalize_assignment_logistics_type(
         getattr(assignment, "logistics_type", None), getattr(assignment, "logistics_enabled", False)
-    ) == "Complex logistics":
+    )
+    if logistics_type in {"Complex logistics", "Complex Uber ride", "Carpooling", "Uber ride"}:
         from app.models import StaffLogisticsCard
         from markupsafe import escape
         person_ref = staffing_assignment_person_ref(assignment)
@@ -21126,12 +21127,14 @@ def staff_portal_logistics_details(record, assignment):
         instructions = sanitize_instructions(card.instructions_html) if card else ""
         if card and not instructions and card.description:
             instructions = str(escape(card.description)).replace("\n", "<br>")
-        return {
+        card_details = {
             "logistics_instructions": [{"html": instructions, "title": ""}] if instructions else [],
             "logistics_card_instructions": instructions,
             "logistics_card_links": json.loads(card.links or "[]") if card else [],
             "logistics_progress": "Confirmed" if card and card.status == "Completed" else "In progress",
         }
+        if logistics_type == "Complex logistics" or instructions or card_details["logistics_card_links"]:
+            return card_details
     member_id = getattr(assignment, "team_member_id", None)
     concepts = (ExamSessionLogisticsConcept.query
                 .filter(ExamSessionLogisticsConcept.exam_session_id == record.id,
