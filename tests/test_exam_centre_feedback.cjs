@@ -86,5 +86,12 @@ vm.runInNewContext(fs.readFileSync('app/static/js/exam_centre_feedback.js','utf8
   institution.value='1';institution.handlers.change();assert(questions[0].radios[6].checked);assert.equal(questions[0].comment.value,'North comments');
   for(let i=1;i<4;i++)choose(i,8);await form.handlers.submit({preventDefault(){}});assert.equal(sent,2);assert(institution.options[1].disabled);assert.equal(root.dataset.submitted,'false');assert(opener.disabled);assert(!storage.has('external-session-1'));
   institution.value='2';institution.handlers.change();for(let i=0;i<4;i++)choose(i,8);await form.handlers.submit({preventDefault(){}});assert.equal(sent,3);assert(institution.options[2].disabled);assert.equal(root.dataset.submitted,'true');assert(opener.disabled);
+  for(const duration of [86400000,4*86400000]){
+    const opening=Date.parse('2026-12-08T00:00:00-03:00'),closing=opening+duration,events={};let clock=opening-1,nextTimer;
+    const control={},chip={classList:classList()},popup={open:false,querySelector:()=>null,close(){this.open=false;}};
+    const windowRoot={dataset:{copy:JSON.stringify({...copy,closed:'Submission period closed'}),opensAt:new Date(opening).toISOString(),closesAt:new Date(closing).toISOString(),submitted:'false',preview:'false'},querySelector:key=>({'[data-centre-feedback-open]':control,'[data-feedback-status]':chip,'[data-feedback-thanks]':{},dialog:popup}[key])};
+    vm.runInNewContext(fs.readFileSync('app/static/js/exam_centre_feedback.js','utf8'),{document:{querySelectorAll:()=>[windowRoot],addEventListener(){}},window:{addEventListener:(key,fn)=>events[key]=fn},Date:{parse:Date.parse,now:()=>clock},setTimeout:fn=>nextTimer=fn});
+    assert(control.disabled);clock=opening;events.focus();assert(!control.disabled);clock=closing-1;events.focus();assert(!control.disabled);popup.open=true;clock=closing;nextTimer();assert(control.disabled);assert.equal(chip.textContent,'Submission period closed');assert(!popup.open);
+  }
   console.log('Institution feedback: unselected ratings, inline validation, conditional text retention, draft persistence and submission lock passed.');
 })().catch(error=>{console.error(error);process.exitCode=1;});

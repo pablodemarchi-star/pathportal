@@ -1,6 +1,6 @@
-"""Immutable bilingual institutional feedback, available on each exam date only."""
-from datetime import datetime, time, timezone
-from flask import Blueprint, abort, jsonify, request
+"""Immutable bilingual institutional feedback with audience-specific submission windows."""
+from datetime import date, datetime, time, timezone, timedelta
+from flask import Blueprint, abort, jsonify, request, has_request_context
 from sqlalchemy.exc import IntegrityError
 from app import db, validate_csrf
 from app.models import ExamCentreFeedback, ExamSession, ExamSessionJourneyShare, ExamFeedbackInstitution, ExternalInstitutionFeedback
@@ -9,10 +9,24 @@ from app.exam_centre_feedback_text import feedback_copy, QUESTIONS, OPEN_QUESTIO
 feedback_bp = Blueprint('exam_centre_feedback', __name__)
 
 
-def feedback_available(record, now=None):
+ONLINE_FEEDBACK_EXCEPTION_END = date(2026,12,11)
+
+
+def feedback_window(record, external=False):
+    from app.routes import LOCAL_TZ,argentina_next_business_day
+    if not record.session_date:return None,None
+    last_date=record.session_date
+    if record.format=='Online' and not external:
+        last_date=max(argentina_next_business_day(record.session_date),ONLINE_FEEDBACK_EXCEPTION_END)
+    return (datetime.combine(record.session_date,time.min,tzinfo=LOCAL_TZ),
+            datetime.combine(last_date+timedelta(days=1),time.min,tzinfo=LOCAL_TZ))
+
+
+def feedback_available(record, now=None, external=False):
     from app.routes import LOCAL_TZ
-    now = now or datetime.now(timezone.utc)
-    return bool(record.session_date and now.astimezone(LOCAL_TZ).date() == record.session_date)
+    opens,closes=feedback_window(record,external=external)
+    current=(now or datetime.now(timezone.utc)).astimezone(LOCAL_TZ)
+    return bool(opens and opens<=current<closes)
 
 
 def external_enabled(record):
@@ -46,9 +60,20 @@ def feedback_states(cards, now=None, external=False):
             choices=[dict(id=item.id,name=item.name,submitted=item.id in submitted) for item in ExamFeedbackInstitution.query.filter_by(exam_session_id=record.id,active=True).order_by(ExamFeedbackInstitution.id).all()]
         allowed=bool(choices) if external else record.exam_session_organised_by!='Path Examinations'
         sent=all(item['submitted'] for item in choices) if choices else bool(ExamCentreFeedback.query.filter_by(exam_session_id=record.id).first()) if not external else False
-        result.append(dict(card,feedback_allowed=allowed,external_feedback_options=choices,feedback_submitted=sent,
-            feedback_available=allowed and card['session_date']==today,feedback_date_available=card['session_date']==today,
-            feedback_opens_at=datetime.combine(card['session_date'],time.min,tzinfo=LOCAL_TZ).isoformat() if card['session_date'] else ''))
+        opens,closes=feedback_window(record,external=external)
+        date_available=feedback_available(record,now=now,external=external)
+        copy=None
+        if record.format=='Online' and not external:
+            copy=feedback_copy(request.args.get('lang') if has_request_context() else 'en')
+            spanish=bool(has_request_context() and request.args.get('lang')=='es')
+            deadline=(closes-timedelta(days=1)).strftime('%d/%m/%Y') if closes else ''
+            copy['expired']=('La evaluación solo puede enviarse dentro del plazo indicado (hora argentina).' if spanish else 'Feedback can only be submitted within the indicated period (Argentina time).')
+            copy['deadline_note']=(f'Fecha límite: {deadline}, 23:59 (hora argentina).' if spanish else f'Submission deadline: {deadline}, 23:59 (Argentina time).')
+            copy['closed']='Plazo de envío finalizado' if spanish else 'Submission period closed'
+            if closes and today>=closes.date():copy['unavailable']=copy['closed']
+        result.append(dict(card,feedback_copy=copy,feedback_allowed=allowed,external_feedback_options=choices,feedback_submitted=sent,
+            feedback_available=allowed and date_available,feedback_date_available=date_available,
+            feedback_opens_at=opens.isoformat() if opens else '',feedback_closes_at=closes.isoformat() if closes else ''))
     return result
 
 
@@ -75,8 +100,9 @@ def submit(token, session_id):
     else:
         if record.exam_session_organised_by=='Path Examinations':return jsonify(ok=False,error=text['external_only']),403
         existing=ExamCentreFeedback.query.filter_by(exam_session_id=record.id).first()
-    if not feedback_available(record):
-        return jsonify(ok=False, error=text['expired']), 403
+    if not feedback_available(record,external=share.audience=='external'):
+        message=('La evaluación solo puede enviarse dentro del plazo indicado (hora argentina).' if request.form.get('language')=='es' else 'Feedback can only be submitted within the indicated period (Argentina time).') if record.format=='Online' and share.audience=='institution' else text['expired']
+        return jsonify(ok=False, error=message), 403
     if existing:
         return jsonify(ok=False, error=text['locked']), 409
     values, errors = {}, {}

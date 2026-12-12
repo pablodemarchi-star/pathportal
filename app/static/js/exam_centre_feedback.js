@@ -10,12 +10,12 @@
     let selectedInstitution='';
     const draftKey=()=>root.dataset.draftKey+(institution?'-'+selectedInstitution:'');
     const opensAt = Date.parse(root.dataset.opensAt);
-    const closesAt = opensAt + 86400000;
+    const closesAt = root.dataset.closesAt ? Date.parse(root.dataset.closesAt) : opensAt + 86400000;
     let saving = false;
     const available = () => Date.now() >= opensAt && Date.now() < closesAt;
     const refresh = () => {
       const submitted = root.dataset.submitted === 'true';
-      badge.textContent = submitted ? copy.submitted : available() ? copy.available : copy.unavailable;
+      badge.textContent = submitted ? copy.submitted : available() ? copy.available : Date.now() >= closesAt && copy.closed ? copy.closed : copy.unavailable;
       badge.classList.toggle('is-available', submitted || available());
       opener.disabled = submitted || !available() || root.dataset.preview === 'true' || Boolean(institution&&(!institution.value||institution.selectedOptions[0]?.disabled));
       opener.textContent = submitted ? copy.submitted : copy.open;
