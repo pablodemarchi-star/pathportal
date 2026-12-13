@@ -17707,6 +17707,20 @@ span.session-marker-chip {
 .bundle-session-concat-name { display: inline-flex; align-items: center; gap: 3px; flex-wrap: nowrap; }
 
 .my-actions-table .my-action-section-label { display: block; margin-bottom: 5px; font-size: 12px; color: var(--text-main); }
+/* Keep every My actions Section cell in the same vertical reading order. */
+.my-actions-table tr[data-my-action-section] > td:last-child > .contextual-cell-trigger {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+}
+.my-actions-table tr[data-my-action-section] > td:last-child > .contextual-cell-trigger > .my-action-section-label {
+  margin-bottom: 0;
+}
+.my-actions-table tr[data-my-action-section] > td:last-child > .contextual-cell-trigger > [class*="-summary-cell"] {
+  width: 100%;
+  justify-items: start;
+}
 .my-actions-table td { vertical-align: top; }
 .my-actions-table th:nth-child(1) { width: 30%; }
 .my-actions-table th:nth-child(3) { width: 35%; }
