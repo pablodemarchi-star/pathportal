@@ -18559,3 +18559,51 @@ body.staff-pen-dialog-open{overflow:hidden}
 [data-finance-card-receipt-row] .finance-upload-dropzone>span,[data-finance-card-receipt-row]>small{font-size:11px;line-height:1.6;color:var(--color-muted)}
 
 .feedback-requirement-list{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}.feedback-requirement-chip{display:inline-flex;align-items:center;gap:7px;padding:6px 9px;border-radius:7px;font-size:11px;line-height:1.5;background:var(--badge-red-bg);color:var(--badge-red-text)}.feedback-requirement-chip.is-completed{background:var(--badge-green-bg);color:var(--badge-green-text)}
+
+/* Final onsite session reminder, shared by the report and return materials dialog. */
+.staff-report-return-warning.staff-last-session-warning {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  margin: 18px 0;
+  padding: 18px 20px;
+  border: 1px solid #edc65c;
+  border-left: 5px solid #d99a08;
+  border-radius: 12px;
+  background: #fff5cc;
+  color: #67480c;
+  box-shadow: 0 3px 12px rgba(139, 99, 10, .08);
+  font-size: 14px;
+  line-height: 1.65;
+}
+.staff-last-session-warning-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 36px;
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  background: #ffe49a;
+  color: #805400;
+  font-size: 24px;
+  line-height: 1;
+}
+.staff-last-session-warning-content { min-width: 0; }
+.staff-last-session-warning-title {
+  display: block;
+  margin-bottom: 6px;
+  color: #67480c;
+  font-weight: 750;
+  font-size: 15px;
+}
+.staff-last-session-warning .staff-last-session-warning-content p {
+  margin: 0;
+  color: inherit;
+  font-size: inherit;
+  line-height: inherit;
+}
+@media (max-width: 540px) {
+  .staff-report-return-warning.staff-last-session-warning { gap: 10px; padding: 14px; }
+  .staff-last-session-warning-icon { flex-basis: 30px; width: 30px; height: 30px; font-size: 21px; }
+}

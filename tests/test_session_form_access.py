@@ -1,5 +1,6 @@
 """Public and Quality control flows for audited, single-use form reopening."""
 import json
+import re
 import unittest
 from datetime import datetime, timedelta
 from unittest.mock import patch
@@ -18,12 +19,29 @@ class ReopeningReportTest(unittest.TestCase):
 
     def toggle(self,kind='report',ident=0,enabled=True,client=None,**extra):
         client=client or self.admin
-        return client.post(f'/quality-control/session-reports/{self.record.id}/access',data=dict(
-            csrf_token='test',kind=kind,institution_id=ident,is_open='1' if enabled else '0',
-            revision=version(self.record,kind,ident),**extra))
+        values = dict(csrf_token='test',kind=kind,institution_id=ident,is_open='1' if enabled else '0',
+            revision=version(self.record,kind,ident))
+        values.update(extra)
+        return client.post(f'/quality-control/session-reports/{self.record.id}/access',data=values)
 
     def configure(self):
         self.admin,self.user=self.admin_client()
+
+    def test_reopening_uses_token_rendered_by_reports_page(self):
+        self.configure()
+        for missing in (False, True):
+            if missing:
+                with self.admin.session_transaction() as state:
+                    state.pop('csrf_token', None)
+            page = self.admin.get('/quality-control?tab=reports&session_year=2026')
+            self.assertEqual(page.status_code, 200)
+            token = re.search(r'data-form-access-csrf="([^"]+)"', page.get_data(as_text=True)).group(1)
+            with self.admin.session_transaction() as state:
+                self.assertEqual(token, state['csrf_token'])
+            for kind in ('report', 'feedback'):
+                response = self.toggle(kind=kind, csrf_token=token)
+                self.assertEqual(response.status_code, 200, response.json)
+                self.assertTrue(opened(self.record, kind))
 
     def test_reopening_is_date_scoped_and_manually_closed_with_audit(self):
         self.configure()

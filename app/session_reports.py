@@ -1,9 +1,10 @@
 """Batch-loaded reports overview; answers and the Quality control editor load on demand."""
 import json
+import secrets
 from datetime import datetime
 from sqlalchemy import extract
 from sqlalchemy.orm import joinedload, load_only
-from flask import abort, current_app, g, render_template, request, url_for
+from flask import abort, current_app, g, render_template, request, session, url_for
 from app import db
 from app import models as m
 from app.exam_centre_feedback_text import QUESTIONS, OPEN_QUESTIONS
@@ -121,7 +122,7 @@ def render_index(year, years, selected_format='Onsite'):
     from app.quality_control import FORMATS, format_navigation
     rows=load_report_rows(year, selected_format)
     urls={key:url_for('quality_control.index',session_year=year,tab=key,format=selected_format) for key in ('readiness','timing','reports')}
-    response=current_app.make_response(render_template('session_reports.html',rows=rows,years=years,selected_year=year,formats=FORMATS,urls=urls,selected_format=selected_format,show_feedback=True, format_tabs=format_navigation(selected_format, year, 'reports')))
+    response=current_app.make_response(render_template('session_reports.html',csrf_token=session.setdefault('csrf_token', secrets.token_urlsafe(32)),rows=rows,years=years,selected_year=year,formats=FORMATS,urls=urls,selected_format=selected_format,show_feedback=True, format_tabs=format_navigation(selected_format, year, 'reports')))
     response.headers['Cache-Control']='private, no-store'
     return response
 
