@@ -3485,7 +3485,7 @@ class StaffReimbursement(db.Model):
     currency = db.Column(db.String(3), nullable=False)
     concept = db.Column(db.String(300), nullable=False)
     description = db.Column(db.String(1000), nullable=False, default='')
-    status = db.Column(db.String(20), nullable=False, default='In review', index=True)
+    status = db.Column(db.String(20), nullable=False, default='Pending', index=True)
     rejection_reason = db.Column(db.Text, nullable=False, default='')
     submitted_at = db.Column(db.DateTime(timezone=True), nullable=False, default=lambda: datetime.now(timezone.utc))
     paid_at = db.Column(db.DateTime(timezone=True))

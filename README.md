@@ -549,3 +549,23 @@ Exam centre feedback is not required. Only configured active external institutio
 contribute feedback requirements. With none configured, Quality control shows
 Not applicable, excludes the session from feedback-pending filters, and does not
 block completion on feedback. Onsite retains its existing configuration rules.
+
+### Reimbursement Under review status
+
+Staff payments → Reimbursement approval offers Approve / Under review / Reject.
+Under review can only be selected for an expense Pending, with the same edit
+permission, CSRF, revision and request-replay checks as approval/rejection. Its
+optional note is recorded in the existing reimbursement audit event and is visible
+in the staff portal. No notification is sent and no schema migration is required.
+
+Under review remains in the approval queue and its counters, preserving the amount,
+receipts, and existing unpaid staff edit/delete rules. It creates no payment batch
+or allocation, and contributes nothing to Approved totals. It can subsequently be
+approved or rejected; already approved/rejected expenses cannot directly switch to
+Under review. Existing completed-payment history and paid-record locks are retained.
+
+Reimbursements start as Pending (red Path tag); Under review remains yellow.
+The idempotent startup migration renames existing In review records to Pending,
+increments their revision to invalidate stale requests, and leaves audit events,
+receipts and completed-payment history unchanged. Pending payment-batch badges
+retain their existing styling; the red badge applies to pending expense reviews.

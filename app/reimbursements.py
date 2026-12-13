@@ -14,6 +14,7 @@ from werkzeug.exceptions import HTTPException
 
 bp=Blueprint('reimbursements',__name__)
 FOLDER='1G7HWQVmNsNpjCvbRsh7frTW7uPlRzynR'
+PENDING_STATUSES={'Pending','Under review'}
 
 
 def now():return datetime.now(timezone.utc)
@@ -70,9 +71,11 @@ def receipt_data(item,token=None):
 def row_data(item,token=None,share=None):
     from app.routes import LOCAL_TZ
     window=eligibility(share,item.exam_session,item) if share else {}
-    editable=item.status=='In review' and not item.paid_at
+    editable=item.status in PENDING_STATUSES and not item.paid_at
+    review_event=m.StaffReimbursementEvent.query.filter_by(reimbursement_id=item.id,action='under_review').order_by(m.StaffReimbursementEvent.id.desc()).first() if item.status=='Under review' else None
+    review_note=json.loads(review_event.payload).get('details',{}).get('note','') if review_event else ''
     submitted=item.submitted_at.replace(tzinfo=timezone.utc) if item.submitted_at.tzinfo is None else item.submitted_at
-    return dict(id=item.id,revision=item.revision,person_ref=item.person_ref,staff_name=item.staff_name,role=item.role,session_id=item.exam_session_id,session_name=item.exam_session.exam_session_name,session_date=item.exam_session.session_date.strftime('%d/%m/%Y'),submitted_at=submitted.astimezone(LOCAL_TZ).strftime('%d/%m/%Y %H:%M')+' GMT-3',amount=str(item.amount),currency=item.currency,concept=item.concept,description=item.description,status=item.status,rejection_reason=item.rejection_reason,paid=bool(item.paid_at),paid_at=timestamp(item.paid_at),can_edit=bool(editable and window.get('allowed')),can_delete=editable,edit_reason='This expense has already been paid and cannot be edited or deleted.' if item.paid_at else window.get('reason',''),receipts=[receipt_data(receipt,token) for receipt in m.StaffReimbursementReceipt.query.filter_by(reimbursement_id=item.id,removed=False).all()])
+    return dict(id=item.id,revision=item.revision,person_ref=item.person_ref,staff_name=item.staff_name,role=item.role,session_id=item.exam_session_id,session_name=item.exam_session.exam_session_name,session_date=item.exam_session.session_date.strftime('%d/%m/%Y'),submitted_at=submitted.astimezone(LOCAL_TZ).strftime('%d/%m/%Y %H:%M')+' GMT-3',amount=str(item.amount),currency=item.currency,concept=item.concept,description=item.description,status=item.status,review_note=review_note,rejection_reason=item.rejection_reason,paid=bool(item.paid_at),paid_at=timestamp(item.paid_at),can_edit=bool(editable and window.get('allowed')),can_delete=editable,edit_reason='This expense has already been paid and cannot be edited or deleted.' if item.paid_at else window.get('reason',''),receipts=[receipt_data(receipt,token) for receipt in m.StaffReimbursementReceipt.query.filter_by(reimbursement_id=item.id,removed=False).all()])
 
 
 def portal_state(share,year):
@@ -92,7 +95,7 @@ def counts(year,fee_rows=None):
     if year in cache and fee_rows is None:return cache[year]
     from app.routes import build_staff_payment_rows
     fees=fee_rows if fee_rows is not None else build_staff_payment_rows(year)
-    values=dict(fees=sum(not row['payment_completed'] for row in fees),approval=m.StaffReimbursement.query.filter_by(year=year,status='In review',deleted=False).count(),payments=m.StaffReimbursementPayment.query.filter_by(year=year,active=True,completed_at=None).count())
+    values=dict(fees=sum(not row['payment_completed'] for row in fees),approval=m.StaffReimbursement.query.filter_by(year=year,deleted=False).filter(m.StaffReimbursement.status.in_(PENDING_STATUSES)).count(),payments=m.StaffReimbursementPayment.query.filter_by(year=year,active=True,completed_at=None).count())
     values['total']=sum(values.values());cache[year]=values;g._reimbursement_counts=cache
     return values
 
@@ -114,7 +117,7 @@ def internal_state(year):
     groups={};rejected=[]
     for item in items:
         if item.status=='Rejected':rejected.append(row_data(item));continue
-        if item.status!='In review':continue
+        if item.status not in PENDING_STATUSES:continue
         group=groups.setdefault((item.person_ref,item.exam_session_id),dict(staff_name=item.staff_name,role=item.role,session_name=item.exam_session.exam_session_name,session_date=item.exam_session.session_date.strftime('%d/%m/%Y'),items=[]))
         group['items'].append(row_data(item))
     payments=[payment_data(batch) for batch in m.StaffReimbursementPayment.query.filter_by(year=year,active=True).order_by(m.StaffReimbursementPayment.completed_at.isnot(None),m.StaffReimbursementPayment.id).all()]
@@ -205,7 +208,7 @@ def portal_update(token):
         if item:
             if item.deleted:abort(409,description='This submission was already deleted.')
             require_revision(item)
-            if item.status!='In review' or item.paid_at:abort(403,description='Only unpaid expenses In review can be edited or deleted.')
+            if item.status not in PENDING_STATUSES or item.paid_at:abort(403,description='Only unpaid expenses Pending or Under review can be edited or deleted.')
         action=request.form.get('action')
         if action=='delete':
             if not item or request.form.get('confirmed')!='1':raise ValueError('Reconfirm deletion of this submission.')
@@ -281,9 +284,14 @@ def review(item_id):
         ref=db.get_or_404(m.StaffReimbursement,item_id).person_ref;lock_person(ref)
         item=m.StaffReimbursement.query.filter_by(id=item_id,deleted=False).populate_existing().with_for_update().first_or_404()
         if replay(ref):return jsonify(ok=True,state=internal_state(item.year))
-        require_revision(item);action=request.form.get('action')
-        if action in {'approve','reject'}:
-            if item.status!='In review':abort(409,description='This submission has already been reviewed.')
+        require_revision(item);action=request.form.get('action');note=None
+        if action=='under_review':
+            if item.status!='Pending':abort(409,description='Only pending expenses Pending can be marked Under review.')
+            note=request.form.get('note','').strip()
+            if len(note)>10000:raise ValueError('Review note must not exceed 10,000 characters.')
+            item.status='Under review'
+        elif action in {'approve','reject'}:
+            if item.status not in PENDING_STATUSES:abort(409,description='This submission has already been reviewed.')
             if action=='reject':
                 reason=request.form.get('reason','').strip()
                 if not reason or len(reason)>10000:raise ValueError('A rejection reason is required (maximum 10,000 characters).')
@@ -297,7 +305,7 @@ def review(item_id):
                     batch.revision+=1
                     db.session.add(m.StaffReimbursementPaymentItem(payment_id=batch.id,reimbursement_id=item.id,amount=item.amount,concept=item.concept,session_name=item.exam_session.exam_session_name))
         elif action=='reset':
-            if item.status not in {'Approved','Rejected'}:abort(409,description='This submission is already In review.')
+            if item.status not in {'Approved','Rejected'}:abort(409,description='This submission is already Pending.')
             if request.form.get('confirmed')!='1':raise ValueError('Reconfirm returning this expense to review.')
             if item.paid_at and not secrets.compare_digest(request.form.get('password','').encode(),b'EditOK'):abort(403,description='EditOK authorisation is required for an expense that has already been paid.')
             if not item.paid_at:
@@ -305,9 +313,9 @@ def review(item_id):
                     linked.active=False;batch=db.session.get(m.StaffReimbursementPayment,linked.payment_id);batch.revision+=1
                     db.session.flush()
                     if not m.StaffReimbursementPaymentItem.query.filter_by(payment_id=batch.id,active=True).count():batch.active=False
-            item.status='In review';item.rejection_reason=''
-        else:raise ValueError('Select Approve, Reject or Reset.')
-        item.revision+=1;audit(ref,action,item);db.session.commit();g.pop('_reimbursement_counts',None)
+            item.status='Pending';item.rejection_reason=''
+        else:raise ValueError('Select Approve, Under review, Reject or Reset.')
+        item.revision+=1;audit(ref,action,item,extra=dict(note=note) if note is not None else None);db.session.commit();g.pop('_reimbursement_counts',None)
         return jsonify(ok=True,state=internal_state(item.year))
     except Exception as error:db.session.rollback();return failure(error)
 

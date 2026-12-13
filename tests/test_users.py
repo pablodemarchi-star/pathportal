@@ -1132,6 +1132,21 @@ class UsersTest(unittest.TestCase):
         self.assertTrue(permission.can_view)
         self.assertFalse(permission.can_edit)
 
+    def test_superadmin_can_enable_quality_control_for_existing_user(self):
+        client,_editor=self.permission_client({},department='Admin',is_superadmin=True)
+        target=self.create_user_record(email='quality-disabled-target@example.com')
+        self.add_menu_permission(target,'quality_control',view=False,edit=False)
+        html=client.get('/users').get_data(as_text=True)
+        modal=self.html_fragment(html,f'id="edit-user-{target.id}"','</form>')
+        self.assertIn('permissions[quality_control][view]',modal)
+        self.assertIn('permissions[quality_control][edit]',modal)
+        response=client.post(f'/users/{target.id}',data={'csrf_token':'token','full_name':target.full_name,
+            'email':target.email,'department':target.department,'status':'Active','permissions[quality_control][edit]':'1'})
+        self.assertEqual(response.status_code,302)
+        permission=UserMenuPermission.query.filter_by(user_id=target.id,menu_key='quality_control').one()
+        self.assertTrue(permission.can_view)
+        self.assertTrue(permission.can_edit)
+
     def test_existing_database_adds_quality_control_without_granting_access_to_all(self):
         import sqlite3
         import tempfile

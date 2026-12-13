@@ -81,7 +81,7 @@ class ReimbursementTest(unittest.TestCase):
         self.assertEqual(self.create(csrf_token='bad').status_code,403)
         self.assertEqual(self.create(concept=' '.join(['word']*10),description=' '.join(['word']*20),receipts=[(io.BytesIO(b'one'),'one.any'),(io.BytesIO(b'two'),'two.wav')]).status_code,200)
         self.assertEqual(len(self.row()['receipts']),2)
-        self.assertEqual(self.row()['status'],'In review')
+        self.assertEqual(self.row()['status'],'Pending')
         self.assertEqual(self.row()['amount'],'100.25')
 
     def test_receipt_edit_trash_replacement_and_delete_after_deadline(self):
@@ -112,6 +112,102 @@ class ReimbursementTest(unittest.TestCase):
         portal=self.client.get(self.portal+'?year=2026').json['state']
         self.assertEqual(portal['totals'],{'ARS':'300.50'})
         self.assertTrue(any(row['rejection_reason']=='Not approved in advance' for row in portal['rows']))
+
+    def test_under_review_preserves_pending_expense_note_receipts_and_counts(self):
+        self.assertEqual(self.create().status_code,200)
+        before=self.row();key=str(uuid.uuid4())
+        response=self.review(before['id'],'under_review',note='Checking the receipt with Logistics',request_key=key)
+        self.assertEqual(response.status_code,200,response.json)
+        row=self.row()
+        self.assertEqual(row['status'],'Under review')
+        self.assertEqual(row['review_note'],'Checking the receipt with Logistics')
+        for field in ['amount','currency','concept','description','receipts']:
+            self.assertEqual(row[field],before[field])
+        self.assertTrue(row['can_edit']);self.assertTrue(row['can_delete'])
+        state=self.admin_state()
+        self.assertEqual(state['approval'][0]['items'][0]['status'],'Under review')
+        self.assertEqual(state['counts']['approval'],1)
+        self.assertEqual(state['counts']['payments'],0)
+        self.assertEqual(state['totals'],{})
+        self.assertEqual(state['items_count'],0)
+        self.assertEqual(state['payments'],[])
+        self.assertEqual(self.client.get(self.portal+'?year=2026').json['state']['totals'],{})
+        self.assertEqual(self.review(row['id'],'under_review',note='Checking the receipt with Logistics',request_key=key).status_code,200)
+        self.assertEqual(m.StaffReimbursementEvent.query.filter_by(action='under_review').count(),1)
+        self.assertEqual(self.review(row['id'],'approve',revision=before['revision']).status_code,409)
+
+    def test_pending_is_default_and_reset_destination(self):
+        self.create();row=self.row()
+        self.assertEqual(row['status'],'Pending')
+        self.assertEqual(self.admin_state()['approval'][0]['items'][0]['status'],'Pending')
+        self.review(row['id'],'approve')
+        self.assertEqual(self.review(row['id'],'reset',confirmed='1').status_code,200)
+        self.assertEqual(self.row()['status'],'Pending')
+
+    def test_pending_migration_preserves_expenses_receipts_and_original_audit_history(self):
+        from app.schema_migrations import migrate_reimbursement_pending_status
+        self.create();legacy=db.session.get(m.StaffReimbursement,self.row()['id'])
+        legacy.status='In review'
+        entry=m.StaffReimbursementEvent.query.filter_by(reimbursement_id=legacy.id).one()
+        payload=json.loads(entry.payload);payload['record']['status']='In review';entry.payload=json.dumps(payload)
+        db.session.commit();db.session.refresh(legacy)
+        before={column.name:getattr(legacy,column.name) for column in legacy.__table__.columns}
+        for action,amount in [('under_review','20'),('approve','30'),('reject','40')]:
+            self.create(amount=amount);ident=self.row()['id']
+            self.assertEqual(self.review(ident,action,reason='Not eligible').status_code,200)
+        other_states={item.id:item.status for item in m.StaffReimbursement.query.filter(m.StaffReimbursement.id!=legacy.id)}
+        events=[(entry.id,entry.payload) for entry in m.StaffReimbursementEvent.query.order_by(m.StaffReimbursementEvent.id)]
+        receipt_ids=[receipt.id for receipt in m.StaffReimbursementReceipt.query.all()]
+        migrate_reimbursement_pending_status();db.session.refresh(legacy)
+        self.assertEqual(legacy.status,'Pending')
+        self.assertEqual(legacy.revision,before['revision']+1)
+        for field,value in before.items():
+            if field not in {'status','revision'}:self.assertEqual(getattr(legacy,field),value)
+        self.assertEqual(other_states,{item.id:item.status for item in m.StaffReimbursement.query.filter(m.StaffReimbursement.id!=legacy.id)})
+        self.assertEqual(events,[(entry.id,entry.payload) for entry in m.StaffReimbursementEvent.query.order_by(m.StaffReimbursementEvent.id)])
+        self.assertEqual(receipt_ids,[receipt.id for receipt in m.StaffReimbursementReceipt.query.all()])
+        migrate_reimbursement_pending_status();db.session.refresh(legacy)
+        self.assertEqual(legacy.revision,before['revision']+1)
+        self.assertEqual(self.admin_state()['counts']['approval'],2)
+        self.trash.assert_not_called()
+
+    def test_under_review_can_be_approved_or_rejected_but_not_set_from_final_states(self):
+        for decision in ['approve','reject']:
+            self.create();ident=self.row()['id']
+            self.assertEqual(self.review(ident,'under_review').status_code,200)
+            self.assertEqual(self.row()['review_note'],'')
+            self.assertEqual(self.review(ident,'under_review').status_code,409)
+            fields={'reason':'Receipt not eligible'} if decision=='reject' else {}
+            self.assertEqual(self.review(ident,decision,**fields).status_code,200)
+            item=db.session.get(m.StaffReimbursement,ident)
+            self.assertEqual(item.status,'Approved' if decision=='approve' else 'Rejected')
+            self.assertEqual(self.review(ident,'under_review').status_code,409)
+        self.assertEqual(self.admin_state()['counts']['approval'],0)
+        self.assertEqual(self.admin_state()['totals'],{'ARS':'100.25'})
+
+    def test_under_review_note_validation_csrf_and_permissions(self):
+        self.create();ident=self.row()['id']
+        self.assertEqual(self.review(ident,'under_review',note='x'*10001).status_code,400)
+        self.assertEqual(self.row()['status'],'Pending')
+        self.assertEqual(self.review(ident,'under_review',csrf_token='wrong').status_code,403)
+        self.admin_user.is_superadmin=False
+        db.session.add(m.UserMenuPermission(user_id=self.admin_user.id,menu_key='staff_payments',can_view=True,can_edit=False));db.session.commit()
+        self.assertEqual(self.review(ident,'under_review').status_code,403)
+        self.assertEqual(self.row()['status'],'Pending')
+
+    def test_staff_can_still_edit_and_delete_under_review_without_approving_it(self):
+        self.create();ident=self.row()['id'];self.review(ident,'under_review')
+        row=self.row()
+        response=self.client.post(self.portal,data=dict(csrf_token='test',request_key=str(uuid.uuid4()),action='save',
+            id=ident,revision=row['revision'],amount='120',currency='ARS',concept='Correct taxi fare',description=''))
+        self.assertEqual(response.status_code,200,response.json)
+        row=self.row();self.assertEqual(row['status'],'Under review');self.assertEqual(row['amount'],'120.00')
+        self.assertFalse(m.StaffReimbursementPayment.query.count())
+        response=self.client.post(self.portal,data=dict(csrf_token='test',request_key=str(uuid.uuid4()),action='delete',
+            id=ident,revision=row['revision'],confirmed='1'))
+        self.assertEqual(response.status_code,200,response.json)
+        self.assertEqual(response.json['state']['rows'],[])
+        self.assertEqual(self.admin_state()['counts']['approval'],0)
 
     def test_paid_reopening_reapproval_and_rejection_never_create_duplicate_payment(self):
         self.create();item=self.row()['id'];self.review(item,'approve')

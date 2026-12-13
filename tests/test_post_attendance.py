@@ -166,6 +166,20 @@ class PostAttendanceTest(unittest.TestCase):
         db.session.commit()
         self.assertEqual(self.client.get(self.public).status_code,410)
 
+    def test_external_absence_upload_without_internal_login(self):
+        self.share.audience='external'
+        db.session.commit()
+        self.client=self.app.test_client()
+        with self.open_window():
+            page=self.client.get(f'/path-session-journey/{self.share.token}/external?lang=es')
+        self.assertEqual(page.status_code,200)
+        with self.client.session_transaction() as state:
+            self.assertNotIn('user',state)
+            csrf=state['csrf_token']
+        response=self.submit(csrf_token=csrf,language='es')
+        self.assertEqual(response.status_code,200,response.json)
+        self.assertEqual(m.AbsenceCandidate.query.count(),1)
+
     def test_post_listing_date_format_separate_concatenated_rows_and_csrf(self):
         same=self.new_session('Today session',self.today)
         self.new_session('Future hidden',date(2026,11,19));self.new_session('Online hidden',date(2026,11,17),'Online')

@@ -338,6 +338,8 @@ def create_app():
 
     with app.app_context():
         db.create_all()
+        from app.schema_migrations import migrate_reimbursement_pending_status
+        migrate_reimbursement_pending_status()
         from app.schema_migrations import migrate_marketing_visibility
         migrate_marketing_visibility()
         from app.schema_migrations import migrate_pen_no_arrangements

@@ -311,3 +311,12 @@ def migrate_intern_logistics_defaults():
     db.session.execute(text("UPDATE exam_session_intern_assignment SET logistics_type = 'Does not apply'"))
     db.session.add(InternLogisticsDefaultsMigration(id=1))
     db.session.commit()
+
+
+def migrate_reimbursement_pending_status():
+    """Rename the current expense state without rewriting audit/payment history."""
+    from sqlalchemy import inspect
+    if not inspect(db.session.connection()).has_table('staff_reimbursement'):
+        return
+    db.session.execute(text("UPDATE staff_reimbursement SET status='Pending', revision=revision+1 WHERE status='In review'"))
+    db.session.commit()
