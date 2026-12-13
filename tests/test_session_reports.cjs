@@ -26,6 +26,11 @@ format.value='';status.value='supervisor_pending';status.change();assert.equal(r
 status.value='';attention.checked=true;attention.change();assert.equal(rows.find(row=>!row.hidden).dataset.name,'Alpha online');
 attention.checked=false;sort.value='score';sort.change();assert.deepEqual(order.slice(-3),['Alpha online','Beta onsite','Zulu onsite']);
 status.value='both';status.change();assert.equal(stats['[data-reports-total]'].textContent,2);
+// A Path-run online session without applicable feedback must not enter the pending filter.
+const notApplicable=rows.find(row=>row.dataset.name==='Alpha online');
+notApplicable.dataset.feedback='0';notApplicable.dataset.feedbackApplicable='0';
+status.value='feedback_pending';status.change();assert.equal(notApplicable.hidden,true);
+status.value='both';status.change();assert.equal(notApplicable.hidden,false);
 year.change();assert.equal(form.submitted,true);
 console.log('Session reports: live search, format/status/attention filters, score sorting, counters and year navigation passed.');
 

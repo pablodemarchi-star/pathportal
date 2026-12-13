@@ -12,7 +12,7 @@
     const term = query.value.trim().toLocaleLowerCase();
     const visible = rows.filter(row => {
       const data = row.dataset;
-      const statusMatch = !status.value || status.value === 'both' && data.complete === '1' || status.value === 'supervisor_pending' && data.report === '0' && data.reportApplicable === '1' || status.value === 'feedback_pending' && data.feedback === '0';
+      const statusMatch = !status.value || status.value === 'both' && data.complete === '1' || status.value === 'supervisor_pending' && data.report === '0' && data.reportApplicable === '1' || status.value === 'feedback_pending' && data.feedback === '0' && data.feedbackApplicable !== '0';
       row.hidden = !(data.name.toLocaleLowerCase().includes(term) && (!format.value || data.format === format.value) && statusMatch && (!attention.checked || Number(data.attention) > 0));
       return !row.hidden;
     });

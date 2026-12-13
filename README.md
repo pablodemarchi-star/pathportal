@@ -543,3 +543,9 @@ Inactive external institutions and non-applicable main feedback are excluded;
 missing external configuration retains its existing configuration workflow.
 Reopening a completed form does not mark its original submission overdue. Both
 My actions and its live counter use these same rules, with batched state queries.
+
+For Online and Online at exam centre sessions organised by Path Examinations,
+Exam centre feedback is not required. Only configured active external institutions
+contribute feedback requirements. With none configured, Quality control shows
+Not applicable, excludes the session from feedback-pending filters, and does not
+block completion on feedback. Onsite retains its existing configuration rules.

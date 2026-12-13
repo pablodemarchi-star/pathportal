@@ -8,6 +8,7 @@ from app import db
 from app import models as m
 from app.exam_centre_feedback_text import QUESTIONS, OPEN_QUESTIONS
 from app.staff_report_review import CRITERIA, assessment_criteria
+from app.exam_centre_feedback import online_path_session
 
 
 def decoded(value):
@@ -87,12 +88,13 @@ def load_report_rows(year, format_name=None):
         received_count=int(bool(original_required and original))+sum(item.id in received_ids for item in required)
         assignments=by_session.get(record.id,[])
         applicable = bool(report) or record.format in {'Online', 'Online at exam centre', 'Onsite'}
-        feedback_applicable = True
+        feedback_applicable = bool(required_count) or not online_path_session(record)
         past = record.session_date < today
         status = lambda saved, applies=True: 'Submitted' if saved else 'Not applicable' if not applies else 'Not submitted — exam date passed' if past else 'Pending'
         alerts=[]
         if not report and applicable and past: alerts.append('Supervisor report not submitted')
-        if feedback_applicable and not feedback_done and past: alerts.append('Institution feedback not submitted')
+        if feedback_applicable and not feedback_done and past:
+            alerts.append('External institution feedback not submitted' if online_path_session(record) else 'Institution feedback not submitted')
         reviews=decoded(report.staff_assessments) if report else []
         if report:
             if report.schedule_outcome != 'There were no delays': alerts.append(report.schedule_outcome)
@@ -101,7 +103,7 @@ def load_report_rows(year, format_name=None):
             concerning={'Too risky','Too doubtful','Not helpful','Needed guidance','Made mistakes','Not worn','Could improve','Inappropriate','Mother tongue','Unsatisfactory','Limited'}
             flagged=sum(any(value in concerning for value in row.get('criteria',{}).values()) for row in reviews)
             if flagged: alerts.append(f'{flagged} staff assessment(s) need attention')
-        scores=[dict(key=key,label=(getattr(item,'institution_name','Exam centre')+' · ' if len(all_feedbacks)>1 else '')+title,value=getattr(item,key+'_score')) for item in all_feedbacks for key,title,*_ in QUESTIONS] if feedback_applicable else []
+        scores=[dict(key=key,label=(getattr(item,'institution_name','Exam centre')+' · ' if len(all_feedbacks)>1 else '')+title,value=getattr(item,key+'_score')) for item in all_feedbacks for key,title,*_ in QUESTIONS] if all_feedbacks else []
         low=[score['label'] for score in scores if score['value']<=7]
         alerts += [label+': score ≤ 7' for label in low]
         people=[]
@@ -140,13 +142,15 @@ def render_detail(session_id):
     feedback=m.ExamCentreFeedback.query.filter_by(exam_session_id=record.id).first()
     external=m.ExternalInstitutionFeedback.query.filter_by(exam_session_id=record.id).order_by(m.ExternalInstitutionFeedback.id).all()
     from app.exam_centre_feedback import feedback_requirements
-    views={item['title']:dict(title=item['title'],feedback=None) for item in feedback_requirements(record)}
+    requirements=feedback_requirements(record)
+    feedback_not_required=online_path_session(record) and not requirements
+    views={item['title']:dict(title=item['title'],feedback=None) for item in requirements}
     if feedback:views['Exam centre feedback']=dict(title='Exam centre feedback',feedback=feedback)
     for item in external:views['External feedback - '+item.institution_name]=dict(title='External feedback - '+item.institution_name,feedback=item)
     feedback_views=list(views.values())
     from app.session_form_access import controls, history
     from app.routes import user_can_edit
     events=history(record)
-    response=current_app.make_response(render_template('_session_reports_detail.html',form_controls=controls(record),form_events=events,can_reopen=user_can_edit('quality_control'),session_record=record,reports=report_views,feedback=feedback,feedback_views=feedback_views,criteria=CRITERIA,questions=QUESTIONS,open_questions=OPEN_QUESTIONS))
+    response=current_app.make_response(render_template('_session_reports_detail.html',form_controls=controls(record),form_events=events,can_reopen=user_can_edit('quality_control'),session_record=record,reports=report_views,feedback=feedback,feedback_views=feedback_views,feedback_not_required=feedback_not_required,criteria=CRITERIA,questions=QUESTIONS,open_questions=OPEN_QUESTIONS))
     response.headers['Cache-Control']='private, no-store'
     return response

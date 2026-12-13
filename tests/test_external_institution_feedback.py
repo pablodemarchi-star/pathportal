@@ -72,6 +72,8 @@ class ExternalInstitutionFeedbackTest(unittest.TestCase):
         for item in self.institutions:item.active=False
         db.session.commit()
         self.assertEqual(feedback_requirements(self.record),[])
+        self.assertTrue(feedback_complete(self.record))
+        self.record.format='Onsite';db.session.commit()
         self.assertFalse(feedback_complete(self.record))
 
     def test_external_validation_scope_security_and_original_rules(self):

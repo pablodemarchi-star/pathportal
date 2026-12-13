@@ -33,6 +33,10 @@ def external_enabled(record):
     return record.external_feedback_enabled or record.exam_session_organised_by == 'Path Examinations'
 
 
+def online_path_session(record):
+    return record.format in {'Online','Online at exam centre'} and record.exam_session_organised_by == 'Path Examinations'
+
+
 def feedback_requirements(record):
     cards=[]
     if record.exam_session_organised_by != 'Path Examinations':
@@ -45,7 +49,7 @@ def feedback_requirements(record):
 
 def feedback_complete(record):
     cards=feedback_requirements(record)
-    return bool(cards and all(card['submitted'] for card in cards))
+    return all(card['submitted'] for card in cards) if cards else online_path_session(record)
 
 
 def feedback_states(cards, now=None, external=False):
