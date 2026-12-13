@@ -73,6 +73,22 @@ class StaffReportReturnMaterialsTest(unittest.TestCase):
         db.session.commit()
         self.assertEqual(last_session_role(self.record,self.assignment,'supervisor'), 'Supervisor')
 
+    def test_later_remote_supervisor_in_onsite_session_does_not_hide_notice(self):
+        from datetime import date
+        from app.staff_return_materials import last_session_role, return_view
+        later = m.ExamSession(exam_session_name='Later remote supervision', category='Path School', status='Pending',
+            session_date=date(2026,12,17), shifts='Morning', modules='Reading and writing', format='Onsite')
+        db.session.add(later); db.session.flush()
+        remote = m.ExamSessionSupervisorAssignment(exam_session_id=later.id,
+            team_member_id=self.person.id, participation_status='Confirmed', is_remote=True)
+        db.session.add(remote); db.session.commit()
+        self.assertEqual(last_session_role(self.record,self.assignment,'supervisor'), 'Supervisor')
+        self.assertEqual(last_session_role(later,remote,'supervisor'), '')
+        self.assertEqual(return_view(self.record,self.assignment,self.share)['last_session_notice']['role'], 'Supervisor')
+        html, section = self.page()
+        self.assertIn('last session as Supervisor', section)
+        self.assertGreaterEqual(html.count('last session as Supervisor'), 2)
+
     def control(self):
         return m.ExamSessionSinapsisControl.query.filter_by(exam_session_id=self.record.id).one()
 

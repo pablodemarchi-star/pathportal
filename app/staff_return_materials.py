@@ -59,6 +59,8 @@ def last_session_role(record, assignment, assignment_type):
             or assignment.participation_status != 'Confirmed'):
         return ''
     if assignment_type == 'supervisor':
+        if assignment.is_remote:
+            return ''
         label = 'Supervisor'
     elif assignment_type == 'examiner' and assignment.is_shipment_recipient:
         label = 'Examiner in charge'
@@ -78,7 +80,9 @@ def last_session_role(record, assignment, assignment_type):
             ExamSession.session_date > record.session_date,
             db.extract('year', ExamSession.session_date) == record.session_date.year,
         )
-        if model is ExamSessionExaminerAssignment:
+        if model is ExamSessionSupervisorAssignment:
+            later = later.filter(model.is_remote.is_(False))
+        else:
             later = later.filter(model.is_shipment_recipient.is_(True))
         if later.first():
             return ''
