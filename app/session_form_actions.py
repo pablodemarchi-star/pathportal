@@ -8,6 +8,11 @@ from app.exam_centre_feedback import feedback_window, external_enabled
 
 FORMATS={'Onsite','Online','Online at exam centre'}
 EXPIRED_ACTION='Ask Management to reopen the form and contact session staff to resolve the issue'
+EXPIRED_ACTIONS={
+    'report':EXPIRED_ACTION,
+    'feedback':'Ask Management to reopen the feedback form and contact the institution to resolve the issue',
+    'external':'Ask Management to reopen the feedback form and contact the external institution to resolve the issue',
+}
 REOPENED_ACTIONS={
     'report':'Contact session staff to complete and submit the reopened form',
     'feedback':'Contact the institution to complete and submit the reopened feedback form',
@@ -43,7 +48,7 @@ def action_rows(year, now=None, views=None):
             reopened=grants.get((record.id,kind,ident),False)
             expired=bool(closes_at and now>=closes_at)
             if not reopened and (saved or not expired):continue
-            description=REOPENED_ACTIONS[kind] if reopened else EXPIRED_ACTION
+            description=REOPENED_ACTIONS[kind] if reopened else EXPIRED_ACTIONS[kind]
             overdue=expired and not saved
             action=dict(department='ADMIN',description=description,overdue=overdue,risk=False,preserve_period=False)
             rows.append(dict(id=f'session-form:{record.id}:{kind}:{ident}',session=record,sessions=[record],

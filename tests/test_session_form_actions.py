@@ -57,7 +57,12 @@ class SessionFormActionsTest(unittest.TestCase):
             self.assertEqual({row['section_label'] for row in own},{'End-of-session report','Institution feedback','External feedback · School A','External feedback · School B'})
             for row in own:
                 self.assertEqual(row['department'],'ADMIN')
-                self.assertEqual(row['description'],EXPIRED_ACTION)
+                expected={
+                    'report':'Ask Management to reopen the form and contact session staff to resolve the issue',
+                    'feedback':'Ask Management to reopen the feedback form and contact the institution to resolve the issue',
+                    'external':'Ask Management to reopen the feedback form and contact the external institution to resolve the issue',
+                }
+                self.assertEqual(row['description'],expected[row['form_kind']])
                 query=parse_qs(urlparse(row['url']).query)
                 self.assertEqual(query['open_report'],[str(record.id)])
                 self.assertEqual(query['format'],[record.format])
@@ -111,7 +116,8 @@ class SessionFormActionsTest(unittest.TestCase):
         rows=self.rows()
         self.assertEqual(next(row for row in rows if row['form_kind']=='feedback')['description'],REOPENED_ACTIONS['feedback'])
         self.assertEqual(next(row for row in rows if row['institution_id']==schools[0].id)['description'],REOPENED_ACTIONS['external'])
-        self.assertEqual(next(row for row in rows if row['institution_id']==schools[1].id)['description'],EXPIRED_ACTION)
+        self.assertEqual(next(row for row in rows if row['institution_id']==schools[1].id)['description'],
+            'Ask Management to reopen the feedback form and contact the external institution to resolve the issue')
         self.grant('feedback',enabled=False);self.grant('external',schools[0].id,enabled=False)
         rows=self.rows()
         self.assertFalse(any(row['form_kind']=='feedback' for row in rows))
