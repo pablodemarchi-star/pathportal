@@ -18590,6 +18590,9 @@ body.staff-pen-dialog-open{overflow:hidden}
   line-height: 1;
 }
 .staff-last-session-warning-content { min-width: 0; }
+[data-report-return-materials] > .staff-report-check-title + .staff-last-session-warning {
+  margin-top: calc(18px + 2mm);
+}
 .staff-last-session-warning-title {
   display: block;
   margin-bottom: 6px;
