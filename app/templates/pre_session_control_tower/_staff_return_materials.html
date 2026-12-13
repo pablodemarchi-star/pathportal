@@ -3,6 +3,9 @@
 <section class="staff-detail-material staff-return-materials" data-staff-return-materials>
   <div class="staff-return-heading"><h4>📦 Return of exam materials</h4><span class="staff-detail-logistics-progress{% if return_info.complete %} is-confirmed{% endif %}">{{ return_info.status }}</span></div>
   <p>At the end of the exam session, please follow the instructions below to <strong>ensure that all examination materials are securely returned to Path Examinations</strong>.</p>
+  {% with notice=return_info.last_session_notice %}
+    {% include 'pre_session_control_tower/_staff_last_session_notice.html' %}
+  {% endwith %}
   {% include 'pre_session_control_tower/_staff_return_configuration.html' %}
 </section>
 {% endif %}

@@ -12859,14 +12859,9 @@ def shipment_planning_assisted_action_contract(session_record, planning_contract
     return None
 
 
-def shipment_bundle_view(bundle):
-    if not bundle:
-        return None
-    readiness = shipment_bundle_readiness_contract(bundle)
-    completed = is_shipment_bundle_completed(bundle)
+def shipment_bundle_pack_count(bundle):
+    """Quantity displayed in the bundle Listening and speaking pack."""
     included_sessions = shipment_bundle_sessions(bundle)
-    gate = shipment_bundle_gate_contract(included_sessions)
-    completed = completed and not gate.get("review_required")
     included_session_ids = [session_record.id for session_record in included_sessions]
     examiner_counts = {session_id: 0 for session_id in included_session_ids}
     if included_session_ids:
@@ -12876,7 +12871,18 @@ def shipment_bundle_view(bundle):
         ).all()
         for assignment in examiner_assignments:
             examiner_counts[assignment.exam_session_id] = examiner_counts.get(assignment.exam_session_id, 0) + 1
-    max_examiner_count = max(examiner_counts.values(), default=0)
+    return max(examiner_counts.values(), default=0)
+
+
+def shipment_bundle_view(bundle):
+    if not bundle:
+        return None
+    readiness = shipment_bundle_readiness_contract(bundle)
+    completed = is_shipment_bundle_completed(bundle)
+    included_sessions = shipment_bundle_sessions(bundle)
+    gate = shipment_bundle_gate_contract(included_sessions)
+    completed = completed and not gate.get("review_required")
+    max_examiner_count = shipment_bundle_pack_count(bundle)
     checklist_items = sorted(bundle.checklist_items, key=lambda item: (item.display_order, item.id or 0))
     semi_unblocked = gate["semi_unblocked"] and not completed
     blocked = gate["blocked"] and not completed
@@ -21038,7 +21044,7 @@ def staff_end_checks_view(record, role, status, submission, share):
     from app.post_attendance import EXAMS
     from app.staff_report_components import it_module_options
     from app.staff_report_media import media_view, report_for_session
-    from app.staff_return_materials import report_return_view, last_session_role
+    from app.staff_return_materials import report_return_view, last_session_role, last_session_notice
     if status != "Confirmed":
         return {}
     saved = submission.end_checks
@@ -21086,7 +21092,7 @@ def staff_end_checks_view(record, role, status, submission, share):
         "institutional_feedback_submitted": record.format in {"Online", "Online at exam centre"} or staff_report_feedback_submitted(record),
         "feedback_status_url": url_for("staff.staff_report_feedback_status", token=share.token, submission_id=submission.id),
         "return_materials": (shared_return_view(record, share) if shared_roles else report_return_view(record, assignment, share)) if report_eligible else None,
-        "last_session_role": last_session_role(record, assignment, submission.assignment_type) if report_eligible else '',
+        "last_session_notice": last_session_notice(record, assignment, submission.assignment_type) if report_eligible else None,
         "report_collection_required": staff_report_collection_required(record) and (not saved_report or reopened),
         "report_recordings_required": staff_report_recordings_required(record),
         "assessment_roster": (shared_roster(record) if shared_roles else assessment_roster(record)) if report_eligible else [],

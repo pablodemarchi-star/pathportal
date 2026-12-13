@@ -46,8 +46,32 @@ class StaffReportReturnMaterialsTest(unittest.TestCase):
         self.record.modules='Reading and writing';db.session.commit()
         html,section=self.page()
         self.assertIn('last session as Supervisor',html)
-        self.assertIn('all speakers and dice provided by Path Examinations',html)
+        self.assertIn("orange 'Extra help' labels, the Emergency pack and any unused return package provided by Path Examinations",html)
         self.assertLess(html.index('last session as Supervisor'),html.index('data-report-return-confirmed'))
+
+    def test_notice_uses_bundle_quantity_in_report_and_actions(self):
+        bundle = m.ExamSessionShipmentBundle(supervisor_staff_id=self.person.id, delivery_address="Test address")
+        db.session.add(bundle); db.session.flush()
+        db.session.add(m.ExamSessionShipmentBundleSession(bundle_id=bundle.id, exam_session_id=self.record.id))
+        db.session.commit()
+        for count in (1, 2):
+            with patch('app.routes.shipment_bundle_pack_count', return_value=count):
+                html, section = self.page()
+            unit = 'item' if count == 1 else 'items'
+            text = f'all speakers ({count} {unit}), dice ({count} {unit})'
+            self.assertIn(text, section)
+            self.assertGreaterEqual(html.count(text), 2)
+
+    def test_later_online_supervisor_does_not_hide_notice(self):
+        from datetime import date
+        from app.staff_return_materials import last_session_role
+        later = m.ExamSession(exam_session_name='Later online', category='Path School', status='Pending',
+            session_date=date(2026,12,1), shifts='Morning', modules='Reading and writing', format='Online')
+        db.session.add(later); db.session.flush()
+        db.session.add(m.ExamSessionSupervisorAssignment(exam_session_id=later.id,
+            team_member_id=self.person.id, participation_status='Confirmed'))
+        db.session.commit()
+        self.assertEqual(last_session_role(self.record,self.assignment,'supervisor'), 'Supervisor')
 
     def control(self):
         return m.ExamSessionSinapsisControl.query.filter_by(exam_session_id=self.record.id).one()

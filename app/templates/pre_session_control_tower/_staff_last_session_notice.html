@@ -1,0 +1,3 @@
+{% if notice %}
+<div class="staff-report-return-warning" role="note">As this is your <strong>last session as {{ notice.role }}</strong>, please ensure that <strong>all speakers{% if notice.count is not none %} ({{ notice.count }} {{ 'item' if notice.count == 1 else 'items' }}){% endif %}, dice{% if notice.count is not none %} ({{ notice.count }} {{ 'item' if notice.count == 1 else 'items' }}){% endif %}, orange 'Extra help' labels, the Emergency pack and any unused return package provided by Path Examinations are included in the return package shipment</strong>.</div>
+{% endif %}

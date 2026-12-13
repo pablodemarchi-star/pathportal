@@ -3,7 +3,7 @@ import hashlib
 import json
 from flask import url_for
 from app import db
-from app.models import AcademicStaff, ExamSessionSinapsisControl
+from app.models import AcademicStaff, ExamSessionSinapsisControl, ExamSessionSupervisorAssignment
 from app.final_checks import return_configuration_complete
 from app.rich_text import sanitize_instructions
 
@@ -11,7 +11,10 @@ from app.rich_text import sanitize_instructions
 def return_view(record, assignment, share):
     if not getattr(assignment, 'is_shipment_recipient', False) or getattr(assignment, 'participation_status', '') != 'Confirmed':
         return None
-    return configuration_view(record, share)
+    info = configuration_view(record, share)
+    role = 'supervisor' if isinstance(assignment, ExamSessionSupervisorAssignment) else 'examiner'
+    info['last_session_notice'] = last_session_notice(record, assignment, role)
+    return info
 
 
 def configuration_view(record, share):
@@ -71,6 +74,7 @@ def last_session_role(record, assignment, assignment_type):
         later = model.query.join(ExamSession).filter(
             getattr(model, person_field) == person_id,
             model.participation_status == 'Confirmed',
+            ExamSession.format == 'Onsite',
             ExamSession.session_date > record.session_date,
             db.extract('year', ExamSession.session_date) == record.session_date.year,
         )
@@ -79,6 +83,16 @@ def last_session_role(record, assignment, assignment_type):
         if later.first():
             return ''
     return label
+
+
+def last_session_notice(record, assignment, assignment_type):
+    role = last_session_role(record, assignment, assignment_type)
+    if not role:
+        return None
+    from app.routes import shipment_bundle_pack_count
+    links = record.shipment_bundle_links
+    count = shipment_bundle_pack_count(links[0].bundle) if links else None
+    return dict(role=role, count=count)
 
 
 def report_return_view(record, assignment, share):
