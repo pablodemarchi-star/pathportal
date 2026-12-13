@@ -144,6 +144,9 @@ def render_detail(session_id):
     if feedback:views['Exam centre feedback']=dict(title='Exam centre feedback',feedback=feedback)
     for item in external:views['External feedback - '+item.institution_name]=dict(title='External feedback - '+item.institution_name,feedback=item)
     feedback_views=list(views.values())
-    response=current_app.make_response(render_template('_session_reports_detail.html',session_record=record,reports=report_views,feedback=feedback,feedback_views=feedback_views,criteria=CRITERIA,questions=QUESTIONS,open_questions=OPEN_QUESTIONS))
+    from app.session_form_access import controls, history
+    from app.routes import user_can_edit
+    events=history(record)
+    response=current_app.make_response(render_template('_session_reports_detail.html',form_controls=controls(record),form_events=events,can_reopen=user_can_edit('quality_control'),session_record=record,reports=report_views,feedback=feedback,feedback_views=feedback_views,criteria=CRITERIA,questions=QUESTIONS,open_questions=OPEN_QUESTIONS))
     response.headers['Cache-Control']='private, no-store'
     return response

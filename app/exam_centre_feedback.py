@@ -62,6 +62,10 @@ def feedback_states(cards, now=None, external=False):
         sent=all(item['submitted'] for item in choices) if choices else bool(ExamCentreFeedback.query.filter_by(exam_session_id=record.id).first()) if not external else False
         opens,closes=feedback_window(record,external=external)
         date_available=feedback_available(record,now=now,external=external)
+        from app.session_form_access import opened
+        reopened = opened(record,'feedback') if not external else False
+        for choice in choices:choice['reopened']=opened(record,'external',choice['id'])
+        any_reopened=reopened or any(choice['reopened'] for choice in choices)
         copy=None
         if record.format=='Online' and not external:
             copy=feedback_copy(request.args.get('lang') if has_request_context() else 'en')
@@ -72,39 +76,54 @@ def feedback_states(cards, now=None, external=False):
             copy['closed']='Plazo de envío finalizado' if spanish else 'Submission period closed'
             if closes and today>=closes.date():copy['unavailable']=copy['closed']
         result.append(dict(card,feedback_copy=copy,feedback_allowed=allowed,external_feedback_options=choices,feedback_submitted=sent,
-            feedback_available=allowed and date_available,feedback_date_available=date_available,
+            feedback_available=allowed and (date_available or any_reopened),feedback_date_available=date_available or any_reopened,
+            feedback_locked=sent and not any_reopened,feedback_reopened=reopened,
+            feedback_reopenings={str(choice['id']):choice['reopened'] for choice in choices},
             feedback_opens_at=opens.isoformat() if opens else '',feedback_closes_at=closes.isoformat() if closes else ''))
     return result
 
 
-@feedback_bp.post('/path-session-journey/<token>/institution/feedback/<int:session_id>')
+@feedback_bp.route('/path-session-journey/<token>/institution/feedback/<int:session_id>',methods=['GET','POST'])
 def submit(token, session_id):
     from app.routes import monthly_unified_total_session_ids
     share = ExamSessionJourneyShare.query.filter(ExamSessionJourneyShare.token==token,ExamSessionJourneyShare.audience.in_(['institution','external'])).first_or_404()
     if not share.is_enabled or share.revoked_at:
         abort(410)
     text = feedback_copy(request.form.get('language'))
-    if not validate_csrf():
+    if request.method=='POST' and not validate_csrf():
         return jsonify(ok=False, error=text['csrf']), 400
     if session_id not in monthly_unified_total_session_ids(share.exam_session):
         abort(404)
     record = db.session.get(ExamSession, session_id)
     if not record:
         abort(404)
+    from app.post_attendance import lock_session
+    from app.session_form_access import opened,version as access_version,snapshot as form_snapshot,submitted as form_submitted
+    if request.method=='POST':lock_session(record)
     institution=None
     if share.audience=='external':
-        institution=ExamFeedbackInstitution.query.filter_by(id=request.form.get('external_institution_id',type=int),exam_session_id=record.id,active=True).first()
+        institution=ExamFeedbackInstitution.query.filter_by(id=request.values.get('external_institution_id',type=int),exam_session_id=record.id,active=True).first()
         if not external_enabled(record) or not institution:
             return jsonify(ok=False,error=text['choose_institution']),400
         existing=ExternalInstitutionFeedback.query.filter_by(institution_id=institution.id).first()
     else:
         if record.exam_session_organised_by=='Path Examinations':return jsonify(ok=False,error=text['external_only']),403
         existing=ExamCentreFeedback.query.filter_by(exam_session_id=record.id).first()
-    if not feedback_available(record,external=share.audience=='external'):
+    kind='external' if institution else 'feedback'
+    ident=institution.id if institution else 0
+    reopened=opened(record,kind,ident)
+    if request.method=='GET':
+        response=jsonify(ok=True,reopened=reopened,access_revision=access_version(record,kind,ident),
+            submitted=bool(existing),values=feedback_values(existing) if existing and reopened else {})
+        response.headers['Cache-Control']='private, no-store'
+        return response
+    if not reopened and not feedback_available(record,external=share.audience=='external'):
         message=('La evaluación solo puede enviarse dentro del plazo indicado (hora argentina).' if request.form.get('language')=='es' else 'Feedback can only be submitted within the indicated period (Argentina time).') if record.format=='Online' and share.audience=='institution' else text['expired']
         return jsonify(ok=False, error=message), 403
-    if existing:
+    if existing and not reopened:
         return jsonify(ok=False, error=text['locked']), 409
+    if reopened and request.form.get('_access_revision')!=access_version(record,kind,ident):
+        return jsonify(ok=False,code='stale_form',error='Form access changed. Reload this journey before submitting.'),409
     values, errors = {}, {}
     for key, *_ in QUESTIONS:
         raw = request.form.get(key + '_score', '')
@@ -126,12 +145,27 @@ def submit(token, session_id):
         return jsonify(ok=False, error=text['missing'], fields=errors), 400
     model=ExternalInstitutionFeedback if institution else ExamCentreFeedback
     extra=dict(institution_id=institution.id,institution_name=institution.name) if institution else {}
-    db.session.add(model(exam_session_id=record.id, share_id=share.id,**extra,
-        session_year=record.session_date.year, session_name=record.exam_session_name,
-        language='es' if request.form.get('language') == 'es' else 'en', **values))
+    before=form_snapshot(existing)
+    if existing:
+        for key,value in values.items():setattr(existing,key,value)
+        existing.language='es' if request.form.get('language')=='es' else 'en'
+        existing.submitted_at=datetime.now(timezone.utc)
+        saved=existing
+    else:
+        saved=model(exam_session_id=record.id, share_id=share.id,**extra,
+            session_year=record.session_date.year,session_name=record.exam_session_name,
+            language='es' if request.form.get('language')=='es' else 'en',**values)
+        db.session.add(saved)
     try:
+        db.session.flush()
+        form_submitted(record,kind,ident,institution.name if institution else record.exam_session_name,before,form_snapshot(saved))
         db.session.commit()
     except IntegrityError:
         db.session.rollback()
         return jsonify(ok=False, error=text['locked']), 409
     return jsonify(ok=True, message=text['thanks'])
+
+
+def feedback_values(saved):
+    return {key:str(getattr(saved,key)) for key in
+        [field for question,*_ in QUESTIONS for field in (question+'_score',question+'_comment')]+[key for key,*_ in OPEN_QUESTIONS]}

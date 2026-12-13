@@ -3549,3 +3549,26 @@ class SessionAnnouncementPlayback(db.Model):
     revision = db.Column(db.Integer, nullable=False, default=1)
     exam_session = db.relationship('ExamSession', backref=db.backref('announcement_playback', uselist=False, cascade='all, delete-orphan'))
     __mapper_args__ = {'version_id_col': revision}
+
+
+class SessionFormAccess(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    exam_session_id = db.Column(db.Integer, db.ForeignKey('exam_session.id'), nullable=False, index=True)
+    kind = db.Column(db.String(20), nullable=False)
+    institution_id = db.Column(db.Integer, nullable=False, default=0)
+    is_open = db.Column(db.Boolean, nullable=False, default=False)
+    revision = db.Column(db.Integer, nullable=False, default=0)
+    exam_session = db.relationship('ExamSession', backref=db.backref('form_access', cascade='all, delete-orphan'))
+    __table_args__ = (db.UniqueConstraint('exam_session_id', 'kind', 'institution_id', name='uq_session_form_access'),)
+
+
+class SessionFormEvent(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    exam_session_id = db.Column(db.Integer, db.ForeignKey('exam_session.id'), nullable=False, index=True)
+    kind = db.Column(db.String(20), nullable=False)
+    institution_id = db.Column(db.Integer, nullable=False, default=0)
+    action = db.Column(db.String(30), nullable=False)
+    actor = db.Column(db.String(250), nullable=False)
+    created_at = db.Column(db.DateTime(timezone=True), nullable=False, default=lambda: datetime.now(timezone.utc))
+    payload = db.Column(db.Text, nullable=False, default='{}')
+    exam_session = db.relationship('ExamSession', backref=db.backref('form_events', cascade='all, delete-orphan'))

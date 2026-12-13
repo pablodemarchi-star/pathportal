@@ -1,6 +1,8 @@
 {% set shared_role = detail.end_checks.shared_role|default('') %}
         <dialog class="staff-session-report-modal"{% if detail.format in ['Online','Online at exam centre'] %} data-online-report-flow{% elif detail.format == 'Onsite' %} data-onsite-report-flow{% endif %} data-session-report-dialog aria-labelledby="session-report-title-{{ detail.end_checks.session_report_url|replace('/', '-') }}">
           <form action="{{ detail.end_checks.session_report_url }}" method="post" data-session-report-form novalidate>
+            {% if detail.end_checks.report_revision is defined %}<input type="hidden" name="_access_revision" value="{{ detail.end_checks.report_access_revision|default(0) }}">
+            <input type="hidden" name="_report_revision" value="{{ detail.end_checks.report_revision|default(0) }}">{% endif %}
             <input type="hidden" name="csrf_token" value="{{ detail.confirmation_csrf }}">
             <div class="staff-session-report-heading">
               <h2 id="session-report-title-{{ detail.end_checks.session_report_url|replace('/', '-') }}">End-of-session report</h2>

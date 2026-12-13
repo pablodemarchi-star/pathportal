@@ -1,3 +1,15 @@
+<section class="qr-form-access" aria-label="Form access">
+<h3>Form access</h3>
+<p>Reopen from the exam date until the next submission or manual closure. Submitted answers remain completed and can be edited.</p>
+{% for control in form_controls %}
+<label class="qr-access-switch"><input type="checkbox" role="switch" data-form-access data-url="{{ url_for('quality_control.form_access',session_id=session_record.id) }}" data-kind="{{ control.kind }}" data-institution-id="{{ control.institution_id }}" data-revision="{{ control.revision }}"{% if control.is_open %} checked{% endif %}{% if not can_reopen or (not control.can_open and not control.is_open) %} disabled{% endif %}> {{ control.label }} · {{ 'Reopened' if control.is_open else 'Normal submission window' }}</label>
+{% endfor %}
+<p data-form-access-message role="status"></p>
+<details><summary>Reopening and submission history ({{ form_events|length }})</summary>
+{% for entry in form_events %}<article><p>{{ entry.at.strftime('%d/%m/%Y %H:%M') }} (GMT−3) · {{ entry.actor }} · {{ entry.label }} · {{ entry.action }}</p>
+{% if entry.changes %}<details><summary>Answer history</summary><table><thead><tr><th>Answer</th><th>Previous</th><th>Saved</th></tr></thead><tbody>{% for change in entry.changes %}<tr><th>{{ change.label }}</th><td class="qr-answer">{{ change.before if change.before is not none else '—' }}</td><td class="qr-answer">{{ change.after if change.after is not none else '—' }}</td></tr>{% endfor %}</tbody></table></details>{% endif %}</article>{% else %}<p>No reopening or submission events recorded yet.</p>{% endfor %}
+</details>
+</section>
 <p class="qr-detail-date">{{ session_record.session_date.strftime('%d/%m/%Y') if session_record.session_date else 'Date pending' }} · {{ session_record.format }}</p>
 <section class="qr-detail-section"><h3>Supervisor report</h3>
 {% for report in reports %}{% set saved=report.record %}{% set criteria=report.criteria|default(criteria) %}

@@ -337,12 +337,12 @@
     const closesAt = section.dataset.closesAt ? Date.parse(section.dataset.closesAt) : opensAt + 24 * 60 * 60 * 1000;
     const refresh = () => {
       const now = Date.now();
-      const examDate = (Number.isFinite(opensAt) && now >= opensAt && now < closesAt);
+      const examDate = (Number.isFinite(opensAt) && now >= opensAt && (section.dataset.reportReopened === 'true' || now < closesAt));
       const available = examDate && Boolean(link.dataset.folderUrl);
       section.classList.toggle('is-unavailable', !examDate);
       const badge = section.querySelector('[data-report-availability]');
       if (badge) {
-        badge.textContent = examDate ? 'Available' : (section.dataset.availabilityLabel || 'Available on exam date');
+        badge.textContent = examDate ? (section.dataset.reportReopened === 'true' ? 'Reopened' : 'Available') : (section.dataset.availabilityLabel || 'Available on exam date');
         badge.classList.toggle('is-available', examDate);
       }
       const dialog = section.querySelector('[data-session-report-dialog]');

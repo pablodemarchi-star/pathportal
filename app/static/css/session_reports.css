@@ -42,3 +42,10 @@
  .qr-scores { min-width:0; }
 }
 .qr-page .qc-table-wrap { overflow-x:auto; max-height:none; }
+
+.qr-access-switch{display:flex;align-items:center;gap:.6rem;margin:.75rem 0}.qr-form-access{padding:1rem;border:1px solid #dce3ed;border-radius:12px;margin-bottom:1rem}.qr-form-access pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:24rem;overflow:auto}
+.qr-access-switch input[role="switch"]{appearance:none;flex:0 0 2.5rem;width:2.5rem;height:1.4rem;background:#a4afbf;border-radius:1rem;position:relative;cursor:pointer;transition:background .15s}
+.qr-access-switch input[role="switch"]::after{content:"";position:absolute;width:1rem;height:1rem;left:.2rem;top:.2rem;background:#fff;border-radius:50%;transition:transform .15s}
+.qr-access-switch input[role="switch"]:checked{background:#167b63}.qr-access-switch input[role="switch"]:checked::after{transform:translateX(1.1rem)}
+.qr-access-switch input[role="switch"]:disabled{opacity:.5;cursor:default}.qr-access-switch input[role="switch"]:focus-visible{outline:3px solid #568cd7;outline-offset:3px}
+.qr-form-access table{width:100%;table-layout:fixed}.qr-form-access td{overflow-wrap:anywhere}

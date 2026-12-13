@@ -74,6 +74,7 @@
         const result = await response.json();
         if (!result.ok) return;
         if (result.report_submitted) { lockReport(result.author_name); return; }
+        if(result.report_available === false){section.dataset.reportReopened='false';opener.disabled=true;opener.classList.add('is-disabled');opener.setAttribute('aria-disabled','true');submit.disabled=true;if(dialog.open&&!saving)dialog.close();return;}
         if (Array.isArray(result.files) && mediaBox && !mediaPending) {
           const list = mediaBox.querySelector('[data-report-media-files]');
           list.replaceChildren();
@@ -114,7 +115,7 @@
       if (adminEdit) return true;
       const opensAt = Date.parse(section.dataset.opensAt);
       const closesAt = section.dataset.closesAt ? Date.parse(section.dataset.closesAt) : opensAt + 86400000;
-      return Boolean(opener.dataset.folderUrl) && Date.now() >= opensAt && Date.now() < closesAt;
+      return Boolean(opener.dataset.folderUrl) && Date.now() >= opensAt && (section.dataset.reportReopened === 'true' || Date.now() < closesAt);
     };
     opener.addEventListener('click', (event) => {
       event.preventDefault();
@@ -320,7 +321,7 @@
       try {
         const response = await fetch(form.action, { method: 'POST', body: new FormData(form), headers: { Accept: 'application/json' } });
         const result = await response.json();
-        if (response.status === 409 && !adminEdit && result.code !== 'shared_draft_changed') { lockReport(); return; }
+        if (response.status === 409 && !adminEdit && !['shared_draft_changed','stale_form'].includes(result.code)) { lockReport(); return; }
         if (!response.ok || !result.ok) throw new Error(result.error || 'The report could not be submitted. Please try again.');
         opener.dataset.folderUrl = '';
         opener.textContent = 'Report submitted';
@@ -348,6 +349,8 @@
         if (institutionalFeedback && !institutionSubmitted) institutionalFeedback.checked = false;
         if (marketingCheckbox && !uploadedCount) marketingCheckbox.checked = false;
     };
+    const initialValues=section.querySelector('[data-report-initial-values]');
+    if(initialValues){try{restoreDraft(JSON.parse(initialValues.textContent));}catch{}}
     if (sharedDraft) {
       form.addEventListener('report:shared-restore', event => {
         restoreDraft(event.detail);

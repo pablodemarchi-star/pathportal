@@ -12,11 +12,11 @@ const stats={};for(const key of ['total','supervisor','feedback','complete','ale
 const empty={},content={...control(),replaceChildren(frame){this.frame=frame;}},heading={};
 const dialog={open:false,showModal(){this.open=true;},querySelector:key=>key==='[data-reports-content]'?content:key==='h2'?heading:control(),addEventListener(){}};
 const open=control();open.dataset={url:'/quality-control/session-reports/1',name:'Exam session'};
-const messageHandlers={};let fetches=0;
+const messageHandlers={};let fetches=0;let toggleFailure=false;const requests=[];
 
 let lastURL;
-const document={querySelector:key=>key==='[data-reports-filters]'?form:key==='[data-reports-body]'?body:key==='[data-reports-dialog]'?dialog:key==='[data-reports-empty]'?empty:stats[key],querySelectorAll:key=>key==='[data-reports-open]'?[open]:[],createElement:()=>({contentWindow:{},style:{}})};
-vm.runInNewContext(fs.readFileSync('app/static/js/session_reports.js','utf8'),{document,window:{addEventListener(name,fn){messageHandlers[name]=fn;},location:{origin:'https://portal.test',href:'https://portal.test/quality-control?tab=reports'},history:{replaceState(a,b,url){lastURL=String(url);}}},URL,fetch:async()=>{fetches++;return {ok:true,redirected:false,text:async()=>'<p>Updated report</p>'};}});
+const document={querySelector:key=>key==='[data-reports-filters]'?form:key==='[data-reports-body]'?body:key==='[data-reports-dialog]'?dialog:key==='[data-reports-empty]'?empty:key==='[data-form-access-csrf]'?{dataset:{formAccessCsrf:'test-csrf'}}:stats[key],querySelectorAll:key=>key==='[data-reports-open]'?[open]:[],createElement:()=>({contentWindow:{},style:{}})};
+vm.runInNewContext(fs.readFileSync('app/static/js/session_reports.js','utf8'),{document,window:{addEventListener(name,fn){messageHandlers[name]=fn;},location:{origin:'https://portal.test',href:'https://portal.test/quality-control?tab=reports'},history:{replaceState(a,b,url){lastURL=String(url);}}},URL,FormData:class{constructor(){this.values={};}append(key,value){this.values[key]=value;}},fetch:async(url,options={})=>{fetches++;requests.push({url,options});if(options.method==='POST')return{ok:!toggleFailure,json:async()=>({ok:!toggleFailure,error:'Permission denied'})};return {ok:true,redirected:false,text:async()=>'<p>Updated report</p>'};}});
 assert.deepEqual(order.slice(-3),['Beta onsite','Alpha online','Zulu onsite']);
 assert.equal(stats['[data-reports-total]'].textContent,3);
 assert.equal(stats['[data-reports-supervisor]'].textContent,1);
@@ -41,5 +41,17 @@ console.log('Session reports: live search, format/status/attention filters, scor
  assert.equal(fetches,1);
  await messageHandlers.message({origin:'https://portal.test',source:frame.contentWindow,data:{type:'quality-report-editor-closed'}});
  assert.equal(fetches,2);
+ const accessMessage={};content.querySelector=()=>accessMessage;
+ const switchControl={checked:true,disabled:false,dataset:{url:'/quality-control/session-reports/1/access',kind:'external',institutionId:'4',revision:'2'}};
+ await content.change({target:{closest:()=>switchControl}});
+ const posted=requests.find(item=>item.options.method==='POST');assert.equal(posted.options.body.values.csrf_token,'test-csrf');assert.equal(posted.options.body.values.institution_id,'4');assert.equal(posted.options.body.values.revision,'2');assert.equal(posted.options.body.values.is_open,'1');assert.equal(content.innerHTML,'<p>Updated report</p>');
+ toggleFailure=true;switchControl.checked=true;await content.change({target:{closest:()=>switchControl}});assert.equal(switchControl.checked,false);assert.equal(switchControl.disabled,false);assert.equal(accessMessage.textContent,'Permission denied');
+ console.log('Reopening switches: CSRF, individual institution scope, version, refreshed history and permission failure feedback passed.');
+ // My actions links open the exact session detail automatically.
+ open.dataset.sessionId='1';const autoRequests=[];
+ vm.runInNewContext(fs.readFileSync('app/static/js/session_reports.js','utf8'),{document,window:{addEventListener(){},location:{origin:'https://portal.test',href:'https://portal.test/quality-control?tab=reports&open_report=1'},history:{replaceState(){}}},URL,fetch:async(url)=>{autoRequests.push(url);return{ok:true,redirected:false,text:async()=>'<p>Requested session</p>'};}});
+ assert.equal(autoRequests[0],'/quality-control/session-reports/1');
+ await new Promise(resolve=>setImmediate(resolve));assert.equal(content.innerHTML,'<p>Requested session</p>');
+ console.log('My actions navigation: requested session report detail opens automatically.');
  console.log('Report editor: opens shared form, reloads corrected report and rejects unrelated messages.');
 })().catch(error=>{console.error(error);process.exitCode=1;});

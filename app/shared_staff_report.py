@@ -52,7 +52,8 @@ def draft(token, submission_id):
     if not actor_role:
         abort(403)
     report = report_for_session(record)
-    if report:
+    from app.session_form_access import opened
+    if report and not opened(record,'report'):
         return jsonify(ok=True, submitted=True, author_name=report.author_name)
     row = db.session.get(StaffSharedSessionReportDraft, record.id)
     values = json.loads(row.values_json) if row else {}

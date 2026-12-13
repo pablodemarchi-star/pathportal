@@ -505,3 +505,41 @@ counts are already fully confirmed. Process timing has a separate colour legend
 for responsibility categories. Opening a timing detail fetches current operational
 status/availability for every session sharing that clock; reassigned clocks ask
 for Refresh instead of attributing an old process to a session that moved.
+
+### Reopening session reports and institution feedback
+
+Quality control → Session reports → open a session → Form access provides a
+separate reopening switch for the end-of-session report, the main institution's
+feedback where applicable, and each active external institution's feedback.
+Viewing follows the Quality control view permission; switching requires its edit
+permission and CSRF. Forms cannot be reopened before the exam date. A reopening
+lasts until manually closed or successfully submitted again, with no notifications.
+
+Reopened submitted forms load saved answers and update the existing response.
+Their completed state remains counted while editing. Existing eligibility,
+confirmed staff roles, active institutions, journey token validity, Onsite feedback
+prerequisites, and all form validations still apply. Shared Onsite reports retain
+role ownership and only the remote Supervisor can submit the final report.
+Browser drafts are scoped to the reopening revision; stale final submissions are
+rejected. Changed return instructions still require a current acknowledgement.
+
+The additive `session_form_access` and `session_form_event` tables are created by
+the normal startup `db.create_all()`; existing answers and tables are preserved.
+No historical submissions are fabricated. First corrections retain the prior
+saved response in the history; later submissions and switch actions are audited
+with an actor and timestamp. The session detail includes expandable answer history.
+Session-row locks serialize switches and final saves, so grant consumption, answer
+updates, linked Attendance reconciliation, and history commit together.
+
+Admin My actions includes one row per expired, never-submitted session report or
+required institution feedback, across all three formats and the selected year.
+Each row names the form (and the external institution where applicable), asks
+Management to reopen it, and links to the session detail in Quality control.
+A manually reopened form instead asks Admin to contact the appropriate staff or
+institution to submit it, including previously completed forms reopened for edits.
+Successful submission removes the action. Manual closure removes it when an older
+submission exists; a never-submitted, expired form returns to the reopen request.
+Inactive external institutions and non-applicable main feedback are excluded;
+missing external configuration retains its existing configuration workflow.
+Reopening a completed form does not mark its original submission overdue. Both
+My actions and its live counter use these same rules, with batched state queries.

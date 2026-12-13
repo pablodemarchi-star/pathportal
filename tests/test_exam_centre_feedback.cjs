@@ -86,6 +86,18 @@ vm.runInNewContext(fs.readFileSync('app/static/js/exam_centre_feedback.js','utf8
   institution.value='1';institution.handlers.change();assert(questions[0].radios[6].checked);assert.equal(questions[0].comment.value,'North comments');
   for(let i=1;i<4;i++)choose(i,8);await form.handlers.submit({preventDefault(){}});assert.equal(sent,2);assert(institution.options[1].disabled);assert.equal(root.dataset.submitted,'false');assert(opener.disabled);assert(!storage.has('external-session-1'));
   institution.value='2';institution.handlers.change();for(let i=0;i<4;i++)choose(i,8);await form.handlers.submit({preventDefault(){}});assert.equal(sent,3);assert(institution.options[2].disabled);assert.equal(root.dataset.submitted,'true');assert(opener.disabled);
+  // Reopening loads authoritative saved answers after expiry and consumes the grant on send.
+  institution=null;root.dataset.submitted='false';root.dataset.reopened='true';root.dataset.feedbackStateUrl='/feedback';root.dataset.reopenings='{}';
+  now=opening+10*86400000;
+  form.append=input=>fields.push(input);
+  vm.runInNewContext(fs.readFileSync('app/static/js/exam_centre_feedback.js','utf8'),{
+    document:{querySelectorAll:()=>[root],addEventListener(){},createElement:()=>({})},window:{location:{origin:'https://portal.test'},addEventListener(){}},URL,
+    Date:{parse:Date.parse,now:()=>now},setTimeout(){},sessionStorage:{getItem:()=>null,removeItem(){},setItem(){}},FormData:class {},
+    fetch:async(url,options)=>({ok:true,status:200,json:async()=>options.method==='POST'?{ok:true,message:'Updated'}:{ok:true,reopened:true,submitted:true,access_revision:'3',values:{organisation_score:'6',organisation_comment:'Saved explanation'}}})
+  });
+  assert(!opener.disabled);await opener.handlers.click();assert(dialog.open);assert(questions[0].radios[5].checked);assert.equal(questions[0].comment.value,'Saved explanation');assert(!questions[0].conditional.hidden);
+  assert.equal(fields.find(input=>input.name==='_access_revision').value,'3');
+  await form.handlers.submit({preventDefault(){}});assert.equal(root.dataset.reopened,'false');assert(opener.disabled);assert(!dialog.open);
   for(const duration of [86400000,4*86400000]){
     const opening=Date.parse('2026-12-08T00:00:00-03:00'),closing=opening+duration,events={};let clock=opening-1,nextTimer;
     const control={},chip={classList:classList()},popup={open:false,querySelector:()=>null,close(){this.open=false;}};

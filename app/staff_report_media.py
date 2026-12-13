@@ -72,7 +72,8 @@ def upload_media(token, submission_id, _editing=False):
         abort(404)
     if not _editing and (record.format != 'Onsite' or not staff_report_assignment_eligible(record, assignment, submission.assignment_type) or not staff_report_available(record)):
         return jsonify(ok=False, error='Uploads are only available to confirmed eligible staff members during report availability.'), 403
-    if not _editing and report_for_session(record):
+    from app.session_form_access import opened
+    if not _editing and report_for_session(record) and not opened(record,'report'):
         return jsonify(ok=False, error='This report has already been submitted. Uploads are locked.'), 409
     if not _editing:
         from app.routes import staff_shared_onsite_report

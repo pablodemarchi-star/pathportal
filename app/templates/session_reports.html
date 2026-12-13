@@ -2,8 +2,8 @@
 {% block title %}Quality control · Session reports{% endblock %}
 {% block content %}
 <link rel="stylesheet" href="{{ url_for('static',filename='css/quality_control.css',v='20261123-card-text-wrap-1') }}">
-<link rel="stylesheet" href="{{ url_for('static',filename='css/session_reports.css',v='20261123-format-reports-1') }}">
-<div class="qc-page qr-page">
+<link rel="stylesheet" href="{{ url_for('static',filename='css/session_reports.css',v='20261212-form-actions-1') }}">
+<div class="qc-page qr-page" data-form-access-csrf="{{ csrf_token }}">
   <header class="qc-heading"><div><p class="qc-eyebrow">SESSION OVERSIGHT</p><h1>Quality control</h1><p>Supervisor reports and institutional feedback, one session at a time.</p></div></header>
   {% include '_quality_format_tabs.html' %}
   <nav class="qc-tabs" aria-label="Quality control views"><a href="{{ urls.readiness }}">Live readiness</a><a href="{{ urls.timing }}">Process timing</a><a href="{{ urls.reports }}" aria-current="page">Session reports</a></nav>
@@ -25,11 +25,11 @@
         {% if row.report %}<small>By {{ row.report_author }} · {{ row.report.submitted_at|localdt }}</small><div class="qr-summary"><span>{{ row.report.schedule_outcome }}</span>{% if selected_format not in ['Online','Online at exam centre'] %}<span>Facilities: {{ row.report.facilities_outcome }}</span><span>Emergency pack: {{ row.report.emergency_pack_outcome }}</span>{% endif %}<span>{{ row.reviews_count }} staff assessment(s)</span></div>{% endif %}</td>
       {% if show_feedback %}<td data-label="Institution feedback"><span class="qr-chip {{ 'qr-green' if row.feedback_complete else 'qr-red' if 'passed' in row.feedback_status else 'qr-yellow' }}">{{ row.feedback_status }}</span>{% if row.feedback %}<strong class="qr-average">{{ '%.1f'|format(row.average) }}<small>/10 average</small></strong><div class="qr-scores">{% for score in row.scores %}<span class="qr-chip {{ 'qr-red' if score.value<=7 else 'qr-green' }}" title="{{ score.label }}">{{ score.label }} <b>{{ score.value }}/10</b></span>{% endfor %}</div><small>{{ row.feedback.submitted_at|localdt }}</small>{% endif %}</td>{% endif %}
       <td data-label="Attention">{% if row.alerts %}<ul class="qr-alerts">{% for alert in row.alerts %}<li>{{ alert }}</li>{% endfor %}</ul>{% else %}<span class="qr-chip qr-neutral">No concerns recorded</span>{% endif %}</td>
-      <td data-label="Details"><button type="button" class="qc-button" data-reports-open data-name="{{ row.session.exam_session_name }}" data-url="{{ url_for('quality_control.session_reports_detail',session_id=row.session.id) }}">View reports</button></td>
+      <td data-label="Details"><button type="button" class="qc-button" data-reports-open data-session-id="{{ row.session.id }}" data-name="{{ row.session.exam_session_name }}" data-url="{{ url_for('quality_control.session_reports_detail',session_id=row.session.id) }}">View reports</button></td>
     </tr>{% endfor %}</tbody>
   </table></div>
   <p data-reports-empty hidden>No sessions match these filters.</p>
   <dialog class="qr-dialog" data-reports-dialog aria-labelledby="qr-detail-title"><header><h2 id="qr-detail-title"></h2><button type="button" class="qc-close" data-reports-close aria-label="Close">×</button></header><div data-reports-content></div></dialog>
 </div>
-<script src="{{ url_for('static',filename='js/session_reports.js',v='20261123-report-edit-1') }}" defer></script>
+<script src="{{ url_for('static',filename='js/session_reports.js',v='20261212-form-actions-1') }}" defer></script>
 {% endblock %}

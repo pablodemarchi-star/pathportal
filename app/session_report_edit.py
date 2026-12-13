@@ -79,7 +79,7 @@ def edit_report(session_id):
     return response, 200, {'Cache-Control': 'private, no-store'}
 
 
-def apply_edit(report, values, record, components, it_rows):
+def apply_edit(report, values, record, components, it_rows, actor=None):
     before = snapshot(report)
     old_components, old_it = json.loads(report.component_absences or '[]'), json.loads(report.it_absences or '[]')
     reconcile_absences(record, old_components, old_it, components, it_rows)
@@ -87,8 +87,9 @@ def apply_edit(report, values, record, components, it_rows):
         if key not in {'submission_id', 'exam_session_id', 'author_name', 'author_person_ref'}:
             setattr(report, key, value)
     history = json.loads(report.edit_history or '[]')
-    history.append(dict(edited_at=datetime.now(timezone.utc).isoformat(), user_id=g.current_user.id,
-                        editor=g.current_user.full_name, email=g.current_user.email,
+    user=getattr(g,'current_user',None)
+    history.append(dict(edited_at=datetime.now(timezone.utc).isoformat(), user_id=user.id if user else None,
+                        editor=actor or (user.full_name if user else 'Staff member'), email=user.email if user and not actor else '',
                         before=before, after=snapshot(report)))
     report.edit_history = json.dumps(history)
 

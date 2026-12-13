@@ -71,3 +71,9 @@ now=opening+2*86400000-1;handlers.focus();assert.equal(attributes['aria-disabled
 now++;handlers.focus();assert.equal(attributes['aria-disabled'],'true');assert.equal(badge.textContent,'Available on exam date and following day');
 now=opening+86400000;link.dataset.folderUrl='';handlers.focus();assert.equal(attributes['aria-disabled'],'true');
 console.log('Online-at-centre two-day window: next-day availability, Argentina midnight closing and submitted locks passed.');
+
+section.dataset.reportReopened='true';link.dataset.folderUrl='https://example.com/report';
+now=opening+10*86400000;handlers.focus();assert.equal(attributes['aria-disabled'],'false');assert.equal(badge.textContent,'Reopened');
+now=opening-1;handlers.focus();assert.equal(attributes['aria-disabled'],'true');
+now=opening+10*86400000;section.dataset.reportReopened='false';handlers.focus();assert.equal(attributes['aria-disabled'],'true');
+console.log('Reopened report: outside-deadline access, future-date guard and manual closure passed.');

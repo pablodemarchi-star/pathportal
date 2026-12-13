@@ -13890,7 +13890,7 @@ def visible_department_chip_action_rows(bundle_views, pending_shipment_bundle, s
 
 
 MY_ACTION_SECTIONS = {"shipments": "Shipment", "schedule": "Schedule", "staffing": "Staffing",
-                      "packages": "Package", "logistics": "Logistics", "exam_records": "Exam records", "finance": "Finance", "sinapsis": "Final checks", "attendance":"Attendance", "return_package":"Return package", "submitted_exams":"Submitted exam records", "package_review":"Package review and processing", "package_discrepancy":"Package discrepancies", "digitalisation_shipment":"Digitalisation bundling", "digitalisation_bundling":"Digitalisation bundling"}
+                      "packages": "Package", "logistics": "Logistics", "exam_records": "Exam records", "finance": "Finance", "sinapsis": "Final checks", "attendance":"Attendance", "session_forms":"Session reports and feedback", "return_package":"Return package", "submitted_exams":"Submitted exam records", "package_review":"Package review and processing", "package_discrepancy":"Package discrepancies", "digitalisation_shipment":"Digitalisation bundling", "digitalisation_bundling":"Digitalisation bundling"}
 
 
 def online_tower_action_items(view, records=None):
@@ -13921,7 +13921,7 @@ def shipment_bundle_priority_key(bundle):
     return (rank, first_date, sequence, bundle["id"])
 
 
-def department_my_actions(schedule_views, bundle_views, pending_bundle, staffing_contracts, today=None, year=None):
+def department_my_actions(schedule_views, bundle_views, pending_bundle, staffing_contracts, today=None, year=None, now=None):
     department = current_action_department()
     if department not in {"ADMIN", "FINANCE", "LOGISTICS", "MANAGEMENT"}:
         return []
@@ -14051,6 +14051,12 @@ def department_my_actions(schedule_views, bundle_views, pending_bundle, staffing
         if key not in grouped:
             grouped[key] = {**row, "id": str(key), "actions": []}
         grouped[key]["actions"].append(action)
+    if department=='ADMIN':
+        from app.session_form_actions import action_rows
+        selected_year=year or selected_exam_session_year()[0]
+        action_now=now or (datetime.combine(today,time.min,tzinfo=LOCAL_TZ) if today else pre_session_control_tower_now())
+        for form_row in action_rows(selected_year,now=action_now,views=views):
+            grouped[form_row['id']]=form_row
     return sorted(grouped.values(), key=lambda row: (
         (row["session"].format or "").strip() == "Online",
         bundle_priorities.get(row["session"].id, (2, row["session"].session_date or date.max, 999999, 0)),
@@ -14063,7 +14069,7 @@ def filter_department_my_actions(rows, query="", section="", overdue=False):
     return [row for row in rows
             if (not section or row["section"] == section)
             and (not overdue or any(action.get("overdue") for action in row.get("actions", [row])))
-            and (not query or query in row.get('view',{}).get('digitalisation_alert',{}).get('code','').casefold() or any(query in record.exam_session_name.casefold()
+            and (not query or (row.get('section')=='session_forms' and query in row['section_label'].casefold()) or query in row.get('view',{}).get('digitalisation_alert',{}).get('code','').casefold() or any(query in record.exam_session_name.casefold()
                                  for record in row.get("sessions", [row["session"]])))]
 
 
@@ -19350,7 +19356,7 @@ def pre_session_control_tower(_count_only=False):
     all_schedule_views = list(schedule_views)
     if is_my_actions_page:
         department_rows = department_my_actions(all_schedule_views, all_bundle_views, pending_shipment_bundle,
-            staffing_contracts_by_session, today=today, year=selected_year)
+            staffing_contracts_by_session, today=today, year=selected_year, now=now)
         department_rows = sort_department_my_actions(department_rows, department_actions_sort, department_actions_order)
 
         if _count_only:
@@ -19628,7 +19634,7 @@ def pre_session_control_tower(_count_only=False):
         department_actions_query=department_actions_query,
         department_actions_overdue=department_actions_overdue,
         department_actions_section=department_actions_section,
-        department_actions_sections=[(key, MY_ACTION_SECTIONS[key]) for key in ("schedule", "staffing", "packages", "shipments", "logistics", "finance", "exam_records", "sinapsis", "attendance", "return_package", "submitted_exams", "package_review", "package_discrepancy", "digitalisation_shipment", "digitalisation_bundling")],
+        department_actions_sections=[(key, MY_ACTION_SECTIONS[key]) for key in ("schedule", "staffing", "packages", "shipments", "logistics", "finance", "exam_records", "sinapsis", "attendance", "session_forms", "return_package", "submitted_exams", "package_review", "package_discrepancy", "digitalisation_shipment", "digitalisation_bundling")],
         department_actions_sort=department_actions_sort,
         department_actions_order=department_actions_order,
         department_actions_count=department_my_actions_count(department_all_rows) if is_my_actions_page else None,
@@ -20794,6 +20800,8 @@ def staff_report_assignment_eligible(record, assignment, assignment_type):
 def staff_report_available(record, now=None):
     now = now or datetime.now(timezone.utc)
     days=2 if record.format=='Online at exam centre' else 1
+    from app.session_form_access import opened
+    if opened(record,'report') and record.session_date <= now.astimezone(LOCAL_TZ).date():return True
     return bool(record.session_date and record.session_date <= now.astimezone(LOCAL_TZ).date() < record.session_date+timedelta(days=days))
 
 
@@ -20820,8 +20828,16 @@ def submit_staff_session_report(token, submission_id, _editing=None):
         abort(404)
     if _editing is None and (not staff_report_assignment_eligible(record, assignment, submission.assignment_type) or not staff_report_available(record)):
         return jsonify(ok=False, error="This report is only available to confirmed eligible staff members during its availability period."), 403
-    if _editing is None and report_for_session(record):
+    from app.session_form_access import opened, version as access_version, snapshot as form_snapshot, submitted as form_submitted
+    portal_report = report_for_session(record) if _editing is None else None
+    reopened = _editing is None and opened(record,'report')
+    if portal_report and not reopened:
         return jsonify(ok=False, error="This report has already been submitted and cannot be edited."), 409
+    if reopened and request.form.get('_access_revision') != access_version(record,'report'):
+        return jsonify(ok=False, code='stale_form', error='Report access changed. Reload your portal before submitting.'),409
+    if portal_report and request.form.get('_report_revision') != str(len(json.loads(portal_report.edit_history or '[]'))):
+        return jsonify(ok=False, code='stale_form', error='The report changed. Reload your portal before editing.'),409
+    before_report = form_snapshot(portal_report)
     report_form = request.form
     shared_roles = _editing is None and staff_shared_onsite_report(record)
     if shared_roles:
@@ -20967,14 +20983,20 @@ def submit_staff_session_report(token, submission_id, _editing=None):
                                         facilities_outcome=facilities_outcome,
                                         facilities_comments=facilities_comments if facilities_outcome != "Satisfactory" else "",
                                         reasons=reasons if outcome != "There were no delays" else "", **attendance, **online_attendance, **module_verifications)
+        if _editing is None and portal_report is None:
+            saved_report = StaffExamSessionReport(**values)
+            db.session.add(saved_report)
+        else:
+            from app.session_report_edit import apply_edit
+            saved_report = _editing or portal_report
+            apply_edit(saved_report, values, record, component_absences, it_absences,
+                       actor=person.full_name if portal_report and person else None)
         if _editing is None:
-            db.session.add(StaffExamSessionReport(**values))
+            db.session.flush()
+            form_submitted(record,'report',0,person.full_name if person else 'Staff member',before_report,form_snapshot(saved_report))
             if staff_shared_onsite_report(record):
                 from app.models import StaffSharedSessionReportDraft
                 StaffSharedSessionReportDraft.query.filter_by(exam_session_id=record.id).delete(synchronize_session=False)
-        else:
-            from app.session_report_edit import apply_edit
-            apply_edit(_editing, values, record, component_absences, it_absences)
         merge_components(record, component_absences)
         if it_absences:
             merge_components(record, it_absences, reason_field='it_reason')
@@ -21003,8 +21025,10 @@ def staff_report_feedback_status(token, submission_id):
     from app.staff_report_media import report_for_session, media_view
     report = report_for_session(submission.exam_session)
     from app.exam_centre_feedback import feedback_requirements
+    from app.session_form_access import opened
     response = jsonify(ok=True, feedback_cards=feedback_requirements(submission.exam_session),submitted=staff_report_feedback_submitted(submission.exam_session),
-                       report_submitted=bool(report), author_name=report.author_name if report else "",
+                       report_available=staff_report_available(submission.exam_session),
+                       report_submitted=bool(report) and not opened(submission.exam_session,'report'), author_name=report.author_name if report else "",
                        files=media_view(submission.exam_session, submission)['files'])
     response.headers["Cache-Control"] = "private, no-store"
     return response
@@ -21026,6 +21050,9 @@ def staff_end_checks_view(record, role, status, submission, share):
     if not check_fields and not report_eligible:
         return {}
     shared_roles = report_eligible and staff_shared_onsite_report(record)
+    from app.session_form_access import opened, version as access_version, browser_report_values
+    saved_report = report_for_session(record) if report_eligible else None
+    reopened = report_eligible and opened(record,'report')
     from app.shared_report_roles import roster as shared_roster, return_view as shared_return_view
     return {"end_checks": {
         "shared_role": role if shared_roles else '',
@@ -21046,10 +21073,14 @@ def staff_end_checks_view(record, role, status, submission, share):
         "speaking_documents": staff_report_speaking_documents(record) if record.format in {"Online", "Online at exam centre"} and report_eligible else [],
         "session_report_available": report_eligible and staff_report_available(record),
         "report_shortcut_kind": 'native' if report_eligible else '',
-        "session_report_submitted": bool(report_for_session(record)) if report_eligible else False,
-        "session_report_draft_key": f"staff-report:{share.token}:{record.id}",
+        "session_report_submitted": bool(saved_report) and not reopened,
+        "report_reopened": reopened,
+        "report_access_revision": access_version(record,'report'),
+        "report_revision": len(json.loads(saved_report.edit_history or '[]')) if saved_report else 0,
+        "report_initial_values": browser_report_values(saved_report) if saved_report and reopened else {},
+        "session_report_draft_key": f"staff-report:{share.token}:{record.id}:{access_version(record,'report')}",
         "shared_report_url": url_for('shared_staff_report.draft', token=share.token, submission_id=submission.id)
-            if report_eligible and staff_shared_onsite_report(record) and staff_report_available(record) and not report_for_session(record) else '',
+            if report_eligible and staff_shared_onsite_report(record) and staff_report_available(record) and (not saved_report or reopened) else '',
         "session_report_url": url_for("staff.submit_staff_session_report", token=share.token, submission_id=submission.id),
         "session_report_media_url": url_for("staff.upload_staff_report_media", token=share.token, submission_id=submission.id),
         "session_report_media": media_view(record, submission) if report_eligible else {"folder_configured": False, "files": []},
@@ -21058,7 +21089,7 @@ def staff_end_checks_view(record, role, status, submission, share):
         "feedback_status_url": url_for("staff.staff_report_feedback_status", token=share.token, submission_id=submission.id),
         "return_materials": (shared_return_view(record, share) if shared_roles else report_return_view(record, assignment, share)) if report_eligible else None,
         "last_session_role": last_session_role(record, assignment, submission.assignment_type) if report_eligible else '',
-        "report_collection_required": staff_report_collection_required(record) and not report_for_session(record),
+        "report_collection_required": staff_report_collection_required(record) and (not saved_report or reopened),
         "report_recordings_required": staff_report_recordings_required(record),
         "assessment_roster": (shared_roster(record) if shared_roles else assessment_roster(record)) if report_eligible else [],
         "assessment_criteria": assessment_criteria(record),

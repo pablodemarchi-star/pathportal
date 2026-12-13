@@ -30,7 +30,7 @@ function page(online=false,adminEdit=false,returnOptions=null,actorRole='',noRev
  const dialog={open:true,querySelector:()=>form,querySelectorAll:()=>[],addEventListener(){},close(){this.open=false;}};
  const opener=make('opener');opener.dataset.folderUrl='/report';
  const section={hasAttribute:name=>adminEdit&&name==='data-admin-report-edit',dataset:{sharedReportRole:actorRole,reportDraftKey:'shared-session-draft',feedbackStatusUrl:'/status',opensAt:'2026-11-13T00:00:00-03:00'},querySelector:key=>key==='[data-exam-day-report-link]'?opener:dialog,closest:()=>({open:true})};
- if(windowOptions){section.dataset.closesAt=windowOptions.closesAt;section.dataset.reportUnavailableMessage='This report is only available on the exam day and the following day.';}
+ if(windowOptions){section.dataset.reportReopened=windowOptions.reopened?'true':'false';section.dataset.closesAt=windowOptions.closesAt;section.dataset.reportUnavailableMessage='This report is only available on the exam day and the following day.';}
  const events={},documentEvents={};let result={ok:true,submitted:false,report_submitted:false};let poll;
  const window={addEventListener(name,fn){events[name]=fn;},setInterval(fn,ms){assert.equal(ms,5000);poll=fn;}};
  const document={hidden:false,querySelectorAll:()=>[section],addEventListener(name,fn){documentEvents[name]=fn;}};
@@ -63,6 +63,10 @@ function page(online=false,adminEdit=false,returnOptions=null,actorRole='',noRev
  assert.equal(online.opener.textContent,'Report submitted');
  const nextDay=page(true,false,null,'',false,{closesAt:'2026-11-15T00:00:00-03:00',now:'2026-11-14T23:59:59-03:00'});await nextDay.form.handlers.submit[0]({preventDefault(){}});assert.equal(nextDay.opener.textContent,'Report submitted');
  const expiredCentre=page(true,false,null,'',false,{closesAt:'2026-11-15T00:00:00-03:00',now:'2026-11-15T00:00:00-03:00'});await expiredCentre.form.handlers.submit[0]({preventDefault(){}});assert.equal(expiredCentre.feedback.textContent,'This report is only available on the exam day and the following day.');
+ const reopened=page(true,false,null,'',false,{closesAt:'2026-11-14T00:00:00-03:00',now:'2026-12-01T12:00:00-03:00',reopened:true});
+ await reopened.form.handlers.submit[0]({preventDefault(){}});assert.equal(reopened.opener.textContent,'Report submitted');
+ const manuallyClosed=page(true,false,null,'',false,{now:'2026-12-01T12:00:00-03:00',reopened:true});
+ manuallyClosed.setResult({ok:true,report_available:false,report_submitted:false});await manuallyClosed.events.focus();assert.equal(manuallyClosed.opener.disabled,true);assert.equal(manuallyClosed.submit.disabled,true);
  const editor=page(true,true);
  await editor.form.handlers.submit[0]({preventDefault(){}});
  assert.equal(editor.opener.disabled,true);

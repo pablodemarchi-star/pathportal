@@ -52,6 +52,19 @@
   let requestId=0;
   let lastDetailUrl='';
   let editorFrame=null;
+  content.addEventListener('change',async event=>{
+    const control=event.target.closest('[data-form-access]');if(!control)return;
+    const message=content.querySelector('[data-form-access-message]');
+    control.disabled=true;message.textContent='Saving…';
+    try{
+      const values=new FormData();values.append('csrf_token',document.querySelector('[data-form-access-csrf]').dataset.formAccessCsrf);
+      for(const [key,value] of Object.entries({kind:control.dataset.kind,institution_id:control.dataset.institutionId,revision:control.dataset.revision,is_open:control.checked?'1':'0'}))values.append(key,value);
+      const response=await fetch(control.dataset.url,{method:'POST',body:values,headers:{Accept:'application/json'}});
+      const result=await response.json();if(!response.ok||!result.ok)throw new Error(result.error||'Could not update form access.');
+      const updated=await fetch(lastDetailUrl,{cache:'no-store'});if(!updated.ok)throw new Error('Reload the session details.');
+      content.innerHTML=await updated.text();
+    }catch(error){control.checked=!control.checked;control.disabled=false;message.textContent=error.message;}
+  });
   content.addEventListener('click', event=>{
     const edit=event.target.closest('[data-report-edit-url]');
     if(!edit)return;
@@ -86,6 +99,11 @@
       if(current===requestId)content.innerHTML=html;
     } catch(error){if(current===requestId)content.textContent=error.message;}
   }));
+  const requestedSession=new URL(window.location.href).searchParams.get('open_report');
+  if(requestedSession && /^\d+$/.test(requestedSession)){
+    const requestedButton=Array.from(document.querySelectorAll('[data-reports-open]')).find(button=>button.dataset.sessionId===requestedSession);
+    requestedButton?.click();
+  }
   dialog.querySelector('[data-reports-close]').addEventListener('click',()=>dialog.close());
   dialog.addEventListener('click',event=>{
     if(event.target!==dialog)return;

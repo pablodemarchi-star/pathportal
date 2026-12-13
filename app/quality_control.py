@@ -675,3 +675,10 @@ def collect_quality_bulk_changes(execution):
         unit.info.setdefault('quality_member_ids', set()).update(mid for mid, in unit.query(model.id).filter(*clauses))
     elif model is m.ExamSessionShipmentBundle:
         unit.info.setdefault('quality_bundle_ids', set()).update(bid for bid, in unit.query(model.id).filter(*clauses))
+
+
+@quality_bp.post('/quality-control/session-reports/<int:session_id>/access')
+@login_required
+def form_access(session_id):
+    from app.session_form_access import toggle
+    return toggle(session_id)

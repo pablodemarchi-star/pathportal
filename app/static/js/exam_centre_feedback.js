@@ -12,7 +12,9 @@
     const opensAt = Date.parse(root.dataset.opensAt);
     const closesAt = root.dataset.closesAt ? Date.parse(root.dataset.closesAt) : opensAt + 86400000;
     let saving = false;
-    const available = () => Date.now() >= opensAt && Date.now() < closesAt;
+    const reopenings=JSON.parse(root.dataset.reopenings || '{}');
+    const manualOpen=()=>institution ? (selectedInstitution ? reopenings[selectedInstitution] === true : Object.values(reopenings).some(Boolean)) : root.dataset.reopened === 'true';
+    const available = () => Date.now() >= opensAt && (Date.now() < closesAt || manualOpen());
     const refresh = () => {
       const submitted = root.dataset.submitted === 'true';
       badge.textContent = submitted ? copy.submitted : available() ? copy.available : Date.now() >= closesAt && copy.closed ? copy.closed : copy.unavailable;
@@ -75,7 +77,25 @@
     fields.forEach(input => {
       input.addEventListener(input.type === 'radio' ? 'change' : 'input', () => { conditionals(); saveDraft(); });
     });
-    opener.addEventListener('click', () => { refresh(); if (!opener.disabled) dialog.showModal(); });
+    opener.addEventListener('click', async () => {
+      refresh();if(opener.disabled)return;
+      if(root.dataset.feedbackStateUrl){
+        try{
+          const endpoint=new URL(root.dataset.feedbackStateUrl,window.location.origin);
+          if(institution)endpoint.searchParams.set('external_institution_id',selectedInstitution);
+          const response=await fetch(endpoint,{cache:'no-store',headers:{Accept:'application/json'}});
+          const state=await response.json();
+          if(!response.ok||!state.ok)throw new Error(state.error||copy.error);
+          if(institution)reopenings[selectedInstitution]=state.reopened;else root.dataset.reopened=String(state.reopened);
+          if(!available() || state.submitted&&!state.reopened){thanks.textContent=copy.locked;thanks.hidden=false;refresh();return;}
+          let revision=form.querySelector('[name="_access_revision"]');
+          if(!revision){revision=document.createElement('input');revision.type='hidden';revision.name='_access_revision';form.append(revision);}
+          revision.value=state.access_revision;
+          if(state.reopened&&state.submitted){fields.forEach(input=>{const value=state.values[input.name];if(value===undefined)return;if(input.type==='radio')input.checked=input.value===value;else input.value=value;});conditionals();}
+        }catch(error){thanks.textContent=error.message||copy.error;thanks.hidden=false;return;}
+      }
+      dialog.showModal();
+    });
     dialog.querySelectorAll('[data-centre-feedback-close]').forEach(button => button.addEventListener('click', () => { if (!saving) dialog.close(); }));
     dialog.addEventListener('cancel', event => { if (saving) event.preventDefault(); });
     const showErrors = errors => {
@@ -89,6 +109,7 @@
       if (first) { first.focus(); first.closest('.centre-feedback-question').scrollIntoView({block: 'nearest'}); }
     };
     const submitted = text => {
+      if(institution)reopenings[selectedInstitution]=false;else root.dataset.reopened='false';
       if(institution){const option=[...institution.options].find(option=>option.value===selectedInstitution);if(option){option.disabled=true;option.textContent+=' — '+copy.submitted;}root.dataset.submitted=String([...institution.options].filter(option=>option.value).every(option=>option.disabled));}else root.dataset.submitted = 'true';
       try { sessionStorage.removeItem(draftKey()); } catch {}
       thanks.textContent = text;
@@ -123,7 +144,7 @@
       try {
         const response = await fetch(form.action, {method: 'POST', body: new FormData(form), headers: {Accept: 'application/json'}});
         const result = await response.json();
-        if (response.status === 409) { submitted(copy.locked); return; }
+        if (response.status === 409 && result.code !== 'stale_form') { submitted(copy.locked); return; }
         if (!response.ok || !result.ok) { showErrors(result.fields || {}); throw new Error(result.error || copy.error); }
         submitted(result.message || copy.thanks);
       } catch (error) { message.textContent = error.message || copy.error; }
