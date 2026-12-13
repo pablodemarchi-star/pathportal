@@ -243,7 +243,7 @@ class ReturnPackageTest(unittest.TestCase):
         self.assertIsNone(self.control.return_received_date)
         self.assertIsNone(self.control.return_estimated_arrival_date)
 
-    def test_combined_returns_produce_one_admin_action(self):
+    def test_combined_returns_produce_one_admin_action_per_session(self):
         peer,other=self.peer(date(2026,11,11))
         self.control.return_estimated_arrival_date=other.return_estimated_arrival_date=date(2026,11,12)
         db.session.commit()
@@ -254,7 +254,14 @@ class ReturnPackageTest(unittest.TestCase):
         response=self.client.get('/my-actions?session_year=2026&actions_section=return_package')
         self.assertEqual(response.status_code,200)
         html=response.get_data(as_text=True)
-        self.assertEqual(html.count('Confirm return package arrival with Logistics/Management'),1)
+        self.assertEqual(html.count('Confirm return package arrival with Logistics/Management'),2)
+        for record in [self.record,peer]:
+            marker=f'data-my-action-section="return_package" data-my-action-session="{record.id}"'
+            self.assertIn(marker,html)
+            row=html.split(marker,1)[1].split('</tr>',1)[0]
+            self.assertIn(record.exam_session_name,row)
+            self.assertIn(f'open_return_package={record.id}',row)
+            self.assertEqual(row.count('class="bundle-session-date"'),1)
 
     def complete_records(self, record=None):
         from app.post_attendance import modules

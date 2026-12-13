@@ -13983,7 +13983,6 @@ def department_my_actions(schedule_views, bundle_views, pending_bundle, staffing
                 views[sid]['attendance']=attendance
                 add(views[sid],{'department':'ADMIN','description':tracking['action'],'overdue':tracking['overdue']},'attendance')
         from app.return_package import presentation as return_presentation
-        from app.return_arrival import group as return_group
         for record in eligible:
             state=return_presentation(record,today=today,history=False)
             discrepancy=state['discrepancy_action']
@@ -13995,10 +13994,9 @@ def department_my_actions(schedule_views, bundle_views, pending_bundle, staffing
                 views[record.id]['return_package']=state
                 add(views[record.id],{'department':'ADMIN','description':submitted['description'],'overdue':submitted['overdue']},'submitted_exams')
             if state['action_due']:
-                members=[item for item,_ in return_group(record)]
                 views[record.id]['return_package']=state
                 add(views[record.id],{'department':'ADMIN','description':state['action_description'],'overdue':state['overdue']},
-                    'return_package',identity=('return_package',tuple(item.id for item in members)),sessions=members)
+                    'return_package')
 
 
     if department=='MANAGEMENT':
