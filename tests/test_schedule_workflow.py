@@ -1554,6 +1554,15 @@ class ScheduleWorkflowTest(unittest.TestCase):
             request_session["user_department"] = "Admissions"
             self.assertEqual(department_my_actions([view], [bundle], None, {}), [])
 
+    def test_my_actions_loads_with_shipment_bundle_session_ids(self):
+        from app.routes import shipment_bundle_view
+        bundle = self.create_shipment_bundle_record(session_record=self.session_record)
+        view = shipment_bundle_view(bundle)
+        self.assertEqual(view['included_session_ids'], [self.session_record.id])
+        client = self.login_client_for_user(self.create_my_actions_user("Management"))
+        response = client.get("/my-actions?session_year=2026")
+        self.assertEqual(response.status_code, 200)
+
     def test_my_actions_renders_all_seven_section_blocks_using_control_tower_modals(self):
         from unittest.mock import patch
         from app.routes import MY_ACTION_SECTIONS

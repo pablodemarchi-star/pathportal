@@ -12880,6 +12880,7 @@ def shipment_bundle_view(bundle):
     readiness = shipment_bundle_readiness_contract(bundle)
     completed = is_shipment_bundle_completed(bundle)
     included_sessions = shipment_bundle_sessions(bundle)
+    included_session_ids = [session_record.id for session_record in included_sessions]
     gate = shipment_bundle_gate_contract(included_sessions)
     completed = completed and not gate.get("review_required")
     max_examiner_count = shipment_bundle_pack_count(bundle)
