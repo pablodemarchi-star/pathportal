@@ -372,10 +372,11 @@ def workflow_state(record,cards=None,candidates=None,window=None,attendance_cont
     contact_keys=[contact['key'] for contact in contacts(record)]
     session_contact_notifications=record.exam_session_organised_by!='Path Examinations'
     notification_cards=[card for card in absent_cards if session_contact_notifications or not card['main']]
-    notifications_not_applicable=not notification_cards
+    required_notification_cards=[card for card in notification_cards if any(card['modules'].values())]
+    notifications_not_applicable=not required_notification_cards
     all_sent=bool(absent_cards) or notifications_not_applicable
     notification_total=0;notification_sent=0;missing_contacts=False
-    for card in notification_cards:
+    for card in required_notification_cards:
         keys=contact_keys if card['main'] else ['external']
         notification_total+=len(keys);notification_sent+=sum(card['sent'].get(key) is True for key in keys)
         if not keys:missing_contacts=True
@@ -431,6 +432,7 @@ def state(record):
     reported_institutions = {str(candidate.institution_id) for candidate in candidates if has_report_evidence(candidate) and candidate.institution_name}
     for card in cards:
         card['reported_absence'] = card['id'] in reported_institutions
+        card['notification_applicable'] = any(card['modules'].values())
     options,default=reschedule_options(record)
     from app.absence_submissions import institutional_reschedule_options
     internal_options=institutional_reschedule_options(record)
@@ -635,9 +637,7 @@ def mutate(record,trashed):
             if flow['pending_supervisor_reviews']:raise ValueError('Confirm or decline all supervisor-reported online examination incidents before notifying institutions of absences.')
             if not flow['notifications_enabled']:raise ValueError('Verify the absence records before marking notifications as Sent.')
             has_absents=m.AttendanceModule.query.filter_by(institution_id=institution.id).filter(m.AttendanceModule.document_id.isnot(None)).first()
-            has_reported_absents=record.format=='Online' and m.AbsenceCandidate.query.filter_by(exam_session_id=record.id,institution_id=institution.id).filter(
-                db.or_(m.AbsenceCandidate.component_reason!='',m.AbsenceCandidate.it_reason!=''),m.AbsenceCandidate.institution_name!='').first()
-            if not has_absents and not has_reported_absents:raise ValueError('No absent candidates were recorded for this institution.')
+            if not has_absents:raise ValueError('Absence notification is not applicable without uploaded absence lists.')
             key=request.form.get('key','')
             if institution.is_main and not flow['session_contact_notifications']:raise ValueError('Session contact notifications do not apply to sessions organised by Path Examinations.')
             allowed={contact['key'] for contact in contacts(record)} if institution.is_main else {'external'}

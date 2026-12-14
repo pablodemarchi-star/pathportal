@@ -126,8 +126,22 @@ class PostAttendanceTest(unittest.TestCase):
         db.session.commit()
         state=self.client.get(self.url).get_json()['state']
         self.assertEqual(state['notification_institution_ids'],[str(external.id)])
+        self.assertEqual(state['notifications_total'],0)
+        self.assertEqual(state['steps']['notifications']['status'],'not_applicable')
+        card=next(card for card in state['institutions'] if card['id']==str(external.id))
+        self.assertFalse(card['notification_applicable'])
+        self.assertTrue(state['documentation_enabled'])
+        self.assertFalse(state['results_notification_enabled'])
+        self.assertNotEqual(state['progress'],'Completed')
+        doc=m.AttendanceDocument(file_id='mixed-absence-list',folder_id='test',filename='list.pdf',mime_type='application/pdf')
+        db.session.add(doc)
+        db.session.add(m.AttendanceModule(institution_id=external.id,module='Speaking',document=doc))
+        db.session.commit()
+        state=self.client.get(self.url).get_json()['state']
+        card=next(card for card in state['institutions'] if card['id']==str(external.id))
+        self.assertTrue(card['notification_applicable'])
         self.assertEqual(state['notifications_total'],1)
-        self.assertNotEqual(state['steps']['notifications']['status'],'not_applicable')
+        self.assertFalse(state['all_absence_notifications_sent'])
 
     def test_path_sessions_notify_only_external_institutions_for_all_formats(self):
         value=attendance.control(self.record,True)

@@ -87,3 +87,12 @@ incidentState.notification_institution_ids = ['1'];
 incidentState.institutions[0].modules = {Speaking: null};
 incidentState.institutions[0].reported_absence = true;
 assert.ok(incidentContext.render().includes('pa-notify-institution'), 'Supervisor reported absences remain eligible without lists');
+
+incidentState.institutions[0].notification_applicable = false;
+html = incidentContext.render();
+assert.match(html, /Not applicable/);
+assert.doesNotMatch(html, /data-sent-institution|data-absence-notice/);
+incidentState.institutions[0].notification_applicable = true;
+html = incidentContext.render();
+assert.match(html, /data-sent-institution/);
+assert.match(html, /data-absence-notice/);
