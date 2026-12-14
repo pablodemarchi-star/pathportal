@@ -56,7 +56,7 @@ field.value = 'Saved candidate'; draftContext.pending = 1; draftContext.sync();
 assert.equal(confirmButton.disabled, true, 'Wait until the candidate autosave completes');
 draftContext.pending = 0; draftContext.sync(); assert.equal(confirmButton.disabled, false);
 let heading = 'Verify the absence records first.';
-const incidentState = {format: 'Online', pending_supervisor_reviews: 1, notifications_enabled: false, can_edit: true,
+const incidentState = {notification_institution_ids: ['1'], format: 'Online', pending_supervisor_reviews: 1, notifications_enabled: false, can_edit: true,
   steps: {notifications: {status: 'locked'}}, institutions: [{id: '1', name: 'School', main: false,
     modules: {Speaking: true}, sent: {}, notification_actions: [{label: 'Copy absence notification', language: 'en', disabled_reason: 'Review incidents first'}]}]};
 const incidentContext = {current: incidentState, esc: x => String(x ?? ''), stepHeading: () => `<header><p>${heading}</p></header>`};
@@ -80,3 +80,10 @@ for (const format of ['Onsite', 'Online at exam centre']) {
   incidentState.format = format; assert.ok(!incidentContext.render().includes('data-online-incidents-warning'));
 }
 console.log('Attendance review: per-candidate editing/decisions, required-field controls, locked institutional actions and deadline isolation passed.');
+
+incidentState.notification_institution_ids = [];
+assert.ok(!incidentContext.render().includes('pa-notify-institution'), 'No eligible institutions means no disabled notification cards');
+incidentState.notification_institution_ids = ['1'];
+incidentState.institutions[0].modules = {Speaking: null};
+incidentState.institutions[0].reported_absence = true;
+assert.ok(incidentContext.render().includes('pa-notify-institution'), 'Supervisor reported absences remain eligible without lists');

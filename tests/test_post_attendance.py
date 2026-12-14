@@ -104,6 +104,31 @@ class PostAttendanceTest(unittest.TestCase):
         with self.open_window():
             return self.client.post(self.public,data=values)
 
+    def test_notification_institutions_exclude_empty_records_and_keep_reported_absences(self):
+        attendance.control(self.record,True).verified=True
+        main=attendance.main_institution(self.record,True)
+        external=m.AttendanceInstitution(exam_session_id=self.record.id,name='External school',is_main=False)
+        db.session.add(external);db.session.commit()
+        for format_name in ('Online','Onsite','Online at exam centre'):
+            for organiser in ('Institution','Path Examinations'):
+                with self.subTest(format=format_name,organiser=organiser):
+                    self.record.format=format_name
+                    self.record.exam_session_organised_by=organiser
+                    db.session.commit()
+                    state=self.client.get(self.url).get_json()['state']
+                    self.assertEqual(state['notification_institution_ids'],[])
+                    self.assertEqual(state['steps']['notifications']['status'],'not_applicable')
+                    self.assertEqual(state['notifications_total'],0)
+                    self.assertEqual(state['progress'],'Completed')
+        self.record.format='Online'
+        db.session.add(m.AbsenceCandidate(exam_session_id=self.record.id,institution_id=external.id,
+            institution_name=external.name,number='123',number_key='123',name='Reported candidate',component_reason='Connection failed'))
+        db.session.commit()
+        state=self.client.get(self.url).get_json()['state']
+        self.assertEqual(state['notification_institution_ids'],[str(external.id)])
+        self.assertEqual(state['notifications_total'],1)
+        self.assertNotEqual(state['steps']['notifications']['status'],'not_applicable')
+
     def test_path_sessions_notify_only_external_institutions_for_all_formats(self):
         value=attendance.control(self.record,True)
         value.verified=True
