@@ -370,9 +370,12 @@ def workflow_state(record,cards=None,candidates=None,window=None,attendance_cont
     notifications_prerequisites_met=bool(records_enabled and has_absences and value and value.verified)
     notifications_enabled=bool(notifications_prerequisites_met and not pending_supervisor_reviews)
     contact_keys=[contact['key'] for contact in contacts(record)]
-    all_sent=bool(absent_cards)
+    session_contact_notifications=record.exam_session_organised_by!='Path Examinations'
+    notification_cards=[card for card in absent_cards if session_contact_notifications or not card['main']]
+    notifications_not_applicable=not session_contact_notifications and not notification_cards
+    all_sent=bool(absent_cards) or notifications_not_applicable
     notification_total=0;notification_sent=0;missing_contacts=False
-    for card in absent_cards:
+    for card in notification_cards:
         keys=contact_keys if card['main'] else ['external']
         notification_total+=len(keys);notification_sent+=sum(card['sent'].get(key) is True for key in keys)
         if not keys:missing_contacts=True
@@ -389,10 +392,10 @@ def workflow_state(record,cards=None,candidates=None,window=None,attendance_cont
     reviewed=sum(candidate.review_status in {'Confirmed','Declined'} for candidate in candidates)
     not_applicable=records_completed and not has_absences
     records_status='locked' if not records_enabled else 'completed' if records_completed else 'in_progress' if value and value.internal_activity else 'ready'
-    notifications_status='not_applicable' if not_applicable else 'locked' if not notifications_enabled else 'completed' if notifications_completed else 'in_progress' if notification_sent else 'ready'
+    notifications_status='not_applicable' if not_applicable or records_completed and notifications_not_applicable else 'locked' if not notifications_enabled else 'completed' if notifications_completed else 'in_progress' if notification_sent else 'ready'
     documentation_status='not_applicable' if not_applicable else 'locked' if not documentation_accessible else 'completed' if documentation_completed else 'in_progress' if candidates else 'ready'
     labels={'completed':'Completed','in_progress':'In progress','ready':'Ready','locked':'Locked','not_applicable':'Not applicable'}
-    notification_detail='No absences recorded.' if not_applicable else 'Verify the absence records first.' if not notifications_enabled else 'Configure contact points before completing notifications.' if missing_contacts else f'Notifications sent: {notification_sent}/{notification_total}'
+    notification_detail='No external institution absence notifications are required.' if notifications_not_applicable else 'No absences recorded.' if not_applicable else 'Verify the absence records first.' if not notifications_enabled else 'Configure contact points before completing notifications.' if missing_contacts else f'Notifications sent: {notification_sent}/{notification_total}'
     if notifications_prerequisites_met and pending_supervisor_reviews:
         notification_detail='Review all online examination incidents before notifying institutions of absences.'
     documentation_detail='No absences recorded.' if not_applicable else 'Verify the absence records first.' if not records_completed else 'Mark every applicable Sent checkbox to enable this step.' if not documentation_enabled else f'Reviews completed: {reviewed}/{len(candidates)}'
@@ -403,7 +406,7 @@ def workflow_state(record,cards=None,candidates=None,window=None,attendance_cont
         'notifications':dict(status=notifications_status,label=labels[notifications_status],detail=notification_detail),
         'documentation':dict(status=documentation_status,label=labels[documentation_status],detail=documentation_detail)}
     progress='Completed' if unblocked and (not_applicable or records_completed and notifications_completed and documentation_completed) else 'In progress' if value and value.internal_activity else 'Not started'
-    return dict(records_enabled=records_enabled,submission_status=value.submission_status if value else '',notifications_enabled=notifications_enabled,documentation_enabled=documentation_enabled,review_allowed=review_allowed,
+    return dict(session_contact_notifications=session_contact_notifications,records_enabled=records_enabled,submission_status=value.submission_status if value else '',notifications_enabled=notifications_enabled,documentation_enabled=documentation_enabled,review_allowed=review_allowed,
         report_review_enabled=report_review_enabled,documentation_accessible=documentation_accessible,
         pending_supervisor_reviews=pending_supervisor_reviews,
         records_complete=records_completed,no_documentation_confirmation_enabled=no_documents_enabled,results_notification_enabled=results_enabled,all_absence_notifications_sent=bool(all_sent),has_absences=has_absences,steps=steps,attendance_progress=progress,
@@ -636,6 +639,7 @@ def mutate(record,trashed):
                 db.or_(m.AbsenceCandidate.component_reason!='',m.AbsenceCandidate.it_reason!=''),m.AbsenceCandidate.institution_name!='').first()
             if not has_absents and not has_reported_absents:raise ValueError('No absent candidates were recorded for this institution.')
             key=request.form.get('key','')
+            if institution.is_main and not flow['session_contact_notifications']:raise ValueError('Session contact notifications do not apply to sessions organised by Path Examinations.')
             allowed={contact['key'] for contact in contacts(record)} if institution.is_main else {'external'}
             if key not in allowed:raise ValueError('Select an existing contact point.')
             values=json.loads(institution.notifications or '{}');values[key]=request.form.get('value')=='1';institution.notifications=json.dumps(values)

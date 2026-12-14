@@ -104,6 +104,35 @@ class PostAttendanceTest(unittest.TestCase):
         with self.open_window():
             return self.client.post(self.public,data=values)
 
+    def test_path_sessions_notify_only_external_institutions_for_all_formats(self):
+        value=attendance.control(self.record,True)
+        value.verified=True
+        self.record.contact_points='[]'
+        main=dict(id='main',main=True,sent={},modules={'Speaking':True})
+        external=dict(id='external',main=False,sent={},modules={'Speaking':True})
+        for format_name in ('Online','Onsite','Online at exam centre'):
+            with self.subTest(format=format_name):
+                self.record.format=format_name
+                self.record.exam_session_organised_by='Path Examinations'
+                db.session.commit()
+                flow=attendance.workflow_state(self.record,cards=[main,external],candidates=[])
+                self.assertFalse(flow['session_contact_notifications'])
+                self.assertEqual(flow['notifications_total'],1)
+                self.assertFalse(flow['all_absence_notifications_sent'])
+                external['sent']={'external':True}
+                flow=attendance.workflow_state(self.record,cards=[main,external],candidates=[])
+                self.assertEqual(flow['steps']['notifications']['status'],'completed')
+                self.assertTrue(flow['documentation_enabled'])
+                flow=attendance.workflow_state(self.record,cards=[main],candidates=[])
+                self.assertEqual(flow['steps']['notifications']['status'],'not_applicable')
+                self.assertTrue(flow['documentation_enabled'])
+                external['sent']={}
+        self.record.exam_session_organised_by='Institution'
+        flow=attendance.workflow_state(self.record,cards=[main],candidates=[])
+        self.assertTrue(flow['session_contact_notifications'])
+        self.assertFalse(flow['all_absence_notifications_sent'])
+        self.assertIn('Configure contact points',flow['steps']['notifications']['detail'])
+
     def test_absence_modal_and_submission_for_all_formats_and_institutional_audiences(self):
         for format_name in ['Onsite','Online','Online at exam centre']:
             self.record.format=format_name
