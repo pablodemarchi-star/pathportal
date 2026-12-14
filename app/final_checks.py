@@ -1,8 +1,8 @@
 """Independent Return and Sinapsis gates, deadlines and recipient review."""
 from datetime import datetime, timedelta, timezone
-from sqlalchemy import event
+from sqlalchemy import event, inspect
 from sqlalchemy.orm import Session
-from flask import g, has_app_context
+from flask import g, has_app_context, has_request_context, session
 from app import db
 from app.models import (ExamSession, ExamSessionSupervisorAssignment, ExamSessionExaminerAssignment,
                         ExamSessionInternAssignment, ExamSessionSinapsisControl, ExamSessionSinapsisEvent)
@@ -140,6 +140,63 @@ def initialize_existing_final_checks():
     db.session.commit()
 
 
+def sinapsis_staff_confirmed(record):
+    """Every created examiner/supervisor position must be filled and confirmed."""
+    cached = getattr(g, '_final_checks_assignment_rows', {}) if has_app_context() else {}
+    if record.id in cached:
+        rows = [item for item in cached[record.id] if isinstance(item, ASSIGNMENTS[:2])]
+    else:
+        rows = [item for model in ASSIGNMENTS[:2]
+                for item in model.query.filter_by(exam_session_id=record.id).all()]
+    return bool(rows) and all((item.team_member_id or item.potential_entry_id)
+                             and item.participation_status == 'Confirmed' for item in rows)
+
+
+@event.listens_for(Session, 'before_flush')
+def reset_sinapsis_on_staff_change(unit, *_):
+    affected = set()
+    for item in list(unit.new) + list(unit.dirty) + list(unit.deleted):
+        if not isinstance(item, ASSIGNMENTS[:2]):
+            continue
+        state = inspect(item)
+        structural = item in unit.new or item in unit.deleted or any(
+            state.attrs[field].history.has_changes()
+            for field in ('team_member_id', 'potential_entry_id', 'exam_session_id'))
+        cancelled = (state.attrs.participation_status.history.has_changes()
+                     and item.participation_status in {'Declined', 'Cancelled'})
+        if not structural and not cancelled:
+            continue
+        affected.add(item.exam_session_id)
+        affected.update(state.attrs.exam_session_id.history.deleted)
+    for session_id in affected - {None}:
+        record = unit.get(ExamSession, session_id)
+        if not record or record.format not in {'Onsite', 'Online', 'Online at exam centre'}:
+            continue
+        control = unit.query(ExamSessionSinapsisControl).filter_by(exam_session_id=session_id).first()
+        if not control or control in unit.deleted:
+            continue
+        checked = [item for item in control.checklist_items if item.is_checked or item.needs_review]
+        if not checked:
+            continue
+        previous = control.status
+        audit = []
+        for item in checked:
+            audit.append(f'{item.label} (checked by {item.checked_by or "unknown"} at {item.checked_at})')
+        for item in control.checklist_items:
+            item.is_checked = False
+            item.checked_at = None
+            item.checked_by = None
+            item.needs_review = False
+        control.status = 'Not reviewed'
+        control.ready_at = None
+        control.reviewed_at = None
+        control.needs_correction_at = None
+        actor = session.get('user') if has_request_context() else None
+        unit.add(ExamSessionSinapsisEvent(sinapsis_control=control, event_type='staff_changed_checks_reset',
+            previous_status=previous, new_status=control.status, created_by=actor,
+            note='Sinapsis checks reset after an examiner/supervisor was added, replaced, removed, cancelled or declined. Previous checks: ' + '; '.join(audit)))
+
+
 def final_checks_state(record, control=None, today=None):
     from app.routes import (LOCAL_TZ, argentina_business_days_until, argentina_subtract_business_days,
                             deadline_badge_contract, local_date, SINAPSIS_CHECKLIST_ITEMS)
@@ -153,7 +210,8 @@ def final_checks_state(record, control=None, today=None):
     confirmed = bool(assigned and assigned.participation_status == 'Confirmed')
     enabled = bool(record.format == 'Onsite' and confirmed and opens_on and today >= opens_on)
     days = 0 if record.session_date and record.session_date < today else argentina_business_days_until(record.session_date, today=today)
-    checks_enabled = (online or enabled) and record.session_date is not None and days is not None and days <= 8
+    staff_confirmed = sinapsis_staff_confirmed(record)
+    checks_enabled = (online or record.format == 'Onsite') and staff_confirmed and record.session_date is not None and days is not None and days <= 8
     status = 'unblocked' if checks_enabled else 'semi_unblocked' if enabled else 'blocked'
     started = control.return_started_on if control and not online else None
     if not started and enabled:
@@ -163,7 +221,7 @@ def final_checks_state(record, control=None, today=None):
     if online:
         if not record.session_date:
             reasons.append('Set an exam session date.')
-        elif not checks_enabled:
+        elif days is None or days > 8:
             reasons.append(f'Sinapsis checks becomes available 8 Argentine business days before the exam, on {checks_opens_on:%d/%m/%Y}.')
     elif status == 'blocked':
         if not assigned:
@@ -174,8 +232,10 @@ def final_checks_state(record, control=None, today=None):
             reasons.append('Set an exam session date.')
         elif today < opens_on:
             reasons.append(f'Return of exam materials becomes available 29 calendar days before the exam, on {opens_on:%d/%m/%Y}.')
-    elif status == 'semi_unblocked':
+    elif status == 'semi_unblocked' and (days is None or days > 8):
         reasons.append(f'Sinapsis checks becomes available 8 Argentine business days before the exam, on {checks_opens_on:%d/%m/%Y}.')
+    if not staff_confirmed:
+        reasons.append('Fill every Examiner, Supervisor and Remote Supervisor position and confirm participation before starting Sinapsis checks.')
     deadline = min(started + timedelta(days=10), record.session_date - timedelta(days=7)) if started and record.session_date else None
     complete = online or return_configuration_complete(record, control)
     required_keys = {item['key'] for item in SINAPSIS_CHECKLIST_ITEMS}
@@ -226,7 +286,7 @@ def final_checks_state(record, control=None, today=None):
             'pen_applicable': pen_applicable, 'pen_complete': pen['complete'], 'pen_count': pen['count'],
             'message': ' '.join(reasons), 'return_opens_on': opens_on, 'checks_opens_on': checks_opens_on,
             'progress': progress,
-            'checks_enabled': checks_enabled, 'within_window': days is not None and days <= 8,
+            'staff_confirmed': staff_confirmed, 'checks_enabled': checks_enabled, 'within_window': days is not None and days <= 8,
             'business_days_until_session': days, 'return_complete': complete,
             'return_applicable': not online, 'review_required': bool(not online and control and control.return_review_required), 'actions': actions,
             'return_deadline_badge': deadline_badge_contract(deadline, completed=complete,

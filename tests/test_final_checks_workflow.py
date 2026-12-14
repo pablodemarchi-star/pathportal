@@ -47,6 +47,9 @@ class FinalChecksWorkflowTest(unittest.TestCase):
         return final_checks_state(self.session_record, today=today)
 
     def modal(self):
+        from app.routes import ensure_exam_session_year
+        ensure_exam_session_year(self.session_record.session_date.year)
+        db.session.commit()
         return self.login_client().get(f'/pre-session-control-tower?session_year={self.session_record.session_date.year}&view=sessions&session_modal={self.session_record.id}&open_schedule_modal={self.session_record.id}&sinapsis_only=1').get_data(as_text=True)
 
     def return_post(self, **fields):
@@ -74,6 +77,125 @@ class FinalChecksWorkflowTest(unittest.TestCase):
             db.session.add(target.document)
         with patch('app.return_labels.upload_document', side_effect=upload), patch('app.return_labels.trash_document'):
             return self.login_client().post(f'/pre-session-control-tower/sessions/{self.session_record.id}/return-label/{method}', data=data)
+
+    def test_all_staff_positions_must_be_filled_and_confirmed_for_every_format(self):
+        supervisor = self.assign()
+        examiner = ExamSessionSupervisorAssignment(exam_session_id=self.session_record.id)
+        db.session.add(examiner); db.session.commit()
+        today = self.session_record.session_date
+        for format_name in ('Onsite', 'Online', 'Online at exam centre'):
+            self.session_record.format = format_name
+            examiner.team_member_id = None
+            examiner.participation_status = 'Confirmed'
+            db.session.commit()
+            with self.subTest(format=format_name):
+                self.assertFalse(self.state(today)['checks_enabled'])
+                self.assertEqual(self.state(today)['status'], 'semi_unblocked' if format_name == 'Onsite' else 'blocked')
+                examiner.team_member_id = supervisor.team_member_id
+                examiner.participation_status = 'Pending'; db.session.commit()
+                self.assertFalse(self.state(today)['checks_enabled'])
+                examiner.participation_status = 'Confirmed'; db.session.commit()
+                self.assertTrue(self.state(today)['checks_enabled'])
+                self.assertFalse(self.state(today-timedelta(days=60))['checks_enabled'])
+
+    def test_staff_changes_reset_partial_checks_but_pending_status_preserves_them(self):
+        from app.models import ExamSessionSinapsisEvent, ExamSessionInternAssignment
+        assigned = self.assign()
+        control = self.control()
+        item = control.checklist_items[0]
+        def checked():
+            item.is_checked = True
+            item.checked_at = datetime.now(timezone.utc)
+            item.checked_by = 'Original checker'
+            item.note = 'Keep this note'
+            db.session.commit()
+        checked()
+        for status in ('Pre-confirmed', 'Pending', 'Confirmed'):
+            assigned.participation_status = status; db.session.commit()
+            self.assertTrue(item.is_checked)
+        intern = ExamSessionInternAssignment(exam_session_id=self.session_record.id, participation_status='Pending')
+        db.session.add(intern); db.session.commit()
+        self.assertTrue(item.is_checked)
+        self.assertTrue(self.state(self.session_record.session_date)['checks_enabled'])
+        examiner = ExamSessionExaminerAssignment(exam_session_id=self.session_record.id,
+            team_member_id=assigned.team_member_id, participation_status='Confirmed')
+        db.session.add(examiner); db.session.commit()
+        self.assertFalse(item.is_checked)
+        self.assertEqual(item.note, 'Keep this note')
+        self.assertIsNone(item.checked_by)
+        self.assertIsNone(item.checked_at)
+        for status in ('Declined', 'Cancelled'):
+            examiner.participation_status = 'Confirmed'; db.session.commit()
+            checked()
+            examiner.participation_status = status; db.session.commit()
+            self.assertFalse(item.is_checked)
+        examiner.participation_status = 'Confirmed'; db.session.commit()
+        checked()
+        examiner.team_member_id = None; db.session.commit()
+        self.assertFalse(item.is_checked)
+        checked()
+        db.session.delete(examiner); db.session.commit()
+        self.assertFalse(item.is_checked)
+        events = ExamSessionSinapsisEvent.query.filter_by(event_type='staff_changed_checks_reset').all()
+        self.assertEqual(len(events), 5)
+        self.assertIn('Original checker', events[0].note)
+        assigned.is_remote = True; db.session.commit()
+        checked()
+        replacement = AcademicStaff(full_name='Replacement',status='Active',roles='Supervisor')
+        db.session.add(replacement); db.session.flush()
+        assigned.team_member_id = replacement.id; db.session.commit()
+        self.assertFalse(item.is_checked)
+
+    def test_cached_staff_gate_includes_unfilled_examiner_and_remote_supervisor(self):
+        from flask import g
+        from app.models import ExamSessionInternAssignment
+        assigned = self.assign()
+        assigned.is_remote = True
+        examiner = ExamSessionExaminerAssignment(exam_session_id=self.session_record.id, participation_status='Pending')
+        intern = ExamSessionInternAssignment(exam_session_id=self.session_record.id, participation_status='Pending')
+        db.session.add_all([examiner, intern]); db.session.commit()
+        g._final_checks_assignment_rows = {self.session_record.id: [assigned, examiner, intern]}
+        try:
+            self.assertFalse(self.state(self.session_record.session_date)['checks_enabled'])
+            examiner.team_member_id = assigned.team_member_id
+            examiner.participation_status = 'Confirmed'; db.session.commit()
+            self.assertTrue(self.state(self.session_record.session_date)['checks_enabled'])
+            assigned.participation_status = 'Pending'; db.session.commit()
+            self.assertFalse(self.state(self.session_record.session_date)['checks_enabled'])
+        finally:
+            g.pop('_final_checks_assignment_rows', None)
+
+    def test_online_staff_gate_blocks_http_and_preserves_existing_checks(self):
+        self.session_record.format = 'Online'
+        self.session_record.session_date = datetime.now(LOCAL_TZ).date()
+        assignment = self.assign()
+        control = self.control()
+        item = control.checklist_items[0]
+        item.is_checked = True
+        db.session.commit()
+        assignment.participation_status = 'Pending'; db.session.commit()
+        self.assertTrue(item.is_checked)
+        self.assertEqual(self.check_post(control.checklist_items[1]).status_code, 403)
+        assignment.participation_status = 'Confirmed'; db.session.commit()
+        self.assertEqual(self.check_post(control.checklist_items[1]).status_code, 200)
+        self.assertTrue(item.is_checked)
+        assignment.participation_status = 'Declined'; db.session.commit()
+        self.assertTrue(all(not row.is_checked for row in control.checklist_items))
+
+    def test_online_centre_supervisor_replacement_resets_without_touching_return(self):
+        self.session_record.format = 'Online at exam centre'
+        assigned = self.assign()
+        control = self.control()
+        control.return_instructions_html = '<p>Keep return instructions</p>'
+        control.checklist_items[0].is_checked = True
+        db.session.commit()
+        self.assertTrue(control.checklist_items[0].is_checked)
+        second = ExamSessionSupervisorAssignment(exam_session_id=self.session_record.id,
+            participation_status='Pending')
+        db.session.add(second); db.session.commit()
+        self.assertFalse(control.checklist_items[0].is_checked)
+        self.assertFalse(self.state(self.session_record.session_date)['checks_enabled'])
+        self.assertEqual(control.return_instructions_html, '<p>Keep return instructions</p>')
 
     def test_gates_require_confirmed_recipient_and_eight_business_day_window_only(self):
         today = date(2026, 11, 5)
@@ -387,6 +509,7 @@ class FinalChecksWorkflowTest(unittest.TestCase):
         self.assertFalse(restored.return_review_required)
 
     def test_online_final_checks_exclude_material_returns(self):
+        self.assign()
         for format_name in ('Online', 'Online at exam centre'):
             with self.subTest(format=format_name):
                 self.session_record.format = format_name
@@ -409,6 +532,8 @@ class FinalChecksWorkflowTest(unittest.TestCase):
                 self.assertEqual(self.state(today=self.session_record.session_date)['progress'], 'completed')
 
     def test_online_checklist_can_be_saved_without_a_shipment_recipient(self):
+        assignment = self.assign()
+        assignment.is_shipment_recipient = False
         self.session_record.format = 'Online'
         self.session_record.session_date = datetime.now(LOCAL_TZ).date()
         db.session.commit()

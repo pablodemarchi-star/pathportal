@@ -22069,7 +22069,7 @@ def update_sinapsis_checklist_item(session_id, item_id):
     session_record = ExamSession.query.get_or_404(session_id)
     from app.final_checks import final_checks_state
     if not final_checks_state(session_record)['checks_enabled']:
-        return jsonify(error="Sinapsis checks are blocked until the session is within 8 business days." if session_record.format in PRE_SESSION_SESSIONS_VIEW_EXCLUDED_FORMATS else "Sinapsis checks are blocked until the shipment recipient is confirmed and the session is within 8 business days."), 403
+        return jsonify(error="Sinapsis checks require every Examiner and Supervisor position to be filled and confirmed, within 8 Argentine business days of the exam."), 403
     status_filter = request.form.get("schedule_status", "").strip()
     if status_filter not in SCHEDULE_WORKFLOW_STATUSES:
         status_filter = ""
@@ -22145,7 +22145,7 @@ def mark_sinapsis_checklist_issue(session_id, item_id):
     session_record = ExamSession.query.get_or_404(session_id)
     from app.final_checks import final_checks_state
     if not final_checks_state(session_record)['checks_enabled']:
-        return jsonify(error="Sinapsis checks are blocked until the session is within 8 business days." if session_record.format in PRE_SESSION_SESSIONS_VIEW_EXCLUDED_FORMATS else "Sinapsis checks are blocked until the shipment recipient is confirmed and the session is within 8 business days."), 403
+        return jsonify(error="Sinapsis checks require every Examiner and Supervisor position to be filled and confirmed, within 8 Argentine business days of the exam."), 403
     if not validate_csrf():
         if is_async:
             return jsonify(error="Security token expired. Please try again."), 403
