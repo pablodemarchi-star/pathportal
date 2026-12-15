@@ -87,24 +87,24 @@
     <tbody>
       {% for row in rows %}
         <tr data-staff-payment-row data-member-id="{{ row.member.id }}" data-year="{{ selected_session_year }}" data-action="{{ url_for('staff.update_staff_payment', member_id=row.member.id, payment_year=selected_session_year) }}">
-          <td data-staff-payment-status-cell>{{ status_badge(row.status) }}</td>
-          <td class="strong">{{ row.member.full_name }}</td>
-          <td>
+          <td data-label="Status" data-staff-payment-status-cell>{{ status_badge(row.status) }}</td>
+          <td data-label="Staff member" class="strong">{{ row.member.full_name }}</td>
+          <td data-label="Account ID">
             {% if row.account_id %}
               {{ row.account_id }}
             {% else %}
               <span class="muted">-</span>
             {% endif %}
           </td>
-          <td class="strong">{{ row.total_label }}</td>
-          <td>
+          <td data-label="Total sum" class="strong">{{ row.total_label }}</td>
+          <td data-label="Currency">
             {% if row.currency_label %}
               <span class="currency-chip currency-chip-{{ row.currency_label|lower }}">{{ row.currency_label }}</span>
             {% else %}
               <span class="muted">-</span>
             {% endif %}
           </td>
-          <td>
+          <td data-label="Sessions">
             <div class="session-count-popover">
               <span class="session-count-chip" tabindex="0">{{ row.session_count }}</span>
               <div class="session-count-detail" role="tooltip">
@@ -121,7 +121,7 @@
               </div>
             </div>
           </td>
-          <td class="staff-payment-invoice-document">
+          <td data-label="Invoice" class="staff-payment-invoice-document">
             {% set invoice = invoices_by_member.get(row.member.id|string) %}
             {% if invoice %}
               <a class="staff-payment-invoice-view" href="{{ url_for('staff_invoices.preview', member_id=row.member.id, year=selected_session_year) }}" data-staff-invoice-view data-invoice-name="{{ invoice.filename }}" data-invoice-previewable="{{ 'true' if invoice.mime_type in ['application/pdf', 'image/jpeg', 'image/png', 'image/gif', 'image/webp', 'text/plain'] else 'false' }}">View</a>
@@ -133,13 +133,13 @@
               {% endif %}
             {% else %}<span class="muted">Not yet</span>{% endif %}
           </td>
-          <td>
+          <td data-label="Verification">
             <label class="staff-payment-checkbox{% if not invoice %} is-disabled{% endif %}"{% if not invoice %} title="Upload an invoice before completing verification."{% endif %}>
               <input type="checkbox" data-staff-payment-invoice {% if row.invoice_verified %}checked{% endif %}{% if not invoice %} disabled{% endif %}>
               <span>Completed</span>
             </label>
           </td>
-          <td>
+          <td data-label="Payment">
             <label class="staff-payment-checkbox {% if not row.invoice_verified %}is-disabled{% endif %}">
               <input type="checkbox" data-staff-payment-payment {% if row.payment_completed %}checked{% endif %} {% if not row.invoice_verified %}disabled{% endif %}>
               <span>Completed</span>

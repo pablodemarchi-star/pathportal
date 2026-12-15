@@ -15504,62 +15504,76 @@ span.session-marker-chip {
 }
 
 .staff-payments-table {
-  table-layout: auto;
-  min-width: 1320px;
+  width: 100%;
+  min-width: 0;
+  table-layout: fixed;
+  font-size: 12px;
 }
 
-.staff-payments-table th:nth-child(1),
-.staff-payments-table tbody td:nth-child(1) {
-  min-width: 120px;
-}
-
-.staff-payments-table th:nth-child(2),
-.staff-payments-table tbody td:nth-child(2) {
-  width: 210px;
-  min-width: 180px;
+.staff-payments-table th,
+.staff-payments-table td {
+  box-sizing: border-box;
+  padding: 9px 6px;
   white-space: normal;
   overflow-wrap: anywhere;
 }
 
-.staff-payments-table th:nth-child(3),
-.staff-payments-table tbody td:nth-child(3) {
-  width: 190px;
-  min-width: 190px;
-  white-space: normal;
-  padding-right: 18px;
-  overflow-wrap: anywhere;
-  word-break: break-word;
-}
+.staff-payments-table th:nth-child(1) { width: 8%; }
+.staff-payments-table th:nth-child(2) { width: 18%; }
+.staff-payments-table th:nth-child(3) { width: 20%; }
+.staff-payments-table th:nth-child(4) { width: 12%; }
+.staff-payments-table th:nth-child(5) { width: 7%; }
+.staff-payments-table th:nth-child(6) { width: 6%; }
+.staff-payments-table th:nth-child(7) { width: 8%; }
+.staff-payments-table th:nth-child(8),
+.staff-payments-table th:nth-child(9) { width: 10.5%; }
 
 .staff-payments-table th:nth-child(4),
-.staff-payments-table tbody td:nth-child(4) {
-  width: 118px;
-  min-width: 118px;
-  white-space: nowrap;
-  padding-left: 18px;
-  text-align: right;
-}
-
-.staff-payments-table th:nth-child(5),
-.staff-payments-table tbody td:nth-child(5) {
-  width: 82px;
-}
-
-.staff-payments-table th:nth-child(6),
-.staff-payments-table tbody td:nth-child(6) {
-  width: 82px;
-}
-
-.staff-payments-table th:nth-child(7),
-.staff-payments-table tbody td:nth-child(7),
-.staff-payments-table th:nth-child(8),
-.staff-payments-table tbody td:nth-child(8) {
-  width: 96px;
-}
+.staff-payments-table tbody td:nth-child(4) { text-align: right; }
 
 .staff-payments-table .badge {
+  max-width: 100%;
+  box-sizing: border-box;
+  white-space: normal;
+  font-size: 10px;
+  padding: 4px 6px;
+}
+
+.staff-payments-table .staff-payment-checkbox {
+  max-width: 100%;
+  white-space: normal;
   font-size: 11px;
-  padding: 4px 8px;
+}
+.staff-payments-table .staff-payment-checkbox input { flex-shrink: 0; }
+
+@media (max-width: 900px) {
+  .staff-payments-table thead { display: none; }
+  .staff-payments-table,
+  .staff-payments-table tbody { display: block; width: 100%; }
+  .staff-payments-table tbody tr {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    padding: 10px;
+    border-bottom: 1px solid var(--color-border);
+  }
+  .staff-payments-table tbody td {
+    min-width: 0;
+    border: 0;
+    text-align: left;
+  }
+  .staff-payments-table tbody td::before {
+    content: attr(data-label);
+    display: block;
+    margin-bottom: 5px;
+    font-size: 10px;
+    font-weight: 600;
+    color: var(--color-muted);
+  }
+  .staff-payments-table tbody td.empty-state { grid-column: 1 / -1; }
+  .staff-payments-table tfoot { display: table; width: 100%; table-layout: fixed; }
+}
+@media (max-width: 520px) {
+  .staff-payments-table tbody tr { grid-template-columns: minmax(0, 1fr); }
 }
 
 .session-count-popover {
@@ -18229,8 +18243,6 @@ body.staff-logistics-dialog-open, body.staff-return-dialog-open, body.staff-repo
 .staff-invoice-success { color: #236447; }
 .staff-invoice-uploaded { overflow-wrap: anywhere; }
 
-.staff-payments-table th:nth-child(8), .staff-payments-table tbody td:nth-child(8),
-.staff-payments-table th:nth-child(9), .staff-payments-table tbody td:nth-child(9) { width: 140px; min-width: 140px; white-space: nowrap; }
 .staff-payment-invoice-view { color: var(--path-blue-303up, #233a78); text-decoration: underline; font-weight: 600; }
 .staff-payment-invoice-remove-form { display: inline; margin: 0 0 0 6px; }
 .staff-payment-invoice-remove { border: 0; padding: 2px 5px; background: transparent; color: #b42318; font-size: 18px; cursor: pointer; }
