@@ -7,18 +7,20 @@
   let state, values = {}, steps = [], step = 0, busy = false, submitted = false;
   const draftKey = 'path-staff-feedback:' + host.dataset.api;
   const el = (tag, text, cls) => { const item = document.createElement(tag); if (text !== undefined) item.textContent = text; if (cls) item.className = cls; return item; };
+  const identitySelected = () => ['anonymous', 'profile'].includes(values.identity_mode);
   const anonymous = () => values.identity_mode !== 'profile';
   const saveDraft = () => { if (submitted || !state) return; try { localStorage.setItem(draftKey, JSON.stringify({revision: state.revision, values})); dialog.querySelector('[data-feedback-saved]').textContent = 'Draft saved on this device'; } catch (_) { dialog.querySelector('[data-feedback-saved]').textContent = ''; } };
   const showError = text => { error.textContent = text; error.hidden = !text; if (text) error.focus(); };
   const activeQuestion = q => !(q.condition === 'explore_roles' && (anonymous() || values.explore_roles !== 'Yes')) && !(q.condition === 'roles' && (anonymous() || !(values.roles || []).includes('Other (not listed above)')));
   function question(q) {
-    const disabled = Boolean(q.identified_only && anonymous());
-    const box = el('fieldset', undefined, 'sf-question' + (disabled ? ' is-unavailable' : '')); box.dataset.question = q.key; box.disabled = disabled;
+    const locked = !identitySelected();
+    const disabled = locked || Boolean(q.identified_only && anonymous());
+    const box = el('fieldset', undefined, 'sf-question' + (locked ? ' is-locked' : disabled ? ' is-unavailable' : '')); box.dataset.question = q.key; box.disabled = disabled;
     const title = el('legend');
     if (q.number) title.append(el('span', q.number, 'sf-question-number'));
     title.append(document.createTextNode(q.text + (q.optional ? ' (optional)' : ''))); box.append(title);
     if (q.hint) box.append(el('p', q.hint, 'sf-help'));
-    if (disabled) box.append(el('p', 'This question is unavailable for anonymous submissions because your answer needs to be linked to your staff profile.', 'sf-anonymous-note'));
+    if (!locked && disabled) box.append(el('p', 'This question is unavailable for anonymous submissions because your answer needs to be linked to your staff profile.', 'sf-anonymous-note'));
     const changed = () => { saveDraft(); showError(''); };
     if (q.kind === 'scale') {
       const ratings = el('div', undefined, 'sf-ratings');
@@ -55,7 +57,7 @@
     dialog.querySelector('[data-feedback-position]').textContent = steps[step].title;
     dialog.querySelector('[data-feedback-progress]').value = ((step + 1) / steps.length) * 100;
     if (step === 0) {
-      body.append(el('p', state.intro, 'sf-intro'), el('p', state.scale_intro, 'sf-help'));
+      body.append(el('p', state.intro, 'sf-intro'));
       const note = el('aside', undefined, 'sf-feedback-note');
       const icon = el('span', '✦', 'sf-feedback-note-icon'); icon.setAttribute('aria-hidden', 'true');
       note.append(icon, el('p', state.feedback_note)); body.append(note);
@@ -80,6 +82,7 @@
     }
     for (const group of steps[step].groups) {
       const section = el('section', undefined, 'sf-group'); section.append(el('h3', group.number + '. ' + group.title));
+      if (group.number === 1) section.append(el('p', state.scale_intro, 'sf-scale-intro'));
       for (const q of group.questions) if (activeQuestion(q)) section.append(question(q));
       body.append(section);
     }
@@ -88,7 +91,7 @@
     else { body.scrollTop = previousScroll; if (focusedKey) { const box = body.querySelector('[data-question="' + focusedKey + '"]'); Array.from(box?.querySelectorAll('input, textarea') || []).find(input => input.value === focusedValue)?.focus({preventScroll: true}); } }
   }
   function validateStep() {
-    if (step === 0 && !['anonymous', 'profile'].includes(values.identity_mode)) {
+    if (step === 0 && !identitySelected()) {
       showError('Please choose anonymous feedback or feedback linked to your profile before continuing.');
       body.querySelector('[data-question="identity_mode"]')?.querySelector('input')?.focus(); return false;
     }

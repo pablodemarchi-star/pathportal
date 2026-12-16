@@ -45,8 +45,14 @@ function setup({named=false,revision=0,draft=null}={}){
   const unselected=setup();delete unselected.state.values.identity_mode;await unselected.open.handlers.click();
   assert.ok(unselected.body.querySelector('[data-question="identity_mode"]'));
   assert.ok(unselected.body.querySelector('[data-question="identity_mode"]').querySelectorAll('input').every(input=>!input.checked));
+  assert.equal(unselected.body.querySelector('[data-question="experience"]').disabled,true);
+  assert.match(unselected.body.querySelector('[data-question="experience"]').className,/is-locked/);
+  const intro=unselected.body.querySelector('.sf-scale-intro');assert.equal(intro.parent.children[1],intro);
+  assert.equal(intro.parent.children[2].dataset.question,'experience');
+  assert.ok(unselected.body.children.findIndex(e=>e.className==='sf-feedback-note')<unselected.body.children.indexOf(intro.parent));
   await unselected.next.handlers.click();assert.match(unselected.nodes['[data-feedback-error]'].textContent,/choose anonymous feedback/);
   const radio=unselected.body.querySelector('[data-question="identity_mode"]').querySelectorAll('input')[0];radio.checked=true;radio.handlers.change();
+  assert.equal(unselected.body.querySelector('[data-question="experience"]').disabled,false);
   await unselected.next.handlers.click();assert.match(unselected.nodes['[data-feedback-step]'].textContent,/Step 2/);
   const p=setup();await p.open.handlers.click();assert.equal(p.dialog.open,true);assert.match(p.nodes['[data-feedback-step]'].textContent,/Step 1 of 4/);
   const skip=p.body.querySelector('[data-question="modules"]').querySelectorAll('input').find(i=>i.type==='checkbox');skip.checked=true;skip.handlers.change();
