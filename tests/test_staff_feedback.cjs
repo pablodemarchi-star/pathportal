@@ -34,7 +34,7 @@ function setup({named=false,revision=0,draft=null}={}){
   form.querySelector=s=>({'[data-staff-invoice-input]':invoiceInput,'[data-staff-invoice-submit]':upload,'[data-invoice-gate]':gate}[s]);
   const groups=[{number:1,title:'Experience',questions:[scale('experience','1.1')]},{number:2,title:'Modules',questions:[scale('modules','2.1','Not both modules')]},{number:3,title:'Tools',questions:[scale('tools','3.1')]},{number:7,title:'Suggestions',questions:[{key:'suggestion',number:'7.1',kind:'text',optional:true,text:'Suggestion'}]},
     {number:8,title:'Future',questions:[scale('overall','8.1'),{key:'continue_next_year',number:'8.2',kind:'choice',choices:['Yes','No'],text:'Continue?',identified_only:true},{key:'explore_roles',number:'8.3',kind:'choice',choices:['Yes','No'],text:'Explore?',identified_only:true},{key:'roles',number:'8.4',kind:'multi',choices:['Other (not listed above)'],text:'Roles',condition:'explore_roles',identified_only:true},{key:'other_role',number:'',kind:'text',text:'Specify',condition:'roles',identified_only:true}]}];
-  const state={completed:false,available:true,invoice_allowed:false,revision,groups,values:{full_name:named?'Staff member':'',experience:8,modules:7,tools:9,overall:8,continue_next_year:'Yes',explore_roles:'No'}};
+  const state={completed:false,available:true,invoice_allowed:false,revision,groups,values:{identity_mode:named?'profile':'anonymous',experience:8,modules:7,tools:9,overall:8,continue_next_year:'Yes',explore_roles:'No'}};
   const storage=new Map(draft?[['path-staff-feedback:/feedback',JSON.stringify(draft)]]:[]),requests=[];
   const document={activeElement:null,body:new Element(),createElement:tag=>new Element(tag),createTextNode:text=>new Element('text',text),querySelector:s=>({'[data-staff-feedback]':host,'[data-feedback-dialog]':dialog,'[data-staff-invoice-form]':form}[s])};
   const fetch=async(url,options={})=>{requests.push(options);return {ok:true,json:async()=>options.method==='POST'?{ok:true,message:'Thank you for your feedback'}:{ok:true,state,intro:'Introduction',scale_intro:'Choose ratings'}};};
@@ -42,6 +42,12 @@ function setup({named=false,revision=0,draft=null}={}){
   return {open,chip,context,dialog,nodes,body:nodes['[data-feedback-body]'],next:nodes['[data-feedback-next]'],back:nodes['[data-feedback-back]'],storage,requests,form,upload,invoiceInput,state};
 }
 (async()=>{
+  const unselected=setup();delete unselected.state.values.identity_mode;await unselected.open.handlers.click();
+  assert.ok(unselected.body.querySelector('[data-question="identity_mode"]'));
+  assert.ok(unselected.body.querySelector('[data-question="identity_mode"]').querySelectorAll('input').every(input=>!input.checked));
+  await unselected.next.handlers.click();assert.match(unselected.nodes['[data-feedback-error]'].textContent,/choose anonymous feedback/);
+  const radio=unselected.body.querySelector('[data-question="identity_mode"]').querySelectorAll('input')[0];radio.checked=true;radio.handlers.change();
+  await unselected.next.handlers.click();assert.match(unselected.nodes['[data-feedback-step]'].textContent,/Step 2/);
   const p=setup();await p.open.handlers.click();assert.equal(p.dialog.open,true);assert.match(p.nodes['[data-feedback-step]'].textContent,/Step 1 of 4/);
   const skip=p.body.querySelector('[data-question="modules"]').querySelectorAll('input').find(i=>i.type==='checkbox');skip.checked=true;skip.handlers.change();
   assert.ok(p.body.querySelector('[data-question="modules"]').querySelectorAll('input').filter(i=>i.type==='radio').every(i=>i.disabled));

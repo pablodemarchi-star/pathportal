@@ -2,7 +2,7 @@
 {% block title %}Quality control · Staff feedback{% endblock %}
 {% block content %}
 <link rel="stylesheet" href="{{ url_for('static',filename='css/quality_control.css',v='20261123-card-text-wrap-1') }}">
-<link rel="stylesheet" href="{{ url_for('static',filename='css/staff_feedback.css',v='20261215-feedback-callout') }}">
+<link rel="stylesheet" href="{{ url_for('static',filename='css/staff_feedback.css',v='20261215-identity-choice') }}">
 <div class="qc-page">
 <header class="qc-heading"><div><p class="qc-eyebrow">STAFF EXPERIENCE · {{ selected_year }}</p><h1>Quality control</h1><p>Staff feedback, annual completion and response history.</p></div></header>
 <nav class="qc-tabs" aria-label="Quality control views">{% for key,label in [('readiness','Live readiness'),('timing','Process timing'),('reports','Session reports'),('staff_feedback','Staff feedback')] %}<a href="{{ url_for('quality_control.index',tab=key,session_year=selected_year) }}"{% if key=='staff_feedback' %} aria-current="page"{% endif %}>{{ label }}</a>{% endfor %}</nav>

@@ -28,7 +28,7 @@ class StaffFeedbackTest(unittest.TestCase):
         return feedback.questionnaire(self.person, feedback.assignments(str(self.person.id),2026),2026,date(2026,12,15))
 
     def answers(self, named=False):
-        values={'full_name':self.person.full_name if named else ''}
+        values={'identity_mode':'profile' if named else 'anonymous'}
         for group in self.groups():
             for q in group['questions']:
                 if q.get('condition'):continue
@@ -187,7 +187,7 @@ class StaffFeedbackTest(unittest.TestCase):
         self.assertEqual(self.send(self.answers(named=True)).status_code,200)
         self.assertEqual(self.reopen().status_code,302)
         state=self.portal.get(f'/my-exam-sessions/{self.share.token}/staff-feedback/2026').json['state']
-        self.assertEqual(state['values']['full_name'],self.person.full_name)
+        self.assertEqual(state['values']['identity_mode'],'profile')
         self.assertEqual(state['values']['sinapsis'],8)
         values=self.answers(named=True);values['sinapsis']=5
         self.assertEqual(self.send(values).status_code,200)
@@ -267,6 +267,18 @@ class StaffFeedbackTest(unittest.TestCase):
         with admin.session_transaction() as state:state.update(user_id=user.id,user_department=user.department,user_email=user.email)
         self.assertEqual(admin.get(f'/quality-control/staff-feedback/responses/{item.id}').status_code,200)
         self.assertEqual(self.reopen(admin).status_code,403)
+
+    def test_identity_choice_is_explicit_and_cannot_be_forged_with_a_name(self):
+        self.pending()
+        values=self.answers();values.pop('identity_mode');values['full_name']='A supplied name'
+        self.assertEqual(self.send(values).status_code,400)
+        values['identity_mode']='invalid'
+        self.assertEqual(self.send(values).status_code,400)
+        self.assertEqual(m.StaffFeedbackResponse.query.count(),0)
+        values['identity_mode']='anonymous'
+        self.assertEqual(self.send(values).status_code,200)
+        item=m.StaffFeedbackResponse.query.one()
+        self.assertIsNone(item.person_ref);self.assertEqual(item.entered_name,'')
 
     def test_csrf_and_role_exclusion(self):
         self.pending()

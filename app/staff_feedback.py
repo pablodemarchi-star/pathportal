@@ -180,17 +180,16 @@ def portal_state(ref, year, include_form=False):
             if previous:
                 latest = max(previous, key=lambda item: json.loads(item.answers_json).get('_revision', 0))
                 result['values'] = json.loads(latest.answers_json)
-                result['values']['full_name'] = latest.entered_name
+                result['values']['identity_mode'] = 'profile'
     return result
 
 
 def validate_answers(groups, incoming):
     if not isinstance(incoming, dict): raise ValueError('Complete the feedback form before submitting.')
-    raw_name = incoming.get('full_name') or ''
-    if not isinstance(raw_name, str): raise ValueError('Enter a valid full name or leave it blank for an anonymous submission.')
-    name = raw_name.strip()
-    if len(name) > 160: raise ValueError('Full name must not exceed 160 characters.')
-    anonymous = not name
+    mode = incoming.get('identity_mode')
+    if mode not in {'anonymous', 'profile'}:
+        raise ValueError('Choose anonymous feedback or feedback linked to your profile.')
+    anonymous = mode == 'anonymous'
     answers = {}
     for group in groups:
         for question in group['questions']:
@@ -217,7 +216,7 @@ def validate_answers(groups, incoming):
                 if len(value) > 5000: raise ValueError('Written answers must not exceed 5,000 characters.')
                 if not value and not question.get('optional'): raise ValueError('Please specify the other role you are interested in.')
             answers[key] = value
-    return name, answers
+    return mode, answers
 
 
 @bp.route('/my-exam-sessions/<token>/staff-feedback/<int:year>', methods=['GET', 'POST'])
@@ -243,14 +242,14 @@ def feedback(token, year):
     groups = questionnaire(person, assignments(share.person_ref, year), year, now_local().date())
     try:
         incoming = json.loads(request.form.get('answers', '{}'))
-        name, answers = validate_answers(groups, incoming)
+        mode, answers = validate_answers(groups, incoming)
     except (ValueError, TypeError) as error:
         db.session.rollback(); return jsonify(ok=False, error=str(error)), 400
-    anonymous = not name
+    anonymous = mode == 'anonymous'
     if not anonymous: answers['_revision'] = row.revision
     db.session.add(m.StaffFeedbackResponse(id=uuid.uuid4().hex, year=year,
         person_ref=None if anonymous else share.person_ref, profile_name=None if anonymous else person.full_name,
-        entered_name=name, submitted_on=now_local().date(), answers_json=json.dumps(answers, ensure_ascii=False),
+        entered_name='' if anonymous else person.full_name, submitted_on=now_local().date(), answers_json=json.dumps(answers, ensure_ascii=False),
         questionnaire_json=json.dumps(groups, ensure_ascii=False)))
     row.completed = True
     row.last_anonymous = anonymous

@@ -7,7 +7,7 @@
   let state, values = {}, steps = [], step = 0, busy = false, submitted = false;
   const draftKey = 'path-staff-feedback:' + host.dataset.api;
   const el = (tag, text, cls) => { const item = document.createElement(tag); if (text !== undefined) item.textContent = text; if (cls) item.className = cls; return item; };
-  const anonymous = () => !String(values.full_name || '').trim();
+  const anonymous = () => values.identity_mode !== 'profile';
   const saveDraft = () => { if (submitted || !state) return; try { localStorage.setItem(draftKey, JSON.stringify({revision: state.revision, values})); dialog.querySelector('[data-feedback-saved]').textContent = 'Draft saved on this device'; } catch (_) { dialog.querySelector('[data-feedback-saved]').textContent = ''; } };
   const showError = text => { error.textContent = text; error.hidden = !text; if (text) error.focus(); };
   const activeQuestion = q => !(q.condition === 'explore_roles' && (anonymous() || values.explore_roles !== 'Yes')) && !(q.condition === 'roles' && (anonymous() || !(values.roles || []).includes('Other (not listed above)')));
@@ -59,9 +59,23 @@
       const note = el('aside', undefined, 'sf-feedback-note');
       const icon = el('span', '✦', 'sf-feedback-note-icon'); icon.setAttribute('aria-hidden', 'true');
       note.append(icon, el('p', state.feedback_note)); body.append(note);
-      const label = el('label', undefined, 'sf-name'); label.append(el('span', 'Full name (optional – leave blank to submit your feedback anonymously)'));
-      const name = el('input'); name.type = 'text'; name.maxLength = 160; name.autocomplete = 'off'; name.value = values.full_name || '';
-      name.addEventListener('input', () => { values.full_name = name.value; if (anonymous()) for (const group of state.groups) for (const q of group.questions) if (q.identified_only) delete values[q.key]; saveDraft(); }); label.append(name); body.append(label);
+      const identity = el('fieldset', undefined, 'sf-identity'); identity.dataset.question = 'identity_mode';
+      identity.append(el('legend', 'How would you like to submit your feedback?'));
+      const options = el('div', undefined, 'sf-identity-options');
+      for (const [mode, title, description] of [
+        ['anonymous', 'Anonymous feedback', 'Your answers will not be linked to your staff profile.'],
+        ['profile', 'Feedback linked to my profile', 'Your answers will be linked to your staff profile and name.']
+      ]) {
+        const label = el('label', undefined, 'sf-identity-choice'), input = el('input');
+        input.type = 'radio'; input.name = 'feedback_identity'; input.value = mode; input.checked = values.identity_mode === mode;
+        input.addEventListener('change', () => {
+          values.identity_mode = mode; delete values.full_name;
+          if (anonymous()) for (const group of state.groups) for (const q of group.questions) if (q.identified_only) delete values[q.key];
+          saveDraft(); showError(''); render(false);
+        });
+        const text = el('span'); text.append(el('strong', title), el('small', description)); label.append(input, text); options.append(label);
+      }
+      identity.append(options); body.append(identity);
       body.append(el('p', 'Anonymous responses are not linked to your staff profile. We record separately only that you completed this survey. Questions about future work and roles are unavailable for anonymous submissions.', 'sf-help'));
     }
     for (const group of steps[step].groups) {
@@ -74,6 +88,10 @@
     else { body.scrollTop = previousScroll; if (focusedKey) { const box = body.querySelector('[data-question="' + focusedKey + '"]'); Array.from(box?.querySelectorAll('input, textarea') || []).find(input => input.value === focusedValue)?.focus({preventScroll: true}); } }
   }
   function validateStep() {
+    if (step === 0 && !['anonymous', 'profile'].includes(values.identity_mode)) {
+      showError('Please choose anonymous feedback or feedback linked to your profile before continuing.');
+      body.querySelector('[data-question="identity_mode"]')?.querySelector('input')?.focus(); return false;
+    }
     for (const group of steps[step].groups) for (const q of group.questions) {
       if (!activeQuestion(q) || q.optional || q.identified_only && anonymous()) continue;
       const v = values[q.key]; let valid;
@@ -111,7 +129,7 @@
       if (result.state.completed) { try { localStorage.removeItem(draftKey); } catch (_) {} values = {}; host.querySelector('[data-feedback-chip]').textContent = 'Completed'; host.querySelector('[data-feedback-chip]').className = 'sf-chip is-completed'; unlockInvoice(result.state.invoice_allowed); return; }
       if (!result.state.available) throw new Error(result.state.reason);
       state = {...result.state, intro: result.intro, scale_intro: result.scale_intro, feedback_note: result.feedback_note}; values = {...state.values}; submitted = false;
-      try { const draft = JSON.parse(localStorage.getItem(draftKey)); if (draft?.revision === state.revision) values = {...values, ...draft.values}; } catch (_) {}
+      try { const draft = JSON.parse(localStorage.getItem(draftKey)); if (draft?.revision === state.revision) values = {...values, ...draft.values}; delete values.full_name; } catch (_) {}
       const groups = state.groups;
       steps = [ {title: 'Your experience', groups: groups.filter(g => [1,2].includes(g.number))},
                 {title: 'Tools and your role', groups: groups.filter(g => [3,4,5].includes(g.number))},
