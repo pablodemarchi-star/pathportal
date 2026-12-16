@@ -14,7 +14,9 @@
   function question(q) {
     const disabled = Boolean(q.identified_only && anonymous());
     const box = el('fieldset', undefined, 'sf-question' + (disabled ? ' is-unavailable' : '')); box.dataset.question = q.key; box.disabled = disabled;
-    const title = el('legend'); title.append(el('span', q.number, 'sf-question-number'), document.createTextNode(q.text + (q.optional ? ' (optional)' : ''))); box.append(title);
+    const title = el('legend');
+    if (q.number) title.append(el('span', q.number, 'sf-question-number'));
+    title.append(document.createTextNode(q.text + (q.optional ? ' (optional)' : ''))); box.append(title);
     if (q.hint) box.append(el('p', q.hint, 'sf-help'));
     if (disabled) box.append(el('p', 'This question is unavailable for anonymous submissions because your answer needs to be linked to your staff profile.', 'sf-anonymous-note'));
     const changed = () => { saveDraft(); showError(''); };
