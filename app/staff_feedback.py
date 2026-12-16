@@ -11,7 +11,8 @@ from app import models as m
 bp = Blueprint('staff_feedback', __name__)
 ACTIVE_EXCLUDED = {'Declined', 'Cancelled'}
 INTRO = "Your experience matters to us! As we conclude another year of examination sessions, we would love to hear about your experience working with Path Examinations. Your feedback helps us recognise our achievements, identify areas for improvement and continue building a supportive, professional and rewarding experience for everyone involved."
-SCALE_INTRO = 'Please rate the following questions on a scale from 1 to 10. Your honest, constructive and realistic feedback, taking into account practical considerations and what can reasonably be achieved, is greatly appreciated!'
+SCALE_INTRO = 'Please rate the following questions on a scale from 1 to 10.'
+FEEDBACK_NOTE = 'Your honest, constructive and realistic feedback, taking into account practical considerations and what can reasonably be achieved, is greatly appreciated!'
 THANKS = "Thank you for sharing your experience and for being part of Path Examinations. We truly value your commitment, professionalism and contribution to making every candidate’s examination experience a positive one. Your feedback helps us continue learning, improving and growing together. Thank you for being part of Path!"
 
 
@@ -225,7 +226,7 @@ def feedback(token, year):
     state = portal_state(share.person_ref, year, include_form=request.method == 'GET')
     if not state['required']: abort(404)
     if request.method == 'GET':
-        response = jsonify(ok=True, state=state, intro=INTRO, scale_intro=SCALE_INTRO)
+        response = jsonify(ok=True, state=state, intro=INTRO, scale_intro=SCALE_INTRO, feedback_note=FEEDBACK_NOTE)
         response.headers['Cache-Control'] = 'private, no-store'
         return response
     if not validate_csrf(): return jsonify(ok=False, error='Security token expired. Reload this page.'), 400

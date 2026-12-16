@@ -54,6 +54,9 @@
     dialog.querySelector('[data-feedback-progress]').value = ((step + 1) / steps.length) * 100;
     if (step === 0) {
       body.append(el('p', state.intro, 'sf-intro'), el('p', state.scale_intro, 'sf-help'));
+      const note = el('aside', undefined, 'sf-feedback-note');
+      const icon = el('span', '✦', 'sf-feedback-note-icon'); icon.setAttribute('aria-hidden', 'true');
+      note.append(icon, el('p', state.feedback_note)); body.append(note);
       const label = el('label', undefined, 'sf-name'); label.append(el('span', 'Full name (optional – leave blank to submit your feedback anonymously)'));
       const name = el('input'); name.type = 'text'; name.maxLength = 160; name.autocomplete = 'off'; name.value = values.full_name || '';
       name.addEventListener('input', () => { values.full_name = name.value; if (anonymous()) for (const group of state.groups) for (const q of group.questions) if (q.identified_only) delete values[q.key]; saveDraft(); }); label.append(name); body.append(label);
@@ -105,7 +108,7 @@
       if (!response.ok || !result.ok) throw new Error(result.error || 'Could not open Staff feedback.');
       if (result.state.completed) { try { localStorage.removeItem(draftKey); } catch (_) {} values = {}; host.querySelector('[data-feedback-chip]').textContent = 'Completed'; host.querySelector('[data-feedback-chip]').className = 'sf-chip is-completed'; unlockInvoice(result.state.invoice_allowed); return; }
       if (!result.state.available) throw new Error(result.state.reason);
-      state = {...result.state, intro: result.intro, scale_intro: result.scale_intro}; values = {...state.values}; submitted = false;
+      state = {...result.state, intro: result.intro, scale_intro: result.scale_intro, feedback_note: result.feedback_note}; values = {...state.values}; submitted = false;
       try { const draft = JSON.parse(localStorage.getItem(draftKey)); if (draft?.revision === state.revision) values = {...values, ...draft.values}; } catch (_) {}
       const groups = state.groups;
       steps = [ {title: 'Your experience', groups: groups.filter(g => [1,2].includes(g.number))},

@@ -4,3 +4,5 @@
 .sf-group h3:focus{outline:none}
 
 .sf-chip.is-neutral{background:#eef1f3;color:#657984}.sf-chip.is-exception{background:#e8f1fa;color:#2e608b}.sf-admin-table form{margin-top:8px}.staff-invoice-deadlines{padding-left:20px;margin:16px 0}.staff-invoice-deadlines li+li{margin-top:9px}
+
+.sf-feedback-note{display:flex;align-items:flex-start;gap:12px;margin:18px 0;padding:16px 18px;border:1px solid #e8cf8a;border-left:4px solid #c69b36;border-radius:11px;background:#fff6dd;color:#765a20}.sf-feedback-note p{margin:0;font-size:13px;font-weight:600;line-height:1.8;color:inherit}.sf-feedback-note-icon{flex-shrink:0;font-size:22px;line-height:1.4;color:#b58a27}
