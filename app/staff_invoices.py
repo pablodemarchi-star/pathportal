@@ -42,6 +42,13 @@ def upload(token):
     if not validate_csrf():
         flash('Security token expired. Reload the page before uploading your invoice.', 'staff-invoice-error')
         return redirect(target_url)
+    from app.staff_feedback import portal_state
+    feedback = portal_state(share.person_ref, year)
+    if not feedback['invoice_profile_allowed']:
+        abort(403)
+    if not feedback['invoice_allowed']:
+        flash(feedback['invoice_reason'], 'staff-invoice-error')
+        return redirect(target_url)
     files = [file for file in request.files.getlist('invoice_file') if file.filename]
     if len(files) != 1:
         flash('Please select exactly one invoice file.', 'staff-invoice-error')

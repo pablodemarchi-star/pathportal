@@ -1,0 +1,48 @@
+{% extends 'base.html' %}
+{% block title %}Quality control · Staff feedback{% endblock %}
+{% block content %}
+<link rel="stylesheet" href="{{ url_for('static',filename='css/quality_control.css',v='20261123-card-text-wrap-1') }}">
+<link rel="stylesheet" href="{{ url_for('static',filename='css/staff_feedback.css',v='20261215-deadline') }}">
+<div class="qc-page">
+<header class="qc-heading"><div><p class="qc-eyebrow">STAFF EXPERIENCE · {{ selected_year }}</p><h1>Quality control</h1><p>Staff feedback, annual completion and response history.</p></div></header>
+<nav class="qc-tabs" aria-label="Quality control views">{% for key,label in [('readiness','Live readiness'),('timing','Process timing'),('reports','Session reports'),('staff_feedback','Staff feedback')] %}<a href="{{ url_for('quality_control.index',tab=key,session_year=selected_year) }}"{% if key=='staff_feedback' %} aria-current="page"{% endif %}>{{ label }}</a>{% endfor %}</nav>
+<form method="get" class="qc-filters"><input type="hidden" name="tab" value="staff_feedback"><label>Year<select name="session_year">{% for year in years %}<option value="{{ year }}"{% if year==selected_year %} selected{% endif %}>{{ year }}</option>{% endfor %}</select></label><label>Staff member<input type="search" name="q" value="{{ request.args.get('q','') }}" placeholder="Search by name"></label><label>Completion<select name="status"><option value="">All staff</option><option value="pending"{% if request.args.get('status')=='pending' %} selected{% endif %}>Pending</option><option value="completed"{% if request.args.get('status')=='completed' %} selected{% endif %}>Completed</option></select></label><button type="submit" class="qc-button">Apply filters</button></form>
+<section class="sf-admin-card">
+  <h2>Annual completion · {{ rows|length }} staff members shown</h2>
+  <p class="sf-help"><strong>Common submission deadline:</strong> {{ deadline.strftime('%d/%m/%Y') ~ ' at 10:00 am (GMT-3)' if deadline else 'To be confirmed' }}. Applies to both Staff feedback and invoice uploads.</p>
+  <p class="sf-help">Completion is recorded separately from anonymous responses. Reopening a completed survey makes feedback Pending and blocks a new invoice upload until it is submitted again. Existing invoices are retained.</p>
+  <p class="sf-help">Deadline exceptions apply only to the selected person and year. They do not allow uploads before 17:00 (GMT-3) on the person's last assigned session or bypass required Staff feedback.</p>
+  <table class="sf-admin-table">
+    <thead><tr><th>Staff member</th><th>Feedback</th><th>Availability</th><th>Deadline exception</th><th>Feedback action</th></tr></thead>
+    <tbody>{% for row in rows %}
+      <tr>
+        <td><strong>{{ row.name }}</strong><small>{{ row.roles }}</small></td>
+        <td><span class="sf-chip {{ 'is-neutral' if not row.required else 'is-completed' if row.completed else 'is-pending' }}">{{ 'Not applicable' if not row.required else 'Completed' if row.completed else 'Pending' }}</span></td>
+        <td>{{ 'Available' if row.available else row.reason }}</td>
+        <td>
+          <span class="sf-chip {{ 'is-exception' if row.deadline_exception else 'is-neutral' }}">{{ 'Exception enabled' if row.deadline_exception else 'Standard deadline' }}</span>
+          {% if row.exception_actor %}<small>Last changed by {{ row.exception_actor }}</small>{% endif %}
+          {% if can_edit and row.opens_at %}
+          <form method="post" action="{{ url_for('staff_feedback.deadline_exception',year=selected_year) }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <input type="hidden" name="person_ref" value="{{ row.ref }}">
+            <input type="hidden" name="revision" value="{{ row.exception_revision }}">
+            <input type="hidden" name="enabled" value="{{ '0' if row.deadline_exception else '1' }}">
+            <button type="submit" class="qc-button">{{ 'Revoke exception' if row.deadline_exception else 'Allow late submission' }}</button>
+          </form>
+          {% endif %}
+        </td>
+        <td>{% if can_edit and row.required and row.completed %}
+          <form method="post" action="{{ url_for('staff_feedback.reopen',year=selected_year) }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="person_ref" value="{{ row.ref }}"><input type="hidden" name="revision" value="{{ row.revision }}"><button type="submit" class="qc-button">Reopen feedback</button>
+          </form>
+        {% else %}—{% endif %}</td>
+      </tr>
+    {% else %}<tr><td colspan="5">No staff members match these filters.</td></tr>{% endfor %}</tbody>
+  </table>
+</section>
+<section class="sf-admin-card"><h2>Submitted responses · {{ responses|length }}</h2><p class="sf-help">All submissions are retained. Anonymous responses have no link to a staff profile; reopening one starts an empty form. Identified feedback is prefilled with the person's latest identified submission.</p><table class="sf-admin-table"><thead><tr><th>Respondent</th><th>Submitted</th><th>Response history</th></tr></thead><tbody>{% for item in responses %}<tr><td><strong>{{ item.profile_name if item.person_ref else 'Anonymous' }}</strong>{% if item.person_ref and item.entered_name != item.profile_name %}<small>Name entered: {{ item.entered_name }}</small>{% endif %}</td><td>{{ item.submitted_on.strftime('%d/%m/%Y') }}{% if item.person_ref %}<small>Submission {{ versions[item.id] }}</small>{% endif %}</td><td><button type="button" class="qc-button" data-feedback-response="{{ url_for('staff_feedback.response_detail',response_id=item.id) }}">View response</button></td></tr>{% else %}<tr><td colspan="3">No feedback has been submitted for this year.</td></tr>{% endfor %}</tbody></table></section>
+<dialog class="sf-dialog sf-admin-dialog" data-feedback-admin-dialog aria-labelledby="sf-admin-response-title"><header class="sf-dialog-header"><div><span class="sf-eyebrow">STAFF FEEDBACK</span><h2 id="sf-admin-response-title">Submitted response</h2></div><button type="button" class="sf-close" data-feedback-admin-close aria-label="Close">×</button></header><div class="sf-survey-body" data-feedback-admin-body></div></dialog>
+</div>
+<script src="{{ url_for('static',filename='js/staff_feedback_admin.js',v='20261215-deadline') }}" defer></script>
+{% endblock %}

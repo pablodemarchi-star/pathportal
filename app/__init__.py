@@ -171,6 +171,8 @@ def create_app():
     app.register_blueprint(drive_bp)
     from app.staff_invoices import staff_invoices_bp
     app.register_blueprint(staff_invoices_bp)
+    from app.staff_feedback import bp as staff_feedback_bp
+    app.register_blueprint(staff_feedback_bp)
     from app.staff_id_documents import staff_id_documents_bp
     app.register_blueprint(staff_id_documents_bp)
     from app.staff_logistics import bp as staff_logistics_bp

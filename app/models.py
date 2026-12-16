@@ -3572,3 +3572,54 @@ class SessionFormEvent(db.Model):
     created_at = db.Column(db.DateTime(timezone=True), nullable=False, default=lambda: datetime.now(timezone.utc))
     payload = db.Column(db.Text, nullable=False, default='{}')
     exam_session = db.relationship('ExamSession', backref=db.backref('form_events', cascade='all, delete-orphan'))
+
+
+class StaffFeedbackCompletion(db.Model):
+    """Annual completion receipt; anonymous responses have no link to this row."""
+    __table_args__ = (db.UniqueConstraint('person_ref', 'year', name='uq_staff_feedback_completion'),)
+    id = db.Column(db.Integer, primary_key=True)
+    person_ref = db.Column(db.String(80), nullable=False, index=True)
+    year = db.Column(db.Integer, nullable=False, index=True)
+    completed = db.Column(db.Boolean, nullable=False, default=False)
+    last_anonymous = db.Column(db.Boolean, nullable=False, default=True)
+    revision = db.Column(db.Integer, nullable=False, default=0)
+
+
+class StaffFeedbackResponse(db.Model):
+    """Anonymous responses contain no staff, share, receipt or submission-time identifier."""
+    id = db.Column(db.String(40), primary_key=True)
+    year = db.Column(db.Integer, nullable=False, index=True)
+    person_ref = db.Column(db.String(80), nullable=True, index=True)
+    profile_name = db.Column(db.String(160), nullable=True)
+    entered_name = db.Column(db.String(160), nullable=False, default='')
+    submitted_on = db.Column(db.Date, nullable=False)
+    answers_json = db.Column(db.Text, nullable=False)
+    questionnaire_json = db.Column(db.Text, nullable=False)
+
+
+class StaffFeedbackReopenEvent(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    person_ref = db.Column(db.String(80), nullable=False, index=True)
+    year = db.Column(db.Integer, nullable=False)
+    actor = db.Column(db.String(160), nullable=False)
+    created_at = db.Column(db.DateTime(timezone=True), nullable=False, default=lambda: datetime.now(timezone.utc))
+
+
+class StaffSubmissionDeadlineException(db.Model):
+    __table_args__ = (db.UniqueConstraint('person_ref', 'year', name='uq_staff_submission_deadline_exception'),)
+    id = db.Column(db.Integer, primary_key=True)
+    person_ref = db.Column(db.String(80), nullable=False, index=True)
+    year = db.Column(db.Integer, nullable=False, index=True)
+    enabled = db.Column(db.Boolean, nullable=False, default=False)
+    revision = db.Column(db.Integer, nullable=False, default=0)
+    updated_by = db.Column(db.String(160), nullable=True)
+    updated_at = db.Column(db.DateTime(timezone=True), nullable=True)
+
+
+class StaffSubmissionDeadlineExceptionEvent(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    person_ref = db.Column(db.String(80), nullable=False, index=True)
+    year = db.Column(db.Integer, nullable=False)
+    enabled = db.Column(db.Boolean, nullable=False)
+    actor = db.Column(db.String(160), nullable=False)
+    created_at = db.Column(db.DateTime(timezone=True), nullable=False, default=lambda: datetime.now(timezone.utc))

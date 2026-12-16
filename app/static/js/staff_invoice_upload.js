@@ -6,6 +6,7 @@
     const filename = form.querySelector('[data-staff-invoice-filename]');
     const error = form.querySelector('[data-staff-invoice-error]');
     const button = form.querySelector('[data-staff-invoice-submit]');
+    const blocked = () => form.dataset.feedbackBlocked === 'true';
     const showSelected = () => {
       selected.hidden = !input.files.length;
       filename.textContent = input.files[0]?.name || '';
@@ -16,6 +17,7 @@
     zone.addEventListener('dragleave', event => { if (!zone.contains(event.relatedTarget)) zone.classList.remove('is-drag-over'); });
     zone.addEventListener('drop', event => {
       event.preventDefault(); zone.classList.remove('is-drag-over');
+      if (blocked()) return;
       const files = event.dataTransfer?.files;
       if (!files?.length) return;
       if (files.length !== 1) { error.textContent = 'Please select exactly one invoice file.'; error.hidden = false; return; }
@@ -24,10 +26,11 @@
     });
     form.querySelector('[data-staff-invoice-remove]').addEventListener('click', () => { input.value = ''; showSelected(); });
     form.addEventListener('submit', event => {
+      if (blocked()) { event.preventDefault(); return; }
       if (input.files.length !== 1) { event.preventDefault(); error.textContent = 'Please select exactly one invoice file.'; error.hidden = false; return; }
       button.disabled = true; button.textContent = 'Uploading…';
     });
-    window.addEventListener('pageshow', () => { button.disabled = false; button.textContent = button.dataset.originalLabel; });
+    window.addEventListener('pageshow', () => { button.disabled = blocked(); button.textContent = button.dataset.originalLabel; });
     button.dataset.originalLabel = button.textContent;
   });
 })();

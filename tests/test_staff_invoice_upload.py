@@ -1,6 +1,6 @@
 import io
 import unittest
-from datetime import date
+from datetime import date, datetime
 from unittest.mock import patch
 from app import db
 from app.models import (AcademicStaff, ExamSession, ExamSessionSupervisorAssignment, StaffExamSessionsShare,
@@ -19,6 +19,9 @@ class StaffInvoiceUploadTest(unittest.TestCase):
 
     def setUp(self):
         self.setUpDrive()
+        from app.routes import LOCAL_TZ
+        feedback_clock=patch('app.staff_feedback.now_local',return_value=datetime(2026,11,3,18,tzinfo=LOCAL_TZ))
+        feedback_clock.start();self.addCleanup(feedback_clock.stop)
         self.person=AcademicStaff(full_name='Staff Invoice',status='Active',roles='Supervisor')
         self.record=ExamSession(exam_session_name='Invoice session',category='Path School',status='Pending',
             session_date=date(2026,11,3),shifts='Morning',modules='Speaking',format='Online')
@@ -35,6 +38,9 @@ class StaffInvoiceUploadTest(unittest.TestCase):
         settings.next_payment_date=date(2026,12,29)
         db.session.commit()
         self.folder('staff_portal_invoices','1_VrUoXNBbVT_hSo_vAbL7prSj8hBAUNV')
+        from app.models import StaffFeedbackCompletion
+        db.session.add(StaffFeedbackCompletion(person_ref=str(self.person.id), year=2026, completed=True))
+        db.session.commit()
         self.portal=self.app.test_client()
         self.page=f'/my-exam-sessions/{self.share.token}?session_year=2026'
         self.endpoint=f'/my-exam-sessions/{self.share.token}/invoices'
@@ -57,7 +63,9 @@ class StaffInvoiceUploadTest(unittest.TestCase):
         html=response.get_data(as_text=True)
         self.assertIn('Your invoice was uploaded successfully.',html)
         self.assertIn('29/12/2026 at 5:00 pm (GMT-3)',html)
-        self.assertIn('at least two business days before',html)
+        self.assertIn('04/11/2026 at 10:00 am (GMT-3)',html)
+        self.assertIn('Invoices must be uploaded by the submission deadline, not the payment date.',html)
+        self.assertNotIn('at least two business days before',html)
         self.assertNotIn('View sample invoice',html)
         self.assertNotIn('name="invoice_file" multiple',html)
         url=f'/my-exam-sessions/{self.share.token}/invoices/{document.file_id}'

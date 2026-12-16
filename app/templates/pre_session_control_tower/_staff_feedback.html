@@ -1,0 +1,8 @@
+<dialog class="sf-dialog" id="staff-feedback-dialog" aria-labelledby="staff-feedback-title" data-feedback-dialog>
+  <header class="sf-dialog-header"><div><span class="sf-eyebrow">PATH EXAMINATIONS · {{ selected_session_year }}</span><h2 id="staff-feedback-title">Staff experience and feedback</h2><p>Estimated completion time: 4–5 minutes</p></div><button type="button" class="sf-close" data-feedback-close aria-label="Save draft and close">×</button></header>
+  <div class="sf-progress-area"><div class="sf-progress-caption"><span data-feedback-step></span><span data-feedback-saved></span></div><progress max="100" value="0" data-feedback-progress aria-label="Survey progress"></progress></div>
+  <div class="sf-survey-body" data-feedback-body></div>
+  <p class="sf-error" data-feedback-error role="alert" tabindex="-1" hidden></p>
+  <footer class="sf-footer"><button type="button" class="secondary-button" data-feedback-back>Back</button><span data-feedback-position></span><button type="button" class="primary-button" data-feedback-next>Continue</button></footer>
+</dialog>
+<script src="{{ url_for('static',filename='js/staff_feedback.js',v='20261215-1') }}" defer></script>

@@ -459,8 +459,11 @@ def index():
     if years and year not in years:
         abort(400)
     tab = request.args.get('tab', 'readiness')
-    if tab not in {'readiness','timing','reports'}:
+    if tab not in {'readiness','timing','reports','staff_feedback'}:
         abort(400)
+    if tab == 'staff_feedback':
+        from app.staff_feedback import render_admin
+        return render_admin(year, years)
     selected_format = request.args.get('format') or 'Onsite'
     if selected_format not in FORMATS:
         abort(400)

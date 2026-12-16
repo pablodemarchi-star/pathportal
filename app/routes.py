@@ -21280,7 +21280,9 @@ def staff_exam_sessions(token):
     staff_invoice_upload = GoogleDriveStaffInvoiceUpload.query.filter_by(share_id=share.id, year=selected_year).order_by(GoogleDriveStaffInvoiceUpload.created_at.desc()).first()
     from app.reimbursements import eligibility as reimbursement_eligibility,portal_state as reimbursement_portal_state
     reimbursement_windows={record.id:reimbursement_eligibility(share,record) for record in ordered_sessions}
+    from app.staff_feedback import portal_state as staff_feedback_state
     response = current_app.make_response(render_template("pre_session_control_tower/staff_exam_sessions.html",
+        staff_feedback=staff_feedback_state(share.person_ref, selected_year),
         reimbursement_windows=reimbursement_windows,reimbursement_state=reimbursement_portal_state(share,selected_year),reimbursement_currencies=FEE_CURRENCY_OPTIONS,
         staff_name=person.full_name, staff_is_senior=bool(getattr(person, "seniority", False)),
         session_details=session_details, exam_sessions=ordered_sessions, portal_today=portal_today,

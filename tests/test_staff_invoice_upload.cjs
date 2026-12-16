@@ -5,7 +5,7 @@ const zone={...events(),classList:{add(){},remove(){}},contains:()=>false};
 const selected={},filename={},error={},button={textContent:'Upload invoice',dataset:{}},remove=events();
 const nodes={'[data-staff-invoice-input]':input,'[data-staff-invoice-dropzone]':zone,'[data-staff-invoice-selected]':selected,
  '[data-staff-invoice-filename]':filename,'[data-staff-invoice-error]':error,'[data-staff-invoice-submit]':button,'[data-staff-invoice-remove]':remove};
-const form={...events(),querySelector:selector=>nodes[selector]};const window=events();
+const form={...events(),dataset:{feedbackBlocked:'false'},querySelector:selector=>nodes[selector]};const window=events();
 class DataTransfer{constructor(){this.files=[];this.items={add:file=>this.files.push(file)};}}
 vm.runInNewContext(fs.readFileSync('app/static/js/staff_invoice_upload.js','utf8'),{document:{querySelectorAll:()=>[form]},window,DataTransfer});
 const drop=files=>zone.listeners.drop({preventDefault(){},dataTransfer:{files}});
@@ -17,3 +17,8 @@ let blocked=false;form.listeners.submit({preventDefault(){blocked=true;}});asser
 drop([{name:'final.pdf'}]);form.listeners.submit({preventDefault(){throw Error('Valid upload was blocked');}});assert.equal(button.disabled,true);assert.equal(button.textContent,'Uploading…');
 window.listeners.pageshow();assert.equal(button.disabled,false);assert.equal(button.textContent,'Upload invoice');
 console.log('Staff invoice dropzone: exactly one file, multiple-file rejection, removal and submission state verified.');
+
+form.dataset.feedbackBlocked='true';
+window.listeners.pageshow();assert.equal(button.disabled,true,'Reload must preserve the feedback gate');
+let gatePrevented=false;form.listeners.submit({preventDefault(){gatePrevented=true;}});assert.equal(gatePrevented,true);
+input.files=[];drop([{name:'blocked.pdf'}]);assert.equal(input.files.length,0,'A blocked dropzone cannot accept files');
