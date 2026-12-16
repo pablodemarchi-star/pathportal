@@ -47,9 +47,10 @@ function setup({named=false,revision=0,draft=null}={}){
   assert.ok(unselected.body.querySelector('[data-question="identity_mode"]').querySelectorAll('input').every(input=>!input.checked));
   assert.equal(unselected.body.querySelector('[data-question="experience"]').disabled,true);
   assert.match(unselected.body.querySelector('[data-question="experience"]').className,/is-locked/);
-  const intro=unselected.body.querySelector('.sf-scale-intro');assert.equal(intro.parent.children[1],intro);
-  assert.equal(intro.parent.children[2].dataset.question,'experience');
-  assert.ok(unselected.body.children.findIndex(e=>e.className==='sf-feedback-note')<unselected.body.children.indexOf(intro.parent));
+  const intro=unselected.body.querySelector('.sf-scale-intro');assert.equal(intro.parent,unselected.body);
+  const firstGroup=unselected.body.children[unselected.body.children.indexOf(intro)+1];
+  assert.equal(firstGroup.children[0].tag,'h3');assert.equal(firstGroup.children[1].dataset.question,'experience');
+  assert.ok(unselected.body.children.findIndex(e=>e.className==='sf-feedback-note')<unselected.body.children.indexOf(intro));
   await unselected.next.handlers.click();assert.match(unselected.nodes['[data-feedback-error]'].textContent,/choose anonymous feedback/);
   const radio=unselected.body.querySelector('[data-question="identity_mode"]').querySelectorAll('input')[0];radio.checked=true;radio.handlers.change();
   assert.equal(unselected.body.querySelector('[data-question="experience"]').disabled,false);

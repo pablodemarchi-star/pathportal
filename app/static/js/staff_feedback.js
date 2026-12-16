@@ -81,8 +81,8 @@
       body.append(el('p', 'Anonymous responses are not linked to your staff profile. We record separately only that you completed this survey. Questions about future work and roles are unavailable for anonymous submissions.', 'sf-help'));
     }
     for (const group of steps[step].groups) {
+      if (group.number === 1) body.append(el('p', state.scale_intro, 'sf-scale-intro'));
       const section = el('section', undefined, 'sf-group'); section.append(el('h3', group.number + '. ' + group.title));
-      if (group.number === 1) section.append(el('p', state.scale_intro, 'sf-scale-intro'));
       for (const q of group.questions) if (activeQuestion(q)) section.append(question(q));
       body.append(section);
     }
