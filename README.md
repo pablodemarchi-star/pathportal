@@ -2,6 +2,16 @@
 
 Internal web dashboard for managing academic staff members.
 
+### Session reports score summary
+
+Quality control → Session reports ends with a score summary for the displayed
+sessions: a combined average and separate organisation, candidate experience,
+communication/support and overall-experience averages. Search and status/attention
+filters update the footer in place; year and format keep their existing scope.
+Submitted exam-centre and external-institution responses have equal weight;
+unanswered sessions are excluded, and an empty selection shows dashes. Averages
+are calculated from individual ratings before rounding to one decimal place.
+
 ### Onsite session overview
 
 Quality control → Onsite session overview opens a read-only, single-screen annual

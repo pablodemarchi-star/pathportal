@@ -3,6 +3,30 @@
   if (!form) return;
   const body = document.querySelector('[data-reports-body]');
   const rows = Array.from(body.querySelectorAll('[data-report-row]'));
+  const summary = document.querySelector('[data-score-summary]');
+  const ratingValues = new Map(rows.map(row => [row, JSON.parse(row.dataset.scores || '[]')]));
+  const updateSummary = visible => {
+    if (!summary) return;
+    const criteria = Array.from(summary.querySelectorAll('[data-summary-criterion]'));
+    const groups = new Map(criteria.map(node => [node.dataset.summaryCriterion, {node, sum:0, count:0}]));
+    let sum = 0, count = 0, sessions = 0, responses = 0;
+    for (const row of visible) {
+      let hasRatings = false;
+      for (const score of ratingValues.get(row)) {
+        const group = groups.get(score.key);
+        if (!group || !Number.isFinite(score.value) || score.value < 1 || score.value > 10) continue;
+        group.sum += score.value; group.count++;
+        sum += score.value; count++; hasRatings = true;
+      }
+      if (hasRatings) { sessions++; responses += Number(row.dataset.feedbackCount); }
+    }
+    const average = (total, size) => size ? (Math.round(total * 10 / size) / 10).toFixed(1) : '—';
+    summary.querySelector('[data-summary-average]').textContent = average(sum, count);
+    summary.querySelector('[data-summary-sessions]').textContent = sessions;
+    summary.querySelector('[data-summary-responses]').textContent = responses;
+    for (const {node, sum, count} of groups.values()) node.textContent = average(sum, count);
+    summary.querySelector('[data-summary-empty]').hidden = count > 0;
+  };
   const query = form.querySelector('[data-reports-query]');
   const format = form.querySelector('[data-reports-format]');
   const sort = form.querySelector('[data-reports-sort]');
@@ -33,6 +57,7 @@
     set('feedback',visible.filter(row=>row.dataset.feedback==='1').length);
     set('complete',visible.filter(row=>row.dataset.complete==='1').length);
     set('alerts',visible.filter(row=>Number(row.dataset.attention)>0).length);
+    updateSummary(visible);
     document.querySelector('[data-reports-empty]').hidden=visible.length>0;
     const url=new URL(window.location.href);
     for (const [key,value] of [['q',query.value],['format',format.value],['sort',sort.value],['report_status',status.value],['attention',attention.checked?'1':'']]) {

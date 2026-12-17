@@ -2,7 +2,7 @@
 {% block title %}Quality control · Session reports{% endblock %}
 {% block content %}
 <link rel="stylesheet" href="{{ url_for('static',filename='css/quality_control.css',v='20261123-card-text-wrap-1') }}">
-<link rel="stylesheet" href="{{ url_for('static',filename='css/session_reports.css',v='20261212-form-actions-1') }}">
+<link rel="stylesheet" href="{{ url_for('static',filename='css/session_reports.css',v='20261217-score-summary-1') }}">
 <div class="qc-page qr-page" data-form-access-csrf="{{ csrf_token }}">
   <header class="qc-heading"><div><p class="qc-eyebrow">SESSION OVERSIGHT</p><h1>Quality control</h1><p>Supervisor reports and institutional feedback, one session at a time.</p></div></header>
   {% include '_quality_format_tabs.html' %}
@@ -19,7 +19,7 @@
   <div class="qc-stats" aria-live="polite"><div><strong data-reports-total>0</strong><span>Sessions shown</span></div><div><strong data-reports-supervisor>0</strong><span>Supervisor reports submitted</span></div>{% if show_feedback %}<div><strong data-reports-feedback>0</strong><span>Institution feedback submitted</span></div>{% endif %}<div><strong data-reports-complete>0</strong><span>All applicable reports submitted</span></div><div><strong data-reports-alerts>0</strong><span>Sessions needing attention</span></div></div>
   <p class="qc-caption">{% if selected_format == 'Online' %}Supervisor reports and institutional feedback for online sessions. Speaking, Listening and Reading and Writing verifications apply according to the session modules.{% elif selected_format == 'Online at exam centre' %}Supervisor reports and institutional feedback for sessions held online at the exam centre.{% else %}One final Supervisor report per onsite session. Feedback scores of 7 or below and operational concerns are highlighted.{% endif %} Full responses load when you open View reports.</p>
   <div class="qc-table-wrap"><table class="qr-table"><thead><tr><th>Exam session</th><th>Supervisor report</th>{% if show_feedback %}<th>Exam centre feedback</th>{% endif %}<th>Attention</th><th>Details</th></tr></thead>
-    <tbody data-reports-body>{% for row in rows %}<tr data-report-row data-name="{{ row.session.exam_session_name }}" data-format="{{ row.session.format }}" data-date="{{ row.session.session_date.isoformat() }}" data-score="{{ row.average if row.average is not none else '' }}" data-report="{{ '1' if row.report else '0' }}" data-report-applicable="{{ '1' if row.report_applicable else '0' }}" data-feedback="{{ '1' if row.feedback_complete else '0' }}" data-feedback-applicable="{{ '1' if row.feedback_applicable else '0' }}" data-complete="{{ '1' if row.complete else '0' }}" data-attention="{{ row.alerts|length }}">
+    <tbody data-reports-body>{% for row in rows %}<tr data-report-row data-name="{{ row.session.exam_session_name }}" data-format="{{ row.session.format }}" data-date="{{ row.session.session_date.isoformat() }}" data-score="{{ row.average if row.average is not none else '' }}" data-scores="{{ row.scores|tojson|forceescape }}" data-feedback-count="{{ row.feedback_count }}" data-report="{{ '1' if row.report else '0' }}" data-report-applicable="{{ '1' if row.report_applicable else '0' }}" data-feedback="{{ '1' if row.feedback_complete else '0' }}" data-feedback-applicable="{{ '1' if row.feedback_applicable else '0' }}" data-complete="{{ '1' if row.complete else '0' }}" data-attention="{{ row.alerts|length }}">
       <td data-label="Exam session"><strong class="qr-session-name">{{ row.session.exam_session_name }}</strong><small>{{ row.session.session_date.strftime('%d/%m/%Y') }}</small><span class="qr-chip qr-neutral">{{ row.session.format }}</span>{% for name in row.supervisors %}<small>{{ name }}</small>{% endfor %}</td>
       <td data-label="Supervisor report"><span class="qr-chip {{ 'qr-green' if row.report else 'qr-neutral' if not row.report_applicable else 'qr-red' if 'passed' in row.report_status else 'qr-yellow' }}">{{ row.report_status }}</span>
         {% if row.report %}<small>By {{ row.report_author }} · {{ row.report.submitted_at|localdt }}</small><div class="qr-summary"><span>{{ row.report.schedule_outcome }}</span>{% if selected_format not in ['Online','Online at exam centre'] %}<span>Facilities: {{ row.report.facilities_outcome }}</span><span>Emergency pack: {{ row.report.emergency_pack_outcome }}</span>{% endif %}<span>{{ row.reviews_count }} staff assessment(s)</span></div>{% endif %}</td>
@@ -27,9 +27,26 @@
       <td data-label="Attention">{% if row.alerts %}<ul class="qr-alerts">{% for alert in row.alerts %}<li>{{ alert }}</li>{% endfor %}</ul>{% else %}<span class="qr-chip qr-neutral">No concerns recorded</span>{% endif %}</td>
       <td data-label="Details"><button type="button" class="qc-button" data-reports-open data-session-id="{{ row.session.id }}" data-name="{{ row.session.exam_session_name }}" data-url="{{ url_for('quality_control.session_reports_detail',session_id=row.session.id) }}">View reports</button></td>
     </tr>{% endfor %}</tbody>
+    {% if show_feedback %}
+    <tfoot class="qr-score-footer" data-score-summary>
+      <tr>
+        <th scope="row"><strong>Score summary</strong><small>For the sessions shown</small><small>Sessions with feedback: <b data-summary-sessions>{{ score_summary.sessions }}</b><br>Feedback responses: <b data-summary-responses>{{ score_summary.responses }}</b></small></th>
+        <td colspan="4" data-label="Score averages">
+          <div class="qr-score-summary" aria-live="polite" aria-atomic="true">
+            <div class="qr-summary-overall"><span>Combined average</span><strong data-summary-average>{{ '%.1f'|format(score_summary.average) if score_summary.average is not none else '—' }}</strong><small>out of 10 · all criteria</small></div>
+            <div class="qr-summary-criteria">
+              {% for score in score_summary.scores %}<div><span>{{ score.label }}</span><strong data-summary-criterion="{{ score.key }}">{{ '%.1f'|format(score.average) if score.average is not none else '—' }}</strong><small>out of 10</small></div>{% endfor %}
+            </div>
+          </div>
+          <small class="qr-summary-method">Each submitted feedback response has equal weight. Sessions without feedback are excluded.</small>
+          <small data-summary-empty{% if score_summary.responses %} hidden{% endif %}>No scored feedback for the sessions shown.</small>
+        </td>
+      </tr>
+    </tfoot>
+    {% endif %}
   </table></div>
   <p data-reports-empty hidden>No sessions match these filters.</p>
   <dialog class="qr-dialog" data-reports-dialog aria-labelledby="qr-detail-title"><header><h2 id="qr-detail-title"></h2><button type="button" class="qc-close" data-reports-close aria-label="Close">×</button></header><div data-reports-content></div></dialog>
 </div>
-<script src="{{ url_for('static',filename='js/session_reports.js',v='20261212-path-feedback-applicability-1') }}" defer></script>
+<script src="{{ url_for('static',filename='js/session_reports.js',v='20261217-score-summary-1') }}" defer></script>
 {% endblock %}

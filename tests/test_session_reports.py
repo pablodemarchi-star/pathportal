@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 from types import SimpleNamespace
 from tests import test_staff_session_report as fixtures
 from app import db, models as m
-from app.session_reports import load_report_rows
+from app.session_reports import load_report_rows, summarise_scores
 from app.schema_migrations import migrate_session_scoped_staff_reports
 
 
@@ -105,7 +105,7 @@ class SessionReportsTest(unittest.TestCase):
         self.feedback()
         self.assertEqual(self.post(optional_comments='Private detailed suggestion',schedule_outcome='There were minor delays',reasons='Bus arrived late',facilities_outcome='Unsatisfactory',facilities_comments='Noisy room').status_code,200)
         row=load_report_rows(2026)[0]
-        self.assertEqual(row['average'],7.2)
+        self.assertEqual(row['average'],7.3)
         self.assertTrue(row['complete'])
         self.assertIn('Report Supervisor',row['report_author'])
         self.assertTrue(any('score ≤ 7' in item for item in row['alerts']))
@@ -161,6 +161,52 @@ class SessionReportsTest(unittest.TestCase):
         row=load_report_rows(2025)[0]
         self.assertEqual(row['report_status'],'Not submitted — exam date passed')
         self.assertEqual(len(row['alerts']),2)
+
+    def test_score_summary_weights_each_institution_response_and_excludes_missing(self):
+        self.feedback()
+        institution=m.ExamFeedbackInstitution(exam_session_id=self.record.id,name='External school')
+        db.session.add(institution);db.session.flush()
+        share=m.ExamSessionJourneyShare.query.filter_by(exam_session_id=self.record.id).first()
+        db.session.add(m.ExternalInstitutionFeedback(exam_session_id=self.record.id,institution_id=institution.id,
+            institution_name=institution.name,share_id=share.id,session_year=2026,session_name=self.record.exam_session_name,
+            language='en',organisation_score=9,candidate_experience_score=7,communication_score=6,overall_score=10))
+        other=m.ExamSession(exam_session_name='Second rated session',category='Path School',status='Pending',
+            session_date=date(2026,12,2),format='Onsite')
+        missing=m.ExamSession(exam_session_name='Unanswered session',category='Path School',status='Pending',
+            session_date=date(2026,12,3),format='Onsite')
+        db.session.add_all([other,missing]);db.session.flush()
+        second_share=m.ExamSessionJourneyShare(exam_session_id=other.id,audience='institution',token='summary-second')
+        db.session.add(second_share);db.session.flush()
+        db.session.add(m.ExamCentreFeedback(exam_session_id=other.id,share_id=second_share.id,session_year=2026,
+            session_name=other.exam_session_name,language='en',organisation_score=10,candidate_experience_score=10,
+            communication_score=10,overall_score=10))
+        db.session.commit()
+        rows=load_report_rows(2026,'Onsite')
+        result=summarise_scores(rows)
+        self.assertEqual(len(rows),3)
+        self.assertEqual((result['sessions'],result['responses']),(2,3))
+        self.assertEqual(result['average'],8.4)  # 101/12, not the mean of session averages.
+        self.assertEqual({s['key']:s['average'] for s in result['scores']},
+            dict(organisation=8.0,candidate_experience=8.7,communication=8.0,overall=9.0))
+        self.assertTrue(all(s['count']==3 for s in result['scores']))
+        client,_=self.admin_client()
+        html=client.get('/quality-control?tab=reports&session_year=2026').text
+        self.assertIn('<strong data-summary-average>8.4</strong>',html)
+        self.assertIn('data-feedback-count="2"',html)
+        self.assertLess(html.index('</tbody>'),html.index('data-score-summary'))
+
+    def test_score_summary_empty_and_selected_format(self):
+        empty=summarise_scores(load_report_rows(2026,'Onsite'))
+        self.assertIsNone(empty['average'])
+        self.assertEqual((empty['sessions'],empty['responses']),(0,0))
+        self.assertTrue(all(s['average'] is None for s in empty['scores']))
+        self.feedback()
+        client,_=self.admin_client()
+        for format_name in ('Onsite','Online','Online at exam centre'):
+            html=client.get('/quality-control',query_string=dict(tab='reports',session_year=2026,format=format_name)).text
+            self.assertIn('data-score-summary',html)
+            expected='7.3' if format_name=='Onsite' else '—'
+            self.assertIn(f'<strong data-summary-average>{expected}</strong>',html)
 
 
 class SessionReportMigrationTest(unittest.TestCase):

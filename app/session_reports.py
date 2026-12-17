@@ -2,6 +2,7 @@
 import json
 import secrets
 from datetime import datetime
+from decimal import Decimal, ROUND_HALF_UP
 from sqlalchemy import extract
 from sqlalchemy.orm import joinedload, load_only
 from flask import abort, current_app, g, render_template, request, session, url_for
@@ -43,6 +44,10 @@ def author_names(reports):
             people.update({prefix+str(ident):name for ident,name in db.session.query(model.id,model.full_name).filter(model.id.in_(ids)).all()})
     names.update({report.id:people.get(refs.get(report.submission_id),'Staff member') for report in missing})
     return names
+
+
+def score_average(total, count):
+    return float((Decimal(str(total)) / count).quantize(Decimal('0.1'), rounding=ROUND_HALF_UP)) if count else None
 
 
 def load_report_rows(year, format_name=None):
@@ -113,16 +118,38 @@ def load_report_rows(year, format_name=None):
             if (not assignment.is_remote or record.format in {'Onsite','Online at exam centre'}) and person and person.full_name not in people: people.append(person.full_name)
         rows.append(dict(session=record,report=report,feedback=feedback,report_status=status(report,applicable),feedback_status='Submitted' if feedback_done else f'{received_count}/{required_count} submitted' if received_count else status(False, feedback_applicable),feedback_complete=feedback_done,
             report_applicable=applicable,feedback_applicable=feedback_applicable,report_author=names[report.id] if report else '',supervisors=people,reviews_count=len(reviews),
-            scores=scores,average=round(sum(score['value'] for score in scores)/len(scores),1) if scores else None,
+            scores=scores,feedback_count=len(all_feedbacks),average=score_average(sum(score['value'] for score in scores), len(scores)),
             alerts=alerts,complete=bool((feedback_done or not feedback_applicable) and (report or not applicable))))
     return rows
+
+
+def summarise_scores(rows):
+    """Weight each submitted rating equally, without averaging rounded session means."""
+    criteria = {key:dict(key=key, label=label, total=0, count=0) for key,label,*_ in QUESTIONS}
+    sessions = responses = 0
+    for row in rows:
+        valid = False
+        for score in row['scores']:
+            value = score['value']
+            if score['key'] not in criteria or not isinstance(value, (int, float)) or not 1 <= value <= 10:
+                continue
+            group = criteria[score['key']]
+            group['total'] += value
+            group['count'] += 1
+            valid = True
+        if valid:
+            sessions += 1
+            responses += row['feedback_count']
+    scores = [dict(group, average=score_average(group['total'], group['count'])) for group in criteria.values()]
+    return dict(average=score_average(sum(item['total'] for item in scores), sum(item['count'] for item in scores)),
+                sessions=sessions, responses=responses, scores=scores)
 
 
 def render_index(year, years, selected_format='Onsite'):
     from app.quality_control import FORMATS, format_navigation
     rows=load_report_rows(year, selected_format)
     urls={key:url_for('quality_control.index',session_year=year,tab=key,format=selected_format) for key in ('readiness','timing','reports')}
-    response=current_app.make_response(render_template('session_reports.html',csrf_token=session.setdefault('csrf_token', secrets.token_urlsafe(32)),rows=rows,years=years,selected_year=year,formats=FORMATS,urls=urls,selected_format=selected_format,show_feedback=True, format_tabs=format_navigation(selected_format, year, 'reports')))
+    response=current_app.make_response(render_template('session_reports.html',csrf_token=session.setdefault('csrf_token', secrets.token_urlsafe(32)),rows=rows,score_summary=summarise_scores(rows),years=years,selected_year=year,formats=FORMATS,urls=urls,selected_format=selected_format,show_feedback=True, format_tabs=format_navigation(selected_format, year, 'reports')))
     response.headers['Cache-Control']='private, no-store'
     return response
 

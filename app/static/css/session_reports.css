@@ -43,6 +43,30 @@
 }
 .qr-page .qc-table-wrap { overflow-x:auto; max-height:none; }
 
+.qr-score-footer > tr > th,.qr-score-footer > tr > td { background:#f0f6f8; border-top:2px solid #a8c5d1; border-bottom:0; }
+.qr-table .qr-score-footer th[scope="row"] { background:#f0f6f8; }
+.qr-score-footer th > strong { display:block; font-size:15px; color:var(--color-primary-dark); }
+.qr-score-footer th small { line-height:1.6; }
+.qr-score-summary { display:flex; align-items:stretch; gap:24px; }
+.qr-summary-overall { flex:0 0 155px; padding:16px; border-radius:12px; background:var(--color-primary-dark); color:white; }
+.qr-summary-overall > span { display:block; font-size:12px; }
+.qr-summary-overall > strong { display:block; font-size:36px; line-height:1.2; margin-top:10px; font-variant-numeric:tabular-nums; }
+.qr-table .qr-summary-overall small { color:#e3edf1; }
+.qr-summary-criteria { flex:1; display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:12px; }
+.qr-summary-criteria > div { display:flex; flex-direction:column; padding:12px; background:white; border:1px solid #d7e3e9; border-radius:10px; }
+.qr-summary-criteria span { display:block; flex:1; min-height:34px; font-size:12px; font-weight:500; line-height:1.4; }
+.qr-summary-criteria strong { display:block; margin-top:10px; font-size:26px; font-variant-numeric:tabular-nums; color:var(--color-primary-dark); }
+.qr-table small.qr-summary-method { margin-top:12px; }
+@media(max-width:700px) {
+ .qr-table tfoot { display:block; }
+ .qr-table .qr-score-footer th { display:block; position:static; max-width:none; min-width:0; box-shadow:none; padding:16px; border-top:0; }
+ .qr-score-footer > tr > td { border-top:0; }
+ .qr-score-footer > tr { overflow:hidden; }
+ .qr-score-summary { flex-direction:column; gap:12px; }
+ .qr-summary-overall { flex:auto; }
+ .qr-summary-criteria { grid-template-columns:repeat(2,minmax(0,1fr)); }
+}
+
 .qr-access-switch{display:flex;align-items:center;gap:.6rem;margin:.75rem 0}.qr-form-access{padding:1rem;border:1px solid #dce3ed;border-radius:12px;margin-bottom:1rem}.qr-form-access pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:24rem;overflow:auto}
 .qr-access-switch input[role="switch"]{appearance:none;flex:0 0 2.5rem;width:2.5rem;height:1.4rem;background:#a4afbf;border-radius:1rem;position:relative;cursor:pointer;transition:background .15s}
 .qr-access-switch input[role="switch"]::after{content:"";position:absolute;width:1rem;height:1rem;left:.2rem;top:.2rem;background:#fff;border-radius:50%;transition:transform .15s}
