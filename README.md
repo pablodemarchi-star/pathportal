@@ -31,8 +31,15 @@ Declined/cancelled assignments are excluded;
 overnight ranges end the next day. Missing boundary schedules show a pending state
 instead of assuming midnight or moving to a different session.
 
-After the final countdown, animated results show distinct configured cities × 3,
-Onsite sessions × 3, and the fixed annual growth of 12%. City/province pairs are
+After the final countdown, four animated cards show distinct configured cities × 3,
+Onsite sessions × 3, the fixed annual growth of 12%, and satisfaction. Satisfaction
+uses only the submitted "Overall experience with Path" ratings from exam-centre
+and external-institution feedback for every Onsite session in the selected year,
+regardless of organiser. Each response has equal weight; the displayed feedback
+count is submitted responses × 3, while the average uses the actual ratings.
+The rating is shown to one decimal without a /10 suffix; no responses show a dash
+and an EN/ES empty-state label. New or corrected feedback refreshes in place.
+City/province pairs are
 normalised for case and whitespace; blank cities are excluded with a notice.
 The presentation respects reduced-motion preferences and uses the existing
 Quality control view permission. It creates no operational records or notifications.

@@ -17,6 +17,7 @@
       days: 'Days', hours: 'Hours', minutes: 'Minutes', seconds: 'Seconds',
       cities: 'Cities visited', citiesNote: 'Distinct session cities × 3', sessions: 'Number of exam sessions', sessionsNote: 'Onsite sessions × 3',
       growth: 'Annual growth', growthNote: 'Together, we keep growing.', preparing: 'The anticipation', inProgress: 'The experience', completed: 'The impact', argentina: 'ARGENTINA · GMT−3',
+      satisfaction: 'Satisfaction', satisfactionNote: 'Based on {count} feedback responses', noFeedback: 'No feedback submitted yet',
       upcoming: ['Every journey.', 'A new possibility.', 'A season of connections, shared experiences and new opportunities.', 'The countdown is on'],
       live: ['We are here.', 'Creating opportunities.', 'Connecting cities and people, one exam session at a time.', 'Onsite season in progress'],
       complete: ['What a journey.', 'Look at our impact.', 'A season to remember. Thank you to everyone who made it possible.', 'Onsite season completed'],
@@ -39,6 +40,7 @@
       days: 'Días', hours: 'Horas', minutes: 'Minutos', seconds: 'Segundos',
       cities: 'Ciudades visitadas', citiesNote: 'Ciudades distintas de las sesiones × 3', sessions: 'Sesiones de examen', sessionsNote: 'Sesiones presenciales × 3',
       growth: 'Crecimiento anual', growthNote: 'Juntos, seguimos creciendo.', preparing: 'La expectativa', inProgress: 'La experiencia', completed: 'El impacto', argentina: 'ARGENTINA · GMT−3',
+      satisfaction: 'Satisfacción', satisfactionNote: 'Basado en {count} evaluaciones', noFeedback: 'Sin evaluaciones todavía',
       upcoming: ['Cada viaje.', 'Una nueva posibilidad.', 'Una temporada de encuentros, experiencias y nuevas oportunidades.', 'Comienza la cuenta regresiva'],
       live: ['Ya estamos aquí.', 'Creando oportunidades.', 'Conectando ciudades y personas, una sesión de examen a la vez.', 'Temporada presencial en marcha'],
       complete: ['Un gran recorrido.', 'Un impacto que crece.', 'Una temporada para recordar. Gracias a quienes la hicieron posible.', 'Temporada presencial finalizada'],
@@ -100,6 +102,12 @@
       data.session_count && (!data.start_at || !data.end_at) ? t('scheduleNotice') :
       data.missing_cities ? t('citiesNotice') : '';
   }
+  function resultText(key, value) {
+    if (value == null) return '—';
+    const locale = language === 'es' ? 'es-AR' : 'en-GB';
+    return key === 'satisfaction' ? value.toLocaleString(locale, {minimumFractionDigits:1, maximumFractionDigits:1}) :
+      Math.round(value).toLocaleString(locale);
+  }
   function animateResults() {
     cancelAnimationFrame(animationId);
     const started = performance.now();
@@ -107,7 +115,8 @@
       const fraction = reducedMotion.matches ? 1 : Math.min(1, (timestamp - started) / 1400);
       const eased = 1 - Math.pow(1 - fraction, 3);
       all('[data-result]').forEach(node => {
-        node.textContent = Math.round(data[node.dataset.result] * eased).toLocaleString(language === 'es' ? 'es-AR' : 'en-GB');
+        const key = node.dataset.result;
+        node.textContent = resultText(key, data[key] == null ? null : data[key] * eased);
       });
       if (fraction < 1) animationId = requestAnimationFrame(frame);
     }
@@ -128,7 +137,7 @@
     if (phase === 'complete') {
       if (changed) animateResults();
       else all('[data-result]').forEach(node => {
-        node.textContent = data[node.dataset.result].toLocaleString(language === 'es' ? 'es-AR' : 'en-GB');
+        node.textContent = resultText(node.dataset.result, data[node.dataset.result]);
       });
       if (changed && !reducedMotion.matches) {
         $('.celebration').classList.remove('play');
@@ -139,6 +148,8 @@
       cancelAnimationFrame(animationId);
       $('.celebration').classList.remove('play');
     }
+    $('[data-satisfaction-note]').textContent = data.submitted_feedback_count ?
+      t('satisfactionNote').replace('{count}', resultText('feedback_count', data.feedback_count)) : t('noFeedback');
     for (const kind of ['start', 'end']) {
       const active = kind === 'start' ? phase === 'upcoming' : phase === 'live' && !!data.end_at;
       $(`[data-card="${kind}"]`).classList.toggle('is-active', active);

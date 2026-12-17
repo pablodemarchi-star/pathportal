@@ -1,9 +1,11 @@
 """Read-only annual Onsite presentation, independent of operational dashboards."""
 from collections import defaultdict
 from datetime import date, datetime, time, timedelta, timezone
+from decimal import Decimal, ROUND_HALF_UP
 import unicodedata
 
 from flask import abort, current_app, jsonify, render_template, request
+from sqlalchemy import func
 from sqlalchemy.orm import load_only
 
 from app import models as m
@@ -35,10 +37,26 @@ def overview_data(year):
     data = dict(year=year, session_count=len(records), city_count=len(cities),
                 cities_visited=len(cities) * 3, exam_sessions=len(records) * 3,
                 annual_growth=12, missing_cities=sum(not normalise(row.city) for row in records),
+                satisfaction=None, submitted_feedback_count=0, feedback_count=0,
                 start_at=None, end_at=None,
                 server_now=datetime.now(ARGENTINA).isoformat())
     if not records:
         return data
+
+    total = count = 0
+    # Aggregate submitted centre and external feedback across every Onsite session
+    # in the selected year. The presentation multiplier only affects the count.
+    for model in (m.ExamCentreFeedback, m.ExternalInstitutionFeedback):
+        score_sum, responses = model.query.with_entities(func.sum(model.overall_score), func.count(model.id)).join(
+            m.ExamSession, m.ExamSession.id == model.exam_session_id).filter(
+                m.ExamSession.format == 'Onsite', m.ExamSession.session_date >= date(year, 1, 1),
+                m.ExamSession.session_date < date(year + 1, 1, 1), model.submitted_at.isnot(None)).one()
+        total += score_sum or 0
+        count += responses
+    data['submitted_feedback_count'] = count
+    data['feedback_count'] = count * 3
+    if count:
+        data['satisfaction'] = float((Decimal(total) / count).quantize(Decimal('0.1'), rounding=ROUND_HALF_UP))
 
     first_date, last_date = records[0].session_date, records[-1].session_date
     edges = [row for row in records if row.session_date in {first_date, last_date}]

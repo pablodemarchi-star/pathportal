@@ -32,6 +32,62 @@ class OnsiteOverviewTest(unittest.TestCase):
         db.session.flush()
         return row
 
+    def feedback(self, record, overall, external=False):
+        audience='external' if external else 'institution'
+        share=m.ExamSessionJourneyShare.query.filter_by(exam_session_id=record.id,audience=audience).first()
+        if not share:
+            share=m.ExamSessionJourneyShare(exam_session_id=record.id,audience=audience,
+                token=f'satisfaction-{record.id}-{audience}')
+            db.session.add(share);db.session.flush()
+        values=dict(exam_session_id=record.id,share_id=share.id,session_year=record.session_date.year,
+            session_name=record.exam_session_name,language='en',overall_score=overall,
+            organisation_score=1,candidate_experience_score=1,communication_score=1)
+        if external:
+            institution=m.ExamFeedbackInstitution(exam_session_id=record.id,name='External institution')
+            db.session.add(institution);db.session.flush()
+            row=m.ExternalInstitutionFeedback(**values,institution_id=institution.id,institution_name=institution.name)
+        else:
+            row=m.ExamCentreFeedback(**values)
+        db.session.add(row);db.session.flush()
+        return row
+
+    def test_satisfaction_uses_overall_ratings_from_all_onsite_responses_for_year(self):
+        self.feedback(self.session_record,8)
+        self.feedback(self.session_record,10,external=True)
+        path=self.record(date(2026,12,1),city='San Rafael')
+        path.exam_session_organised_by='Path Examinations'
+        self.feedback(path,6,external=True)
+        self.record(date(2026,12,2))  # No feedback must not lower the score.
+        for format_name in ('Online','Online at exam centre'):
+            self.feedback(self.record(date(2026,12,3),format=format_name),1)
+        self.feedback(self.record(date(2025,12,1)),1)
+        db.session.commit()
+        data=overview_data(2026)
+        self.assertEqual(data['satisfaction'],8.0)
+        self.assertEqual(data['submitted_feedback_count'],3)
+        self.assertEqual(data['feedback_count'],9)
+
+    def test_satisfaction_rounding_and_updated_feedback_preserve_multiplied_count(self):
+        self.feedback(self.session_record,8)
+        self.feedback(self.session_record,8,external=True)
+        self.feedback(self.session_record,8,external=True)
+        corrected=self.feedback(self.session_record,9,external=True)
+        db.session.commit()
+        data=overview_data(2026)
+        self.assertEqual(data['satisfaction'],8.3)
+        self.assertEqual((data['submitted_feedback_count'],data['feedback_count']),(4,12))
+        corrected.overall_score=5;db.session.commit()
+        data=overview_data(2026)
+        self.assertEqual(data['satisfaction'],7.3)
+        self.assertEqual((data['submitted_feedback_count'],data['feedback_count']),(4,12))
+
+    def test_satisfaction_without_submissions_is_unavailable_not_zero(self):
+        for year in (2026,2027):
+            data=overview_data(year)
+            self.assertIsNone(data['satisfaction'])
+            self.assertEqual(data['submitted_feedback_count'],0)
+            self.assertEqual(data['feedback_count'],0)
+
     def test_annual_scope_distinct_cities_and_multiple_examiner_ranges(self):
         first = self.session_record
         first.city, first.province = ' Mendoza ', 'Mendoza'
@@ -167,10 +223,13 @@ class OnsiteOverviewTest(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertRegex(response.text, r'<html\b[^>]*\blang="es"')
         self.assertIn('data-unit="seconds"', response.text)
+        self.assertIn('data-result="satisfaction"', response.text)
         self.assertEqual(response.headers['Cache-Control'], 'no-store')
         response = client.get(url + '&overview_data=1')
         self.assertTrue(response.is_json)
         self.assertEqual(response.json['session_count'], 1)
+        self.assertIsNone(response.json['satisfaction'])
+        self.assertEqual(response.json['feedback_count'],0)
         self.assertEqual(response.headers['Cache-Control'], 'no-store')
         self.assertEqual(client.get(url.replace('2026', '9999')).status_code, 400)
         self.assertIn('Onsite session overview', client.get('/quality-control?session_year=2026').text)
