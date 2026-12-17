@@ -11,13 +11,14 @@
   const copy = {
     en: {
       quality: 'Quality control', view: 'Onsite session overview', year: 'Year', fullscreen: 'Full screen', exitFullscreen: 'Exit full screen',
+      lightTheme: 'Light theme', darkTheme: 'Dark theme',
       edition: 'THE ONSITE EXPERIENCE', artCaption: 'Great things happen when we connect.',
       startTitle: 'The journey begins in', endTitle: 'The season finishes in',
       days: 'Days', hours: 'Hours', minutes: 'Minutes', seconds: 'Seconds',
       cities: 'Cities visited', citiesNote: 'Distinct session cities × 3', sessions: 'Number of exam sessions', sessionsNote: 'Onsite sessions × 3',
       growth: 'Annual growth', growthNote: 'Together, we keep growing.', preparing: 'The anticipation', inProgress: 'The experience', completed: 'The impact', argentina: 'ARGENTINA · GMT−3',
       upcoming: ['Every journey.', 'A new possibility.', 'A season of connections, shared experiences and new opportunities.', 'The countdown is on'],
-      live: ['We are here.', 'Making it happen.', 'Connecting cities and people, one exam session at a time.', 'Onsite season in progress'],
+      live: ['We are here.', 'Creating opportunities.', 'Connecting cities and people, one exam session at a time.', 'Onsite season in progress'],
       complete: ['What a journey.', 'Look at our impact.', 'A season to remember. Thank you to everyone who made it possible.', 'Onsite season completed'],
       awaiting: ['The next chapter.', 'Coming together.', 'The journey takes shape as our staff schedules are confirmed.', 'Awaiting staff schedules'],
       empty: ['New journeys.', 'On the horizon.', 'The next experience starts with a new Onsite session.', 'No Onsite sessions this year'],
@@ -32,13 +33,14 @@
     },
     es: {
       quality: 'Control de calidad', view: 'Panorama de sesiones presenciales', year: 'Año', fullscreen: 'Pantalla completa', exitFullscreen: 'Salir de pantalla completa',
+      lightTheme: 'Tema claro', darkTheme: 'Tema oscuro',
       edition: 'LA EXPERIENCIA PRESENCIAL', artCaption: 'Conectarnos nos lleva más lejos.',
       startTitle: 'La experiencia comienza en', endTitle: 'La temporada termina en',
       days: 'Días', hours: 'Horas', minutes: 'Minutos', seconds: 'Segundos',
       cities: 'Ciudades visitadas', citiesNote: 'Ciudades distintas de las sesiones × 3', sessions: 'Sesiones de examen', sessionsNote: 'Sesiones presenciales × 3',
       growth: 'Crecimiento anual', growthNote: 'Juntos, seguimos creciendo.', preparing: 'La expectativa', inProgress: 'La experiencia', completed: 'El impacto', argentina: 'ARGENTINA · GMT−3',
       upcoming: ['Cada viaje.', 'Una nueva posibilidad.', 'Una temporada de encuentros, experiencias y nuevas oportunidades.', 'Comienza la cuenta regresiva'],
-      live: ['Ya estamos aquí.', 'Haciéndolo posible.', 'Conectando ciudades y personas, una sesión de examen a la vez.', 'Temporada presencial en marcha'],
+      live: ['Ya estamos aquí.', 'Creando oportunidades.', 'Conectando ciudades y personas, una sesión de examen a la vez.', 'Temporada presencial en marcha'],
       complete: ['Un gran recorrido.', 'Un impacto que crece.', 'Una temporada para recordar. Gracias a quienes la hicieron posible.', 'Temporada presencial finalizada'],
       awaiting: ['Un nuevo capítulo.', 'Ya toma forma.', 'La experiencia toma forma a medida que se confirman los horarios del equipo.', 'Esperando los horarios del equipo'],
       empty: ['Nuevos viajes.', 'En el horizonte.', 'La próxima experiencia comienza con una nueva sesión presencial.', 'No hay sesiones presenciales este año'],
@@ -175,6 +177,14 @@
   function fullscreenLabel() {
     $('[data-fullscreen] span').textContent = t(document.fullscreenElement ? 'exitFullscreen' : 'fullscreen');
   }
+  function themeLabel() {
+    const dark = document.documentElement.dataset.theme === 'dark';
+    const button = $('[data-theme-toggle]');
+    const label = t(dark ? 'lightTheme' : 'darkTheme');
+    button.setAttribute('aria-checked', String(dark));
+    button.setAttribute('aria-label', t('darkTheme'));
+    button.title = label;
+  }
   function translate() {
     document.documentElement.lang = language;
     document.title = t('pageTitle');
@@ -186,6 +196,7 @@
     $('[data-back]').textContent = `↖ ${t('quality')}`;
     $('.brand').setAttribute('aria-label', t('quality'));
     fullscreenLabel();
+    themeLabel();
     renderPhase(stateAt(data, now()), true);
     tick();
   }
@@ -235,6 +246,12 @@
     updateUrl();
   }));
   $('[data-year]').addEventListener('change', event => refresh(event.target.value));
+  $('[data-theme-toggle]').addEventListener('click', () => {
+    const theme = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
+    document.documentElement.dataset.theme = theme;
+    try { localStorage.setItem('onsite-overview-theme', theme); } catch (_) { /* Session-only preference. */ }
+    themeLabel();
+  });
   $('.year-form').addEventListener('submit', event => { event.preventDefault(); refresh($('[data-year]').value); });
   $('[data-fullscreen]').addEventListener('click', async () => {
     try {

@@ -7,6 +7,10 @@ Internal web dashboard for managing academic staff members.
 Quality control → Onsite session overview opens a read-only, single-screen annual
 presentation for horizontal TVs. EN/ES and full-screen controls stay on the page;
 changing year and refreshing data (every minute) do not leave full screen.
+The default light palette uses blue and teal accents, segmented countdowns, and
+a shaded animated globe with continents and a travelling route marker.
+The sun/moon control switches to a dark palette and remembers the choice on that
+browser, when local storage is available.
 Countdowns show days, hours, minutes and seconds in Argentina time (GMT−3).
 The first countdown uses the earliest staff start on the year's first Onsite date;
 only after that time does the second count down to the latest staff end on its last

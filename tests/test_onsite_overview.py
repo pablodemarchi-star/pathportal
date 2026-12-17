@@ -114,7 +114,7 @@ class OnsiteOverviewTest(unittest.TestCase):
         user.is_superadmin = True; db.session.commit()
         response = client.get(url + '&lang=es')
         self.assertEqual(response.status_code, 200)
-        self.assertIn('<html lang="es">', response.text)
+        self.assertRegex(response.text, r'<html\b[^>]*\blang="es"')
         self.assertIn('data-unit="seconds"', response.text)
         self.assertEqual(response.headers['Cache-Control'], 'no-store')
         response = client.get(url + '&overview_data=1')

@@ -1,21 +1,23 @@
 <!doctype html>
-<html lang="{{ lang }}">
+<html lang="{{ lang }}" data-theme="light">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Onsite session overview · Path Examinations</title>
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/onsite_overview.css', v='20261217-1') }}">
-  <script src="{{ url_for('static', filename='js/onsite_overview.js', v='20261217-1') }}" defer></script>
+  <script src="{{ url_for('static', filename='js/onsite_overview_theme.js', v='20261217-2') }}"></script>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/onsite_overview.css', v='20261217-3') }}">
+  <script src="{{ url_for('static', filename='js/onsite_overview.js', v='20261217-2') }}" defer></script>
 </head>
 <body>
 <main class="overview" data-overview data-phase="loading">
   <div class="ambient ambient-one" aria-hidden="true"></div><div class="ambient ambient-two" aria-hidden="true"></div>
   <header class="topbar">
-    <a class="brand" href="{{ url_for('quality_control.index', session_year=selected_year) }}" aria-label="Quality control"><img src="{{ url_for('static', filename='img/path-logo-white-transparent.png') }}" alt="Path International Examinations"></a>
+    <a class="brand" href="{{ url_for('quality_control.index', session_year=selected_year) }}" aria-label="Quality control"><img class="brand-logo-light" src="{{ url_for('static', filename='img/path-logo-web.png') }}" alt="Path International Examinations"><img class="brand-logo-dark" src="{{ url_for('static', filename='img/path-logo-white-transparent.png') }}" alt="Path International Examinations"></a>
     <div class="view-name"><a data-back href="{{ url_for('quality_control.index', session_year=selected_year) }}"><span aria-hidden="true">↖</span> <span data-i18n="quality">Quality control</span></a><h1 data-i18n="view">Onsite session overview</h1></div>
     <div class="tools">
       <form method="get" class="year-form"><input type="hidden" name="tab" value="onsite_overview"><input type="hidden" name="lang" value="{{ lang }}"><label><span class="sr-only" data-i18n="year">Year</span><select name="session_year" data-year>{% for year in years %}<option value="{{ year }}"{% if year == selected_year %} selected{% endif %}>{{ year }}</option>{% endfor %}</select></label><noscript><button type="submit">Go</button></noscript></form>
       <div class="languages" role="group" aria-label="Language / Idioma"><button type="button" data-language="en" aria-pressed="{{ 'true' if lang == 'en' else 'false' }}">EN</button><button type="button" data-language="es" aria-pressed="{{ 'true' if lang == 'es' else 'false' }}">ES</button></div>
+      <button class="theme-toggle" type="button" data-theme-toggle role="switch" aria-checked="false" aria-label="Dark theme" title="Dark theme"><svg class="theme-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20.5 14A8.5 8.5 0 0 1 10 3.5 8.5 8.5 0 1 0 20.5 14Z"/></svg><svg class="theme-sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></svg></button>
       <button class="fullscreen" type="button" data-fullscreen><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3H3v5m13-5h5v5M3 16v5h5m13-5v5h-5"/></svg><span data-i18n="fullscreen">Full screen</span></button>
     </div>
   </header>
@@ -30,15 +32,26 @@
     <div class="journey-art" aria-hidden="true">
       <div class="art-halo"></div>
       <svg class="globe" viewBox="0 0 600 360" fill="none">
-        <defs><radialGradient id="globe-light"><stop stop-color="#68ead0" stop-opacity=".14"/><stop offset="1" stop-color="#68ead0" stop-opacity="0"/></radialGradient><linearGradient id="route-light"><stop stop-color="#a4f5d5"/><stop offset="1" stop-color="#ffb777"/></linearGradient></defs>
+        <defs><radialGradient id="globe-light"><stop stop-color="#68ead0" stop-opacity=".14"/><stop offset="1" stop-color="#68ead0" stop-opacity="0"/></radialGradient><linearGradient id="route-light"><stop stop-color="#a4f5d5"/><stop offset="1" stop-color="#ffb777"/></linearGradient><radialGradient id="ocean-light" cx="30%" cy="25%" r="80%"><stop/><stop offset="1"/></radialGradient><clipPath id="globe-clip"><circle cx="310" cy="182" r="150"/></clipPath></defs>
+        <circle class="globe-surface" cx="310" cy="182" r="151" fill="url(#ocean-light)"/>
+        <g class="globe-land" clip-path="url(#globe-clip)">
+          <path d="m182 106 32-27 34-14 38 5 25 18-14 18-26 5-7 19-20 5-4 25-15 6-15-23-22-5-12-15Z"/>
+          <path d="m237 168 22 8 18 25 23 8 8 24-15 32-14 14-9 29-12-13-3-29-11-20 1-23-15-22Z"/>
+          <path d="m307 56 18-11 16 7-4 23-19 9-14-13Z"/>
+          <path d="m334 119 13-19 26-5 8 18 20 2 8 16-22 8-15-7-20 10-19-8Z"/>
+          <path d="m338 148 27-8 21 11 18 29-9 26-22 18-11 28-17-9-2-29-14-20-7-25Z"/>
+          <path d="m379 94 27-20 37 6 27 25 19 28-17 19-26-4-7 20-20 5-17-22-23-10 6-17-12-10Z"/>
+          <path d="m410 211 16-12 25 9 14 20-9 17-30-5-19-12Z"/>
+        </g>
         <circle cx="310" cy="182" r="151" fill="url(#globe-light)"/>
         <g class="globe-grid" stroke="#9be8d5" stroke-width=".8"><circle cx="310" cy="182" r="151"/><ellipse cx="310" cy="182" rx="90" ry="151"/><ellipse cx="310" cy="182" rx="32" ry="151"/><ellipse cx="310" cy="182" rx="151" ry="55"/><ellipse cx="310" cy="182" rx="151" ry="108"/><path d="M159 182h302M310 31v302"/></g>
         <g class="orbit"><ellipse cx="310" cy="182" rx="211" ry="83" transform="rotate(-28 310 182)" stroke="#9be8d5" stroke-opacity=".2" stroke-dasharray="3 9"/><circle cx="125" cy="281" r="5" fill="#ffb777"/></g>
         <path class="route-shadow" d="M205 235C210 130 325 110 325 174S405 256 433 119"/>
         <path class="route-line" d="M205 235C210 130 325 110 325 174S405 256 433 119"/>
-        <g fill="#b0f5df"><circle cx="205" cy="235" r="7"/><circle cx="325" cy="174" r="7"/><circle cx="433" cy="119" r="7"/></g>
+        <circle class="route-traveller" r="5"><animateMotion dur="7s" repeatCount="indefinite" path="M205 235C210 130 325 110 325 174S405 256 433 119"/></circle>
+        <g class="globe-nodes" fill="#b0f5df"><circle cx="205" cy="235" r="7"/><circle cx="325" cy="174" r="7"/><circle cx="433" cy="119" r="7"/></g>
         <g class="map-pulse" stroke="#b0f5df"><circle cx="205" cy="235" r="15"/><circle cx="325" cy="174" r="15"/><circle cx="433" cy="119" r="15"/></g>
-        <path d="m424 117 25-12-10 27-5-12z" fill="#ffb777"/>
+        <path class="globe-plane" d="m424 117 25-12-10 27-5-12z" fill="#ffb777"/>
         <text x="164" y="281" class="art-label">PATH / ONSITE</text><text x="352" y="79" class="art-label">35° S · 64° W</text>
       </svg>
       <div class="art-caption"><span data-i18n="artCaption">Great things happen when we connect.</span><span>↗</span></div>
