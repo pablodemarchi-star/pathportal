@@ -11,11 +11,11 @@
     <fieldset${!state.rescheduling_enabled||!state.can_edit?' disabled':''}>
     <div class="pa-table-scroll"><table class="pa-rescheduling-table"><thead><tr>${['Candidate number','Candidate full name','Institution','Absent modules','Rescheduled for','Credit balance','Considerations','Sinapsis session reassignment'].map(label=>`<th>${label}</th>`).join('')}</tr></thead><tbody>
     ${rows.map(candidate=>`<tr data-rescheduling-candidate="${candidate.id}" data-version="${esc(candidate.rescheduling_version)}">
-     <td>${esc(candidate.number)}</td><td>${esc(candidate.name)}</td><td>${esc(candidate.institution_name)}</td>
-     <td>${candidate.modules.map(module=>`<span class="pa-module-chip">${esc(moduleLabel(module))}</span>`).join(' ')}</td>
-     <td>${esc(candidate.rescheduled_label)}</td><td>${candidate.credit_applicable?esc(candidate.currency+' '+Number(candidate.credit_balance).toLocaleString('en-GB',{minimumFractionDigits:2,maximumFractionDigits:2})):'Not applicable'}</td>
-     <td><textarea data-rescheduling-considerations aria-label="Considerations for ${esc(candidate.name)}" rows="3" maxlength="10000" required>${esc(candidate.rescheduling_considerations)}</textarea><small>Required · saves when you leave this field</small></td>
-     <td>${candidate.sinapsis_updated?`<span class="pa-sinapsis-confirmed">Rescheduled on Sinapsis <button type="button" class="pa-remove" data-sinapsis-revert aria-label="Reopen Sinapsis reassignment for ${esc(candidate.name)}" title="Mark as pending">×</button></span>`:`<button type="button" class="secondary-button" data-sinapsis-mark${!(candidate.rescheduling_considerations||'').trim()?' disabled':''}>Mark as updated</button>`}</td>
+     <td data-label="Candidate number">${esc(candidate.number)}</td><td data-label="Candidate full name">${esc(candidate.name)}</td><td data-label="Institution">${esc(candidate.institution_name)}</td>
+     <td data-label="Absent modules">${candidate.modules.map(module=>`<span class="pa-module-chip">${esc(moduleLabel(module))}</span>`).join(' ')}</td>
+     <td data-label="Rescheduled for">${esc(candidate.rescheduled_label)}</td><td data-label="Credit balance">${candidate.credit_applicable?esc(candidate.currency+' '+Number(candidate.credit_balance).toLocaleString('en-GB',{minimumFractionDigits:2,maximumFractionDigits:2})):'Not applicable'}</td>
+     <td data-label="Considerations"><textarea data-rescheduling-considerations aria-label="Considerations for ${esc(candidate.name)}" rows="3" maxlength="10000" required>${esc(candidate.rescheduling_considerations)}</textarea><small>Required · saves when you leave this field</small></td>
+     <td data-label="Sinapsis session reassignment">${candidate.sinapsis_updated?`<span class="pa-sinapsis-confirmed"><span>Rescheduled on Sinapsis</span> <button type="button" class="pa-remove" data-sinapsis-revert aria-label="Reopen Sinapsis reassignment for ${esc(candidate.name)}" title="Mark as pending">×</button></span>`:`<button type="button" class="secondary-button" data-sinapsis-mark${!(candidate.rescheduling_considerations||'').trim()?' disabled':''}>Mark as updated</button>`}</td>
     </tr>`).join('')}</tbody></table></div></fieldset></section>`;
   };
   const syncControls=()=>{
