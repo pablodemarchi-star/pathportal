@@ -2,6 +2,25 @@
 
 Internal web dashboard for managing academic staff members.
 
+### Onsite session overview
+
+Quality control → Onsite session overview opens a read-only, single-screen annual
+presentation for horizontal TVs. EN/ES and full-screen controls stay on the page;
+changing year and refreshing data (every minute) do not leave full screen.
+Countdowns show days, hours, minutes and seconds in Argentina time (GMT−3).
+The first countdown uses the earliest staff start on the year's first Onsite date;
+only after that time does the second count down to the latest staff end on its last
+Onsite date. All sessions sharing a boundary date, all staff time ranges and active
+emergency contacts are included. Declined/cancelled assignments are excluded;
+overnight ranges end the next day. Missing boundary schedules show a pending state
+instead of assuming midnight or moving to a different session.
+
+After the final countdown, animated results show distinct configured cities × 3,
+Onsite sessions × 3, and the fixed annual growth of 12%. City/province pairs are
+normalised for case and whitespace; blank cities are excluded with a notice.
+The presentation respects reduced-motion preferences and uses the existing
+Quality control view permission. It creates no operational records or notifications.
+
 ## Stack
 
 - Python 3

@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="{{ lang }}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Onsite session overview · Path Examinations</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/onsite_overview.css', v='20261217-1') }}">
+  <script src="{{ url_for('static', filename='js/onsite_overview.js', v='20261217-1') }}" defer></script>
+</head>
+<body>
+<main class="overview" data-overview data-phase="loading">
+  <div class="ambient ambient-one" aria-hidden="true"></div><div class="ambient ambient-two" aria-hidden="true"></div>
+  <header class="topbar">
+    <a class="brand" href="{{ url_for('quality_control.index', session_year=selected_year) }}" aria-label="Quality control"><img src="{{ url_for('static', filename='img/path-logo-white-transparent.png') }}" alt="Path International Examinations"></a>
+    <div class="view-name"><a data-back href="{{ url_for('quality_control.index', session_year=selected_year) }}"><span aria-hidden="true">↖</span> <span data-i18n="quality">Quality control</span></a><h1 data-i18n="view">Onsite session overview</h1></div>
+    <div class="tools">
+      <form method="get" class="year-form"><input type="hidden" name="tab" value="onsite_overview"><input type="hidden" name="lang" value="{{ lang }}"><label><span class="sr-only" data-i18n="year">Year</span><select name="session_year" data-year>{% for year in years %}<option value="{{ year }}"{% if year == selected_year %} selected{% endif %}>{{ year }}</option>{% endfor %}</select></label><noscript><button type="submit">Go</button></noscript></form>
+      <div class="languages" role="group" aria-label="Language / Idioma"><button type="button" data-language="en" aria-pressed="{{ 'true' if lang == 'en' else 'false' }}">EN</button><button type="button" data-language="es" aria-pressed="{{ 'true' if lang == 'es' else 'false' }}">ES</button></div>
+      <button class="fullscreen" type="button" data-fullscreen><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3H3v5m13-5h5v5M3 16v5h5m13-5v5h-5"/></svg><span data-i18n="fullscreen">Full screen</span></button>
+    </div>
+  </header>
+
+  <section class="hero">
+    <div class="hero-copy">
+      <p class="eyebrow"><span class="live-dot"></span> <span data-i18n="edition">THE ONSITE EXPERIENCE</span> <span class="edition-year" data-edition-year>{{ selected_year }}</span></p>
+      <h2><span data-headline-one>Every journey.</span><br><em data-headline-two>A new possibility.</em></h2>
+      <p class="hero-description" data-description>A season of connections, shared experiences and new opportunities.</p>
+      <div class="phase-badge"><span class="live-dot"></span><span data-status role="status">Preparing the journey</span></div>
+    </div>
+    <div class="journey-art" aria-hidden="true">
+      <div class="art-halo"></div>
+      <svg class="globe" viewBox="0 0 600 360" fill="none">
+        <defs><radialGradient id="globe-light"><stop stop-color="#68ead0" stop-opacity=".14"/><stop offset="1" stop-color="#68ead0" stop-opacity="0"/></radialGradient><linearGradient id="route-light"><stop stop-color="#a4f5d5"/><stop offset="1" stop-color="#ffb777"/></linearGradient></defs>
+        <circle cx="310" cy="182" r="151" fill="url(#globe-light)"/>
+        <g class="globe-grid" stroke="#9be8d5" stroke-width=".8"><circle cx="310" cy="182" r="151"/><ellipse cx="310" cy="182" rx="90" ry="151"/><ellipse cx="310" cy="182" rx="32" ry="151"/><ellipse cx="310" cy="182" rx="151" ry="55"/><ellipse cx="310" cy="182" rx="151" ry="108"/><path d="M159 182h302M310 31v302"/></g>
+        <g class="orbit"><ellipse cx="310" cy="182" rx="211" ry="83" transform="rotate(-28 310 182)" stroke="#9be8d5" stroke-opacity=".2" stroke-dasharray="3 9"/><circle cx="125" cy="281" r="5" fill="#ffb777"/></g>
+        <path class="route-shadow" d="M205 235C210 130 325 110 325 174S405 256 433 119"/>
+        <path class="route-line" d="M205 235C210 130 325 110 325 174S405 256 433 119"/>
+        <g fill="#b0f5df"><circle cx="205" cy="235" r="7"/><circle cx="325" cy="174" r="7"/><circle cx="433" cy="119" r="7"/></g>
+        <g class="map-pulse" stroke="#b0f5df"><circle cx="205" cy="235" r="15"/><circle cx="325" cy="174" r="15"/><circle cx="433" cy="119" r="15"/></g>
+        <path d="m424 117 25-12-10 27-5-12z" fill="#ffb777"/>
+        <text x="164" y="281" class="art-label">PATH / ONSITE</text><text x="352" y="79" class="art-label">35° S · 64° W</text>
+      </svg>
+      <div class="art-caption"><span data-i18n="artCaption">Great things happen when we connect.</span><span>↗</span></div>
+    </div>
+  </section>
+
+  <section class="countdowns" data-countdowns aria-label="Countdowns">
+    {% for kind in ['start', 'end'] %}
+    <article class="countdown-card card-{{ kind }}" data-card="{{ kind }}">
+      <div class="card-heading"><p><span class="step-number">0{{ loop.index }}</span><span data-i18n="{{ kind }}Title">{{ 'The journey begins in' if kind == 'start' else 'The season finishes in' }}</span></p><span class="card-state" data-card-state="{{ kind }}">—</span></div>
+      <div class="digits" data-timer="{{ kind }}" role="timer" aria-live="off">
+        {% for unit, label in [('days','Days'),('hours','Hours'),('minutes','Minutes'),('seconds','Seconds')] %}<div class="digit-unit"><strong data-unit="{{ unit }}">—</strong><span data-i18n="{{ unit }}">{{ label }}</span></div>{% if not loop.last %}<span class="colon" aria-hidden="true">:</span>{% endif %}{% endfor %}
+      </div>
+      <div class="card-footer"><span data-date="{{ kind }}">—</span><svg viewBox="0 0 24 24" aria-hidden="true">{% if kind == 'start' %}<path d="M4 12h15m-6-6 6 6-6 6"/>{% else %}<path d="M5 21V3m0 1c5-4 9 4 15 0v10c-6 4-10-4-15 0"/>{% endif %}</svg></div>
+    </article>
+    {% endfor %}
+  </section>
+
+  <section class="results" data-results hidden aria-label="Season results">
+    <article class="metric metric-cities"><div class="metric-top"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M24 13c0 7-8 14-8 14S8 20 8 13a8 8 0 0 1 16 0Z"/><circle cx="16" cy="13" r="3"/></svg><span>01 /</span></div><div class="metric-number"><strong data-result="cities_visited">0</strong><span aria-hidden="true">↗</span></div><h3 data-i18n="cities">Cities visited</h3><p data-i18n="citiesNote">Distinct session cities × 3</p><svg class="metric-decoration" viewBox="0 0 300 55" aria-hidden="true"><path d="M0 42Q45 42 60 25T130 32 200 12 300 6"/></svg></article>
+    <article class="metric metric-sessions"><div class="metric-top"><svg viewBox="0 0 32 32" aria-hidden="true"><rect x="5" y="8" width="22" height="20" rx="3"/><path d="M5 15h22M11 4v8m10-8v8m-11 9 4 3 7-6"/></svg><span>02 /</span></div><div class="metric-number"><strong data-result="exam_sessions">0</strong><span aria-hidden="true">↗</span></div><h3 data-i18n="sessions">Number of exam sessions</h3><p data-i18n="sessionsNote">Onsite sessions × 3</p><div class="mini-bars" aria-hidden="true">{% for height in [30,48,39,65,52,80,68,95,82,100] %}<i style="--bar:{{ height }}%"></i>{% endfor %}</div></article>
+    <article class="metric metric-growth"><div class="metric-top"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M5 26h23M7 22l7-8 5 4L27 6m-8 0h8v8"/></svg><span>03 /</span></div><div class="metric-number"><strong data-result="annual_growth">0</strong><span class="percent">%</span></div><h3 data-i18n="growth">Annual growth</h3><p data-i18n="growthNote">Together, we keep growing.</p><svg class="metric-decoration" viewBox="0 0 300 55" aria-hidden="true"><path d="M0 52 55 43 90 45 140 28 180 30 230 12 300 3"/></svg></article>
+  </section>
+
+  <footer class="bottom-bar">
+    <div class="season-track"><div class="track-line"><span data-progress></span></div><div class="track-steps"><span data-step="start"><i></i><span data-i18n="preparing">The anticipation</span></span><span data-step="live"><i></i><span data-i18n="inProgress">The experience</span></span><span data-step="complete"><i></i><span data-i18n="completed">The impact</span></span></div></div>
+    <div class="local-clock"><span data-i18n="argentina">ARGENTINA · GMT−3</span><strong data-local-clock>--:--:--</strong></div>
+  </footer>
+  <p class="data-notice" data-notice role="status"></p>
+  <div class="celebration" aria-hidden="true">{% for i in range(20) %}<i style="--i:{{ i }}"></i>{% endfor %}</div>
+  <noscript><p class="no-script">Enable JavaScript to display live countdowns. / Activá JavaScript para ver las cuentas regresivas.</p></noscript>
+</main>
+<script type="application/json" id="overview-data">{{ overview|tojson }}</script>
+</body>
+</html>
