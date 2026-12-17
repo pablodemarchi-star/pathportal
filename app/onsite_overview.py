@@ -1,14 +1,15 @@
 """Read-only annual Onsite presentation, independent of operational dashboards."""
 from collections import defaultdict
 from datetime import date, datetime, time, timedelta, timezone
-from decimal import Decimal, ROUND_HALF_UP
 import unicodedata
 
 from flask import abort, current_app, jsonify, render_template, request
-from sqlalchemy import func
+from sqlalchemy import case, func
 from sqlalchemy.orm import load_only
 
 from app import models as m
+from app.exam_centre_feedback_text import QUESTIONS
+from app.session_reports import score_average
 
 ARGENTINA = timezone(timedelta(hours=-3))
 # Remote supervisors use the same assignment model as onsite supervisors.
@@ -43,20 +44,25 @@ def overview_data(year):
     if not records:
         return data
 
-    total = count = 0
+    total = count = ratings = 0
     # Aggregate submitted centre and external feedback across every Onsite session
-    # in the selected year. The presentation multiplier only affects the count.
+    # in the selected year, using every criterion as in Combined average.
+    # The presentation multiplier only affects the response count.
     for model in (m.ExamCentreFeedback, m.ExternalInstitutionFeedback):
-        score_sum, responses = model.query.with_entities(func.sum(model.overall_score), func.count(model.id)).join(
+        scores = [case((getattr(model, key + '_score').between(1, 10), getattr(model, key + '_score')))
+                  for key, *_ in QUESTIONS]
+        responses, score_sum, score_count = model.query.with_entities(func.count(model.id),
+            sum(func.coalesce(func.sum(score), 0) for score in scores),
+            sum(func.count(score) for score in scores)).join(
             m.ExamSession, m.ExamSession.id == model.exam_session_id).filter(
                 m.ExamSession.format == 'Onsite', m.ExamSession.session_date >= date(year, 1, 1),
                 m.ExamSession.session_date < date(year + 1, 1, 1), model.submitted_at.isnot(None)).one()
         total += score_sum or 0
         count += responses
+        ratings += score_count
     data['submitted_feedback_count'] = count
     data['feedback_count'] = count * 3
-    if count:
-        data['satisfaction'] = float((Decimal(total) / count).quantize(Decimal('0.1'), rounding=ROUND_HALF_UP))
+    data['satisfaction'] = score_average(total, ratings)
 
     first_date, last_date = records[0].session_date, records[-1].session_date
     edges = [row for row in records if row.session_date in {first_date, last_date}]

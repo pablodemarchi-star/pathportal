@@ -5,6 +5,7 @@ from datetime import date
 import test_schedule_workflow as fixtures
 from app import db, models as m
 from app.onsite_overview import overview_data
+from app.session_reports import load_report_rows, summarise_scores
 
 
 class OnsiteOverviewTest(unittest.TestCase):
@@ -32,7 +33,7 @@ class OnsiteOverviewTest(unittest.TestCase):
         db.session.flush()
         return row
 
-    def feedback(self, record, overall, external=False):
+    def feedback(self, record, overall, external=False, **scores):
         audience='external' if external else 'institution'
         share=m.ExamSessionJourneyShare.query.filter_by(exam_session_id=record.id,audience=audience).first()
         if not share:
@@ -42,6 +43,7 @@ class OnsiteOverviewTest(unittest.TestCase):
         values=dict(exam_session_id=record.id,share_id=share.id,session_year=record.session_date.year,
             session_name=record.exam_session_name,language='en',overall_score=overall,
             organisation_score=1,candidate_experience_score=1,communication_score=1)
+        values.update(scores)
         if external:
             institution=m.ExamFeedbackInstitution(exam_session_id=record.id,name='External institution')
             db.session.add(institution);db.session.flush()
@@ -51,7 +53,7 @@ class OnsiteOverviewTest(unittest.TestCase):
         db.session.add(row);db.session.flush()
         return row
 
-    def test_satisfaction_uses_overall_ratings_from_all_onsite_responses_for_year(self):
+    def test_satisfaction_matches_combined_average_from_all_onsite_responses_for_year(self):
         self.feedback(self.session_record,8)
         self.feedback(self.session_record,10,external=True)
         path=self.record(date(2026,12,1),city='San Rafael')
@@ -63,22 +65,26 @@ class OnsiteOverviewTest(unittest.TestCase):
         self.feedback(self.record(date(2025,12,1)),1)
         db.session.commit()
         data=overview_data(2026)
-        self.assertEqual(data['satisfaction'],8.0)
+        self.assertEqual(data['satisfaction'],2.8)  # All 12 ratings, including the other criteria.
+        self.assertEqual(data['satisfaction'],summarise_scores(load_report_rows(2026,'Onsite'))['average'])
         self.assertEqual(data['submitted_feedback_count'],3)
         self.assertEqual(data['feedback_count'],9)
 
     def test_satisfaction_rounding_and_updated_feedback_preserve_multiplied_count(self):
-        self.feedback(self.session_record,8)
-        self.feedback(self.session_record,8,external=True)
-        self.feedback(self.session_record,8,external=True)
-        corrected=self.feedback(self.session_record,9,external=True)
+        scores=dict(organisation_score=8,candidate_experience_score=8,communication_score=8)
+        self.feedback(self.session_record,8,**scores)
+        self.feedback(self.session_record,8,external=True,**scores)
+        self.feedback(self.session_record,8,external=True,**scores)
+        corrected=self.feedback(self.session_record,9,external=True,
+            organisation_score=9,candidate_experience_score=9,communication_score=9)
         db.session.commit()
         data=overview_data(2026)
         self.assertEqual(data['satisfaction'],8.3)
         self.assertEqual((data['submitted_feedback_count'],data['feedback_count']),(4,12))
-        corrected.overall_score=5;db.session.commit()
+        corrected.communication_score=5;db.session.commit()
         data=overview_data(2026)
-        self.assertEqual(data['satisfaction'],7.3)
+        self.assertEqual(data['satisfaction'],8.0)
+        self.assertEqual(data['satisfaction'],summarise_scores(load_report_rows(2026,'Onsite'))['average'])
         self.assertEqual((data['submitted_feedback_count'],data['feedback_count']),(4,12))
 
     def test_satisfaction_without_submissions_is_unavailable_not_zero(self):
