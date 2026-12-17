@@ -1,6 +1,7 @@
 """Attendance deadlines and milestones shared by Post and Quality control."""
 import json
-from datetime import datetime, time, timedelta, timezone
+from datetime import date, datetime, time, timedelta, timezone
+from sqlalchemy import func
 from app import db
 from app import models as m
 
@@ -13,14 +14,25 @@ def aware(value):
     return value.replace(tzinfo=timezone.utc) if value and value.tzinfo is None else value
 
 
+RESCHEDULING_DUE_UNSET=object()
+
+
+def rescheduling_due_date(today):
+    last=db.session.query(func.max(m.ExamSession.session_date)).filter(
+        m.ExamSession.format=='Online',m.ExamSession.session_date>=date(today.year,1,1),
+        m.ExamSession.session_date<date(today.year+1,1,1)).scalar()
+    return last-timedelta(days=5) if last else None
+
+
 def badge(due,complete,finished,now):
     status=('unknown' if not finished else 'met' if aware(finished)<=due else 'missed') if complete else 'overdue' if now>due else 'on-track'
     return dict(date=due.strftime('%d/%m/%Y'),due_at=due.isoformat(),status=status,
         label={'unknown':'Timing unavailable','met':'Deadline met','missed':'Deadline not met','overdue':'Deadline overdue','on-track':'Deadline on track'}[status])
 
 
-def presentation(record,flow,value,window,now=None):
+def presentation(record,flow,value,window,now=None,rescheduling_due=RESCHEDULING_DUE_UNSET):
     from app.routes import LOCAL_TZ,argentina_add_business_days
+    from app.post_attendance import RESCHEDULING_ACTION
     now=aware(now or now_utc()).astimezone(LOCAL_TZ)
     opens=datetime.combine(record.session_date+timedelta(days=1),time.min,tzinfo=LOCAL_TZ)
     closed=datetime.fromisoformat(window['expires_at']).astimezone(LOCAL_TZ)
@@ -39,12 +51,14 @@ def presentation(record,flow,value,window,now=None):
     elif not flow['submission_status']:department='ADMIN';action='Verify attendance submission status in Sinapsis'
     elif not first_complete:department='ADMIN';action='Perform attendance review and notify institutions'
     elif flow['rescheduling_enabled']:
-        from app.post_attendance import RESCHEDULING_ACTION
         department='ADMIN';action=RESCHEDULING_ACTION
     elif now<closed:department='-';action='Awaiting absence documentation from institution'
     elif not flow['reviews_total']:department='ADMIN';action='Confirm no absence documentation was received'
     elif flow['reviews_completed']==flow['reviews_total']:department='ADMIN';action='Notify institutions of absence documentation review results'
     else:department='ADMIN';action='Review absence documentation'
+    if rescheduling_due is RESCHEDULING_DUE_UNSET:
+        rescheduling_due=rescheduling_due_date(now.date()) if action==RESCHEDULING_ACTION else None
+    action_overdue=bool(action==RESCHEDULING_ACTION and rescheduling_due and now.date()>=rescheduling_due)
     applicable=sum(step['status']!='not_applicable' for key,step in flow['steps'].items()
         if key!='rescheduling' or flow['rescheduling_total'])
     done=sum(step['status']=='completed' for step in flow['steps'].values())
@@ -55,7 +69,8 @@ def presentation(record,flow,value,window,now=None):
     if review_start and review_start>now:review_start=None
     return dict(blocked=blocked,opens_at=opens.isoformat(),window_closed=now>=closed,
         controls_completed=done,controls_total=applicable,department=department,action=action,
-        deadlines=badges,deadline_date=active_due.date(),overdue=any(item['status']=='overdue' for item in badges),
+        deadlines=badges,deadline_date=active_due.date(),overdue=action_overdue or any(item['status']=='overdue' for item in badges),
+        action_overdue=action_overdue,
         waiting_external=bool(first_complete and flow['has_absences'] and now<closed),
         completed_at=aware(completed_at).isoformat() if completed_at else None,
         timing_stages=[dict(name='Records & notifications',started_at=aware(value.internal_started_at).isoformat() if value and value.internal_started_at else None,
@@ -94,6 +109,7 @@ def batch_presentations(records,today=None):
     ids=[record.id for record in records]
     now=now_utc().astimezone(LOCAL_TZ)
     if today and today!=now.date():now=datetime.combine(today,time(hour=12),tzinfo=LOCAL_TZ)
+    rescheduling_due=rescheduling_due_date(now.date())
     controls={item.exam_session_id:item for item in m.PostAttendance.query.filter(m.PostAttendance.exam_session_id.in_(ids)).all()}
     institutions=m.AttendanceInstitution.query.filter(m.AttendanceInstitution.exam_session_id.in_(ids)).all()
     by_session=defaultdict(list);by_institution=defaultdict(set);candidates=defaultdict(list)
@@ -107,5 +123,5 @@ def batch_presentations(records,today=None):
         window=journey_absence_upload_window(record,now=now)
         value=controls.get(record.id)
         flow=workflow_state(record,cards,candidates[record.id],window,attendance_control=value,today=now.date())
-        result[record.id]=dict(flow=flow,tracking=presentation(record,flow,value,window,now=now),control=value,window=window)
+        result[record.id]=dict(flow=flow,tracking=presentation(record,flow,value,window,now=now,rescheduling_due=rescheduling_due),control=value,window=window)
     return result

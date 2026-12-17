@@ -19,6 +19,11 @@ also clears it. Earlier workflow gates lock this step without deleting comments.
 Pending confirmations keep Attendance in progress with ADMIN's action; completing
 every approved candidate removes that action. Sessions with only declined cases
 or no absences retain their existing completion rules.
+The pending Sinapsis action receives the shared Overdue chip from five calendar
+days before the current calendar year's last session with format Online, inclusive
+at midnight GMT−3, and remains overdue thereafter until completed. With no Online
+session in that year, no such chip is added. Onsite and Online at exam centre dates
+do not change that threshold. List rendering and live Attendance updates share it.
 
 The existing Attendance edit permission, CSRF and session locks apply. Candidate
 versions and Attendance revisions reject stale edits. New actions record the actor,

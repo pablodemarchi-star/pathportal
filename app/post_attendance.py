@@ -449,9 +449,9 @@ def workflow_state(record,cards=None,candidates=None,window=None,attendance_cont
         notifications_sent=notification_sent,notifications_total=notification_total,reviews_completed=reviewed,reviews_total=len(candidates))
 
 
-def attendance_presentation(record,flow,value,window):
+def attendance_presentation(record,flow,value,window,**kwargs):
     from app.attendance_tracking import presentation
-    return presentation(record,flow,value,window)
+    return presentation(record,flow,value,window,**kwargs)
 
 
 def state(record):
@@ -523,11 +523,14 @@ def render_index(online=False):
     cards_by_session={}
     for item in institutions:cards_by_session.setdefault(item.exam_session_id,[]).append(item)
     progress={}
+    from app.attendance_tracking import rescheduling_due_date,now_utc
+    from app.routes import LOCAL_TZ
+    rescheduling_due=rescheduling_due_date(now_utc().astimezone(LOCAL_TZ).date()) if records else None
     for record in records:
         cards=[dict(id=str(item.id),main=item.is_main,sent=json.loads(item.notifications or '{}'),modules={'present':bool(by_institution.get(item.id,set())&set(modules(record)))}) for item in cards_by_session.get(record.id,[])]
         flow=workflow_state(record,cards,by_session.get(record.id,[]),attendance_control=values.get(record.id))
         from app.routes import journey_absence_upload_window
-        progress[record.id]=dict(progress=flow['attendance_progress'],report_review_enabled=flow['report_review_enabled'],**attendance_presentation(record,flow,values.get(record.id),journey_absence_upload_window(record)))
+        progress[record.id]=dict(progress=flow['attendance_progress'],report_review_enabled=flow['report_review_enabled'],**attendance_presentation(record,flow,values.get(record.id),journey_absence_upload_window(record),rescheduling_due=rescheduling_due))
     from app.routes import exam_session_concat_component_map
     components=exam_session_concat_component_map()
     peers={item.id:item for item in m.ExamSession.query.filter(m.ExamSession.id.in_(set().union(*(components.get(r.id,set()) for r in records)))).all()} if records else {}

@@ -1,7 +1,7 @@
 """Approved absence handoff: real workflow gates, stale edits and completion."""
 import json
 import unittest
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from decimal import Decimal
 from unittest.mock import patch
 from sqlalchemy import text
@@ -175,6 +175,55 @@ class AttendanceReschedulingTest(unittest.TestCase):
         state=self.mark()
         self.assertEqual(state['progress'],'Completed')
         self.assertEqual((state['tracking']['controls_completed'],state['tracking']['controls_total']),(3,3))
+
+    def test_overdue_starts_five_calendar_days_before_last_current_year_online(self):
+        self.seed()
+        self.new_session('Last Online',date(2026,12,20),'Online')
+        self.new_session('Later Onsite',date(2026,12,31),'Onsite')
+        self.new_session('Later at centre',date(2026,12,29),'Online at exam centre')
+        self.new_session('Next year Online',date(2027,1,10),'Online')
+        db.session.commit()
+        for instant,expected in [
+            (datetime(2026,12,14,12,tzinfo=timezone.utc),False),
+            (datetime(2026,12,15,2,59,59,tzinfo=timezone.utc),False),
+            (datetime(2026,12,15,3,tzinfo=timezone.utc),True),
+            (datetime(2026,12,20,12,tzinfo=timezone.utc),True),
+            (datetime(2026,12,21,12,tzinfo=timezone.utc),True),
+        ]:
+            with self.subTest(instant=instant),patch('app.attendance_tracking.now_utc',return_value=instant):
+                state=self.get()
+                self.assertEqual(state['tracking']['action'],attendance.RESCHEDULING_ACTION)
+                self.assertEqual(state['tracking']['action_overdue'],expected)
+                if expected:self.assertTrue(state['tracking']['overdue'])
+        with patch('app.attendance_tracking.now_utc',return_value=datetime(2026,12,15,12,tzinfo=timezone.utc)):
+            with self.closed_window():
+                html=self.client.get('/pre-session-control-tower?view=post&session_year=2026').text
+            self.assertIn(attendance.RESCHEDULING_ACTION+' <span class="bundle-action-overdue-chip">Overdue</span>',html)
+            state=self.mark()
+            self.assertFalse(state['tracking']['action_overdue'])
+            self.assertEqual(state['tracking']['action'],'')
+
+    def test_overdue_needs_an_online_session_in_the_current_calendar_year(self):
+        self.seed()
+        self.new_session('Previous year',date(2025,12,31),'Online')
+        self.new_session('Next year',date(2027,1,1),'Online')
+        self.new_session('Only at centre',date(2026,12,20),'Online at exam centre')
+        db.session.commit()
+        with patch('app.attendance_tracking.now_utc',return_value=datetime(2026,12,25,12,tzinfo=timezone.utc)):
+            self.assertFalse(self.get()['tracking']['action_overdue'])
+
+    def test_overdue_is_for_rescheduling_action_only_and_uses_current_not_source_year(self):
+        candidate=self.seed()
+        self.record.session_date=date(2025,11,17)
+        self.new_session('Previous year deadline',date(2025,12,31),'Online')
+        self.new_session('Current year deadline',date(2026,12,20),'Online')
+        db.session.commit()
+        with patch('app.attendance_tracking.now_utc',return_value=datetime(2026,12,15,12,tzinfo=timezone.utc)):
+            self.assertTrue(self.get()['tracking']['action_overdue'])
+            self.post('review_results_notified','0')
+            state=self.get()
+            self.assertNotEqual(state['tracking']['action'],attendance.RESCHEDULING_ACTION)
+            self.assertFalse(state['tracking']['action_overdue'])
 
     def test_additive_migration_preserves_reviews_and_is_idempotent(self):
         from app.schema_migrations import migrate_absence_rescheduling

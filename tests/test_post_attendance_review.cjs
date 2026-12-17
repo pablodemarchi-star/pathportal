@@ -96,3 +96,19 @@ incidentState.institutions[0].notification_applicable = true;
 html = incidentContext.render();
 assert.match(html, /data-sent-institution/);
 assert.match(html, /data-absence-notice/);
+
+// The shared overdue chip survives live updates and clears with the completed task.
+const actionContext={document:{createElement:()=>({})}};
+vm.runInNewContext(source.slice(source.indexOf(' function renderAttendanceAction('),source.indexOf(' function rowStatus('))
+  +'\nglobalThis.renderAction=renderAttendanceAction;',actionContext);
+const actionTarget={children:[],set textContent(value){this.text=value;this.children=[];},append(...nodes){this.children.push(...nodes);}};
+actionContext.renderAction(actionTarget,{action:'Update absent candidates in Sinapsis',action_overdue:true});
+assert.equal(actionTarget.children[1].className,'bundle-action-overdue-chip');
+assert.equal(actionTarget.children[1].textContent,'Overdue');
+actionContext.renderAction(actionTarget,{action:'Update absent candidates in Sinapsis',action_overdue:true});
+assert.equal(actionTarget.children.length,2,'Refreshing cannot duplicate the overdue chip');
+actionContext.renderAction(actionTarget,{action:'Update absent candidates in Sinapsis',action_overdue:false});
+assert.equal(actionTarget.children.length,0);
+actionContext.renderAction(actionTarget,{action:'',action_overdue:true});
+assert.equal(actionTarget.children.length,0,'A completed task cannot leave an orphan overdue chip');
+console.log('Attendance overdue: shared chip, live refresh, threshold changes and task completion passed.');
