@@ -32,14 +32,14 @@ class OnsiteOverviewTest(unittest.TestCase):
         db.session.flush()
         return row
 
-    def test_annual_scope_distinct_cities_and_three_assignment_roles(self):
+    def test_annual_scope_distinct_cities_and_multiple_examiner_ranges(self):
         first = self.session_record
         first.city, first.province = ' Mendoza ', 'Mendoza'
         self.assignment(first, '09:00', '17:00', model=m.ExamSessionSupervisorAssignment)
         same = self.record(date(2026, 7, 1), city='MENDOZA')
         last = self.record(date(2026, 12, 15), city='San Rafael')
         self.assignment(last, '10:00', '17:00', model=m.ExamSessionSupervisorAssignment)
-        self.assignment(last, model=m.ExamSessionInternAssignment,
+        self.assignment(last, model=m.ExamSessionExaminerAssignment,
             time_ranges=json.dumps([{'start':'09:00','end':'13:00'}, {'start':'15:00','end':'21:45'}]))
         self.record(date(2025, 1, 1), city='Outside year')
         self.record(date(2026, 1, 1), city='Online city', format='Online')
@@ -54,7 +54,7 @@ class OnsiteOverviewTest(unittest.TestCase):
         self.assignment(self.session_record, '09:00', '17:00')
         same_day = self.record(self.session_record.session_date)
         self.assignment(same_day, '06:15', '12:00', model=m.ExamSessionSupervisorAssignment)
-        self.assignment(same_day, '22:00', '01:30', model=m.ExamSessionInternAssignment)
+        self.assignment(same_day, '22:00', '01:30', model=m.ExamSessionSupervisorAssignment, is_remote=True)
         self.assignment(same_day, '01:00', '23:59', participation_status='Cancelled')
         self.assignment(same_day, '01:00', '23:59', participation_status='Declined')
         db.session.commit()
@@ -83,8 +83,10 @@ class OnsiteOverviewTest(unittest.TestCase):
         self.assertIsNotNone(data['start_at'])
         self.assertIsNone(data['end_at'])
 
-    def test_emergency_staff_and_empty_year(self):
+    def test_emergency_contacts_and_interns_cannot_extend_countdowns(self):
         self.assignment(self.session_record)
+        self.assignment(self.session_record, model=m.ExamSessionInternAssignment,
+            time_ranges=json.dumps([{'start':'05:00','end':'07:00'}, {'start':'21:00','end':'23:00'}]))
         row = self.session_record
         row.emergency_contact_required = True
         row.emergency_contact_member_id = self.person().id
@@ -94,13 +96,62 @@ class OnsiteOverviewTest(unittest.TestCase):
             status='Confirmed', start_time='06:00', end_time='20:00')])
         db.session.commit()
         data = overview_data(2026)
-        self.assertEqual(data['start_at'], '2026-06-25T06:00:00-03:00')
-        self.assertEqual(data['end_at'], '2026-06-25T20:00:00-03:00')
+        self.assertEqual(data['start_at'], '2026-06-25T08:00:00-03:00')
+        self.assertEqual(data['end_at'], '2026-06-25T18:00:00-03:00')
         self.assertEqual(data['missing_cities'], 1)
         empty = overview_data(2027)
         self.assertEqual(empty['session_count'], 0)
         self.assertIsNone(empty['start_at'])
         self.assertIsNone(empty['end_at'])
+
+    def test_missing_excluded_role_schedules_do_not_block_staff_countdowns(self):
+        first = self.session_record
+        last = self.record(date(2026, 12, 30))
+        for row in (first, last):
+            self.assignment(row, '10:00', '17:00')
+            self.assignment(row, '', '', model=m.ExamSessionInternAssignment)
+            row.emergency_contact_required = True
+            row.emergency_contact_member_id = self.person().id
+            row.emergency_contact_participation_status = 'Confirmed'
+            row.emergency_contact_additional_contacts = json.dumps([
+                dict(member_id=self.person().id, status='Confirmed', start_time='', end_time=''),
+                dict(member_id=self.person().id, status='Confirmed', start_time='06:00', end_time=''),
+                dict(member_id=self.person().id, status='Confirmed', start_time='', end_time='23:00'),
+                dict(member_id=self.person().id, status='Cancelled', start_time='05:00', end_time='23:00'),
+            ])
+        db.session.commit()
+        data = overview_data(2026)
+        self.assertEqual(data['start_at'], '2026-06-25T10:00:00-03:00')
+        self.assertEqual(data['end_at'], '2026-12-30T17:00:00-03:00')
+        # A genuinely incomplete staff shift must still block a false end time.
+        self.assignment(last, '12:00', '')
+        db.session.commit()
+        self.assertIsNone(overview_data(2026)['end_at'])
+
+    def test_remote_supervisor_sets_1820_end_despite_intern_1845(self):
+        self.assignment(self.session_record, '10:00', '18:00')
+        self.assignment(self.session_record, '09:00', '18:20',
+            model=m.ExamSessionSupervisorAssignment, is_remote=True)
+        self.assignment(self.session_record, '07:00', '18:45', model=m.ExamSessionInternAssignment)
+        self.assignment(self.session_record, '06:00', '23:00',
+            model=m.ExamSessionSupervisorAssignment, is_remote=True, participation_status='Cancelled')
+        db.session.commit()
+        data = overview_data(2026)
+        self.assertEqual(data['start_at'], '2026-06-25T09:00:00-03:00')
+        self.assertEqual(data['end_at'], '2026-06-25T18:20:00-03:00')
+
+    def test_only_excluded_roles_cannot_supply_missing_staff_schedules(self):
+        row = self.session_record
+        self.assignment(row, '07:00', '18:45', model=m.ExamSessionInternAssignment)
+        row.emergency_contact_required = True
+        row.emergency_contact_member_id = self.person().id
+        row.emergency_contact_start_time = '06:00'
+        row.emergency_contact_end_time = '20:00'
+        db.session.commit()
+        data = overview_data(2026)
+        self.assertIsNone(data['start_at'])
+        self.assertIsNone(data['end_at'])
+        self.assertEqual(data['session_count'], 1)
 
     def test_view_and_live_data_require_quality_permissions(self):
         user = m.User(full_name='Overview Admin', email='overview@example.com', department='Management',

@@ -9,8 +9,8 @@ from sqlalchemy.orm import load_only
 from app import models as m
 
 ARGENTINA = timezone(timedelta(hours=-3))
-ASSIGNMENTS = (m.ExamSessionSupervisorAssignment, m.ExamSessionExaminerAssignment,
-               m.ExamSessionInternAssignment)
+# Remote supervisors use the same assignment model as onsite supervisors.
+ASSIGNMENTS = (m.ExamSessionSupervisorAssignment, m.ExamSessionExaminerAssignment)
 
 
 def clock(value):
@@ -22,12 +22,7 @@ def clock(value):
 
 def overview_data(year):
     records = m.ExamSession.query.options(load_only(
-        m.ExamSession.id, m.ExamSession.session_date, m.ExamSession.city,
-        m.ExamSession.province, m.ExamSession.emergency_contact_required,
-        m.ExamSession.emergency_contact_not_required, m.ExamSession.emergency_contact_member_id,
-        m.ExamSession.emergency_contact_participation_status,
-        m.ExamSession.emergency_contact_start_time, m.ExamSession.emergency_contact_end_time,
-        m.ExamSession.emergency_contact_additional_contacts,
+        m.ExamSession.id, m.ExamSession.session_date, m.ExamSession.city, m.ExamSession.province,
     )).filter(m.ExamSession.format == 'Onsite',
               m.ExamSession.session_date >= date(year, 1, 1),
               m.ExamSession.session_date < date(year + 1, 1, 1)).order_by(
@@ -56,12 +51,6 @@ def overview_data(year):
         )).filter(model.exam_session_id.in_(ids)).all():
             if (assignment.team_member_id or assignment.potential_entry_id) and assignment.participation_status not in {'Declined', 'Cancelled'}:
                 ranges[assignment.exam_session_id].extend(assignment.time_ranges_list())
-    for row in edges:
-        if row.emergency_contact_required and not row.emergency_contact_not_required:
-            for contact in row.emergency_contact_rows():
-                if contact.get('member_id') and contact.get('status') not in {'Declined', 'Cancelled'}:
-                    ranges[row.id].append(dict(start=contact.get('start_time'), end=contact.get('end_time')))
-
     starts, ends = [], []
     start_complete, end_complete = True, True
     for row in edges:

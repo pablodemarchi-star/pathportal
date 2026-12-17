@@ -14,8 +14,10 @@ browser, when local storage is available.
 Countdowns show days, hours, minutes and seconds in Argentina time (GMT−3).
 The first countdown uses the earliest staff start on the year's first Onsite date;
 only after that time does the second count down to the latest staff end on its last
-Onsite date. All sessions sharing a boundary date, all staff time ranges and active
-emergency contacts are included. Declined/cancelled assignments are excluded;
+Onsite date. All sessions sharing a boundary date and all time ranges belonging to
+Examiners, Supervisors and remote Supervisors are included. Interns and Emergency
+contacts never contribute to or block either countdown.
+Declined/cancelled assignments are excluded;
 overnight ranges end the next day. Missing boundary schedules show a pending state
 instead of assuming midnight or moving to a different session.
 
