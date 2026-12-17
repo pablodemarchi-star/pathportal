@@ -28,23 +28,29 @@ def presentation(record,flow,value,window,now=None):
     review_due=datetime.combine(argentina_add_business_days(closed.date(),2),time.max,tzinfo=LOCAL_TZ)
     first_complete=bool(flow['records_enabled'] and value and value.verified and not flow.get('pending_supervisor_reviews') and (not flow['has_absences'] or flow['all_absence_notifications_sent']))
     complete=flow['attendance_progress']=='Completed'
+    documentation_complete=flow['steps']['documentation']['status']=='completed'
     badges=[dict(stage='Records & notifications',**badge(first_due,first_complete,value.notifications_completed_at if value else None,now))]
     if flow['has_absences'] and (first_complete or value and value.review_completed_at):
-        badges.append(dict(stage='Documentation review',**badge(review_due,complete,value.review_completed_at if value else None,now)))
+        badges.append(dict(stage='Documentation review',**badge(review_due,documentation_complete,value.review_completed_at if value else None,now)))
     blocked=now<opens
     if complete:department='';action=''
     elif blocked:department='-';action='Exam session in progress'
     elif flow['submission_status']=='pending':department='ADMIN';action='Resolve Sinapsis issues with Supervisor and Logistics, if applicable'
     elif not flow['submission_status']:department='ADMIN';action='Verify attendance submission status in Sinapsis'
     elif not first_complete:department='ADMIN';action='Perform attendance review and notify institutions'
+    elif flow['rescheduling_enabled']:
+        from app.post_attendance import RESCHEDULING_ACTION
+        department='ADMIN';action=RESCHEDULING_ACTION
     elif now<closed:department='-';action='Awaiting absence documentation from institution'
     elif not flow['reviews_total']:department='ADMIN';action='Confirm no absence documentation was received'
     elif flow['reviews_completed']==flow['reviews_total']:department='ADMIN';action='Notify institutions of absence documentation review results'
     else:department='ADMIN';action='Review absence documentation'
-    applicable=1 if flow['records_enabled'] and value and value.verified and not flow['has_absences'] else 3
+    applicable=sum(step['status']!='not_applicable' for key,step in flow['steps'].items()
+        if key!='rescheduling' or flow['rescheduling_total'])
     done=sum(step['status']=='completed' for step in flow['steps'].values())
     active_due=first_due if not first_complete or not flow['has_absences'] else review_due
     completed_at=(value.review_completed_at if flow['has_absences'] else value.notifications_completed_at) if complete and value else None
+    if complete and value and flow['rescheduling_total']:completed_at=value.rescheduling_completed_at
     review_start=max(closed,aware(value.notifications_completed_at).astimezone(LOCAL_TZ)) if value and value.notifications_completed_at and first_complete and flow['has_absences'] else None
     if review_start and review_start>now:review_start=None
     return dict(blocked=blocked,opens_at=opens.isoformat(),window_closed=now>=closed,
@@ -55,30 +61,33 @@ def presentation(record,flow,value,window,now=None):
         timing_stages=[dict(name='Records & notifications',started_at=aware(value.internal_started_at).isoformat() if value and value.internal_started_at else None,
             completed_at=aware(value.notifications_completed_at).isoformat() if value and value.notifications_completed_at else None,deadline=badges[0]),
             dict(name='Documentation review',started_at=review_start.isoformat() if review_start else None,completed_at=aware(value.review_completed_at).isoformat() if value and value.review_completed_at else None,
-                deadline=dict(stage='Documentation review',**badge(review_due,complete,value.review_completed_at if value else None,now)))])
+                deadline=dict(stage='Documentation review',**badge(review_due,documentation_complete,value.review_completed_at if value else None,now)))] +
+            ([dict(name='Sinapsis session reassignment',started_at=aware(value.review_completed_at).isoformat() if value and value.review_completed_at else None,
+                completed_at=aware(value.rescheduling_completed_at).isoformat() if complete and value and value.rescheduling_completed_at else None,deadline=None)] if flow['rescheduling_total'] else []))
 
 
-def sync_milestones(record,before,internal,action):
+def sync_milestones(record,before,internal,action,details=None):
     from app.post_attendance import workflow_state,control
     value=control(record,True)
     after=workflow_state(record)
     flags=lambda flow:[flow['records_complete'],
         flow['records_complete'] and not flow.get('pending_supervisor_reviews') and (not flow['has_absences'] or flow['all_absence_notifications_sent']),
-        flow['has_absences'] and flow['steps']['documentation']['status']=='completed']
+        flow['has_absences'] and flow['steps']['documentation']['status']=='completed',
+        flow['rescheduling_enabled'] and flow['rescheduling_total']==flow['rescheduling_updated']]
     old,new=flags(before),flags(after)
-    for field,previous,current in zip(['records_completed_at','notifications_completed_at','review_completed_at'],old,new):
+    for field,previous,current in zip(['records_completed_at','notifications_completed_at','review_completed_at','rescheduling_completed_at'],old,new):
         if action=='submission_status':continue
         if current and not previous:setattr(value,field,now_utc())
         elif not current:setattr(value,field,None)
     db.session.add(m.AttendanceEvent(exam_session_id=record.id,source='internal' if internal else 'institution',action=action,
-        payload=json.dumps({'before':old,'after':new}),created_at=now_utc()))
+        payload=json.dumps(dict(before=old,after=new,**(details or {}))),created_at=now_utc()))
 
 
 def batch_presentations(records,today=None):
     """Bounded query batches, including when called by Quality control observers."""
     from collections import defaultdict
     from sqlalchemy.orm import load_only
-    from app.post_attendance import ATTENDANCE_FORMATS, workflow_state
+    from app.post_attendance import ATTENDANCE_FORMATS, workflow_state, workflow_candidate_columns
     from app.routes import LOCAL_TZ,journey_absence_upload_window
     records=[record for record in records if record.format in ATTENDANCE_FORMATS]
     if not records:return {}
@@ -91,7 +100,7 @@ def batch_presentations(records,today=None):
     for item in institutions:by_session[item.exam_session_id].append(item)
     if institutions:
         for item in m.AttendanceModule.query.filter(m.AttendanceModule.institution_id.in_([i.id for i in institutions]),m.AttendanceModule.document_id.isnot(None)).all():by_institution[item.institution_id].add(item.module)
-    for item in m.AbsenceCandidate.query.options(load_only(m.AbsenceCandidate.id,m.AbsenceCandidate.exam_session_id,m.AbsenceCandidate.document_id,m.AbsenceCandidate.review_status,m.AbsenceCandidate.component_reason,m.AbsenceCandidate.it_reason,m.AbsenceCandidate.institution_id,m.AbsenceCandidate.institution_name)).filter(m.AbsenceCandidate.exam_session_id.in_(ids)).all():candidates[item.exam_session_id].append(item)
+    for item in m.AbsenceCandidate.query.options(load_only(*workflow_candidate_columns())).filter(m.AbsenceCandidate.exam_session_id.in_(ids)).all():candidates[item.exam_session_id].append(item)
     result={}
     for record in records:
         cards=[dict(id=str(i.id),main=i.is_main,sent=json.loads(i.notifications or '{}'),modules={'present':bool(by_institution[i.id]&set(record.modules_list()))}) for i in by_session[record.id]]

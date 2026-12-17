@@ -226,7 +226,7 @@ def migrate_attendance_tracking():
     columns={column['name'] for column in inspect(db.engine).get_columns('post_attendance')}
     definitions={'internal_activity':'BOOLEAN NOT NULL DEFAULT FALSE','internal_started_at':'TIMESTAMP',
         'records_completed_at':'TIMESTAMP','notifications_completed_at':'TIMESTAMP','review_completed_at':'TIMESTAMP',
-        'no_documentation_received':'BOOLEAN NOT NULL DEFAULT FALSE'}
+        'no_documentation_received':'BOOLEAN NOT NULL DEFAULT FALSE','rescheduling_completed_at':'TIMESTAMP'}
     for name,definition in definitions.items():
         if name not in columns:db.session.execute(text(f'ALTER TABLE post_attendance ADD COLUMN {name} {definition}'))
     if 'internal_activity' not in columns:
@@ -238,6 +238,22 @@ def migrate_attendance_tracking():
     if 'submission_status' not in columns:
         db.session.execute(text("ALTER TABLE post_attendance ADD COLUMN submission_status VARCHAR(30) NOT NULL DEFAULT ''"))
         db.session.execute(text("UPDATE post_attendance SET submission_status='completed' WHERE internal_activity=TRUE"))
+    db.session.commit()
+
+
+def migrate_absence_rescheduling():
+    """Add manual Sinapsis confirmations without inventing past completion."""
+    from sqlalchemy import inspect
+    definitions={
+        'absence_candidate': {'rescheduling_considerations':"TEXT NOT NULL DEFAULT ''",
+            'sinapsis_updated_at':'TIMESTAMP', 'sinapsis_updated_by':"VARCHAR(250) NOT NULL DEFAULT ''",
+            'sinapsis_fingerprint':"VARCHAR(64) NOT NULL DEFAULT ''"},
+        'post_attendance': {'rescheduling_completed_at':'TIMESTAMP'},
+    }
+    for table, fields in definitions.items():
+        columns={column['name'] for column in inspect(db.engine).get_columns(table)}
+        for name, definition in fields.items():
+            if name not in columns:db.session.execute(text(f'ALTER TABLE {table} ADD COLUMN {name} {definition}'))
     db.session.commit()
 
 

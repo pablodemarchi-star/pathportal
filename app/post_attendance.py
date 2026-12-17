@@ -20,6 +20,32 @@ EXAMS=SPEAKING_EXAMS+['A1- Entry','A1 Access','A1+ Achiever','A2 Preliminary','A
 ONLINE_FORMATS = {'Online', 'Online at exam centre'}
 ATTENDANCE_FORMATS = {'Onsite', *ONLINE_FORMATS}
 PLACEHOLDERS={'next_july_online':'July - Online - Next year','next_novdec_online':'Nov/Dec - Online - Next year','next_novdec_onsite':'Nov/Dec - Onsite - Next year'}
+RESCHEDULING_ACTION='Update absent candidates in Sinapsis and submit relevant considerations for the rescheduled session'
+RESCHEDULING_FIELDS=('number','name','institution_name','exam','absent_modules','rescheduled_for',
+    'requested_rescheduled_for','currency','credit_balance','rescheduling_considerations','review_status')
+
+
+def workflow_candidate_columns():
+    return [getattr(m.AbsenceCandidate,key) for key in dict.fromkeys(('id','exam_session_id','document_id',
+        'component_reason','it_reason','institution_id','sinapsis_updated_at','sinapsis_fingerprint',*RESCHEDULING_FIELDS))]
+
+
+def rescheduling_fingerprint(candidate):
+    values={field:getattr(candidate,field) for field in RESCHEDULING_FIELDS}
+    values['absent_modules']=sorted(json.loads(candidate.absent_modules or '[]'))
+    values['credit_balance']=str(candidate.credit_balance.quantize(Decimal('0.01'))) if candidate.credit_balance is not None else None
+    values['rescheduling_considerations']=(candidate.rescheduling_considerations or '').strip()
+    return hashlib.sha256(json.dumps(values,sort_keys=True,default=str).encode()).hexdigest()
+
+
+def rescheduling_updated(candidate):
+    return bool(candidate.review_status=='Confirmed' and candidate.sinapsis_updated_at
+        and (candidate.rescheduling_considerations or '').strip()
+        and candidate.sinapsis_fingerprint==rescheduling_fingerprint(candidate))
+
+
+def reset_rescheduling(candidate):
+    candidate.sinapsis_updated_at=None;candidate.sinapsis_updated_by='';candidate.sinapsis_fingerprint=''
 
 
 def local_today():
@@ -143,6 +169,7 @@ def candidate_ready(candidate,credit_enabled=None,choices=None):
 
 
 def reset_review(candidate):
+    reset_rescheduling(candidate)
     candidate.review_status='Pending';candidate.approved=False;candidate.decline_reason=''
 
 
@@ -390,6 +417,10 @@ def workflow_state(record,cards=None,candidates=None,window=None,attendance_cont
     notifications_completed=bool(notifications_enabled and all_sent)
     no_documents_enabled=bool(review_allowed and not candidates)
     documentation_completed=bool(value and (results_enabled and value.review_results_notified or no_documents_enabled and value.no_documentation_received))
+    approved=[candidate for candidate in candidates if candidate.review_status=='Confirmed']
+    rescheduling_enabled=bool(documentation_completed and approved)
+    rescheduled=sum(rescheduling_updated(candidate) for candidate in approved)
+    rescheduling_complete=not approved or rescheduling_enabled and rescheduled==len(approved)
     reviewed=sum(candidate.review_status in {'Confirmed','Declined'} for candidate in candidates)
     not_applicable=records_completed and not has_absences
     records_status='locked' if not records_enabled else 'completed' if records_completed else 'in_progress' if value and value.internal_activity else 'ready'
@@ -406,10 +437,14 @@ def workflow_state(record,cards=None,candidates=None,window=None,attendance_cont
     steps={'records':dict(status=records_status,label=labels[records_status],detail='Absence records verified.' if records_completed else 'Complete the records and verify them in Sinapsis.'),
         'notifications':dict(status=notifications_status,label=labels[notifications_status],detail=notification_detail),
         'documentation':dict(status=documentation_status,label=labels[documentation_status],detail=documentation_detail)}
-    progress='Completed' if unblocked and (not_applicable or records_completed and notifications_completed and documentation_completed) else 'In progress' if value and value.internal_activity else 'Not started'
+    rescheduling_status='locked' if not records_enabled else 'not_applicable' if not approved else 'locked' if not rescheduling_enabled else 'completed' if rescheduling_complete else 'in_progress' if rescheduled else 'ready'
+    steps['rescheduling']=dict(status=rescheduling_status,label=labels[rescheduling_status],detail=
+        'No candidates with approved absences.' if not approved else 'Complete all reviews and confirm that institutions have been notified first.' if not rescheduling_enabled else f'Rescheduled on Sinapsis: {rescheduled}/{len(approved)}')
+    progress='Completed' if unblocked and (not_applicable or records_completed and notifications_completed and documentation_completed and rescheduling_complete) else 'In progress' if value and value.internal_activity else 'Not started'
     return dict(notification_institution_ids=[str(card['id']) for card in notification_cards],session_contact_notifications=session_contact_notifications,records_enabled=records_enabled,submission_status=value.submission_status if value else '',notifications_enabled=notifications_enabled,documentation_enabled=documentation_enabled,review_allowed=review_allowed,
         report_review_enabled=report_review_enabled,documentation_accessible=documentation_accessible,
         pending_supervisor_reviews=pending_supervisor_reviews,
+        rescheduling_enabled=rescheduling_enabled,rescheduling_total=len(approved),rescheduling_updated=rescheduled,
         records_complete=records_completed,no_documentation_confirmation_enabled=no_documents_enabled,results_notification_enabled=results_enabled,all_absence_notifications_sent=bool(all_sent),has_absences=has_absences,steps=steps,attendance_progress=progress,
         notifications_sent=notification_sent,notifications_total=notification_total,reviews_completed=reviewed,reviews_total=len(candidates))
 
@@ -454,6 +489,9 @@ def state(record):
             whatsapp_message=candidate_whatsapp_message(candidate,credit_enabled,choices=choices),whatsapp_message_es=candidate_whatsapp_message(candidate,credit_enabled,language='es',choices=choices),currency=candidate.currency if credit_enabled else '',credit_balance=str(candidate.credit_balance) if credit_enabled and candidate.credit_balance is not None else '',credit_applicable=credit_enabled,
             component_reason=candidate.component_reason,it_reason=candidate.it_reason,document=document_data(candidate.document,record),actionable=bool(candidate.review_status=='Confirmed' and ready),
             delete_allowed=bool(local_today()>record.session_date or immediate),delete_version=candidate_delete_version(candidate),
+            rescheduling_considerations=candidate.rescheduling_considerations,sinapsis_updated=rescheduling_updated(candidate),
+            sinapsis_updated_at=candidate.sinapsis_updated_at.isoformat() if candidate.sinapsis_updated_at else None,
+            sinapsis_updated_by=candidate.sinapsis_updated_by,rescheduling_version=candidate_delete_version(candidate),
             edit_allowed=editable,review_allowed=reviewable,fields_complete=complete,confirmation_complete=ready,can_confirm=reviewable and ready,can_decline=reviewable and complete))
     from app.attendance_notifications import decorate_notifications
     concat_ids=monthly_unified_total_session_ids(record)-{record.id}
@@ -481,7 +519,7 @@ def render_index(online=False):
     by_institution={}
     for item in module_rows:by_institution.setdefault(item.institution_id,set()).add(item.module)
     by_session={}
-    for candidate in m.AbsenceCandidate.query.options(load_only(m.AbsenceCandidate.id,m.AbsenceCandidate.exam_session_id,m.AbsenceCandidate.document_id,m.AbsenceCandidate.review_status,m.AbsenceCandidate.component_reason,m.AbsenceCandidate.it_reason,m.AbsenceCandidate.institution_id,m.AbsenceCandidate.institution_name)).filter(m.AbsenceCandidate.exam_session_id.in_(ids)).all() if ids else []:by_session.setdefault(candidate.exam_session_id,[]).append(candidate)
+    for candidate in m.AbsenceCandidate.query.options(load_only(*workflow_candidate_columns())).filter(m.AbsenceCandidate.exam_session_id.in_(ids)).all() if ids else []:by_session.setdefault(candidate.exam_session_id,[]).append(candidate)
     cards_by_session={}
     for item in institutions:cards_by_session.setdefault(item.exam_session_id,[]).append(item)
     progress={}
@@ -536,9 +574,9 @@ def manage(session_id):
     before=workflow_state(record)
     trashed=[]
     try:
-        mutate(record,trashed)
+        details=mutate(record,trashed)
         from app.attendance_tracking import sync_milestones
-        sync_milestones(record,before,True,request.form.get('action',''))
+        sync_milestones(record,before,True,request.form.get('action',''),details=details)
         db.session.commit()
     except (ValueError,drive.DriveStorageError) as error:
         db.session.rollback();restore(trashed)
@@ -582,7 +620,7 @@ def single_file():
 def mutate(record,trashed):
     action=request.form.get('action')
     candidate=None
-    if action in {'candidate','delete_candidate'}:
+    if action in {'candidate','delete_candidate','rescheduling_considerations','sinapsis_reassignment'}:
         candidate=m.AbsenceCandidate.query.filter_by(id=request.form.get('candidate_id',type=int),exam_session_id=record.id).populate_existing().first()
         if not candidate or candidate.exam_session_id!=record.id:abort(404)
     if action=='delete_candidate':
@@ -613,6 +651,33 @@ def mutate(record,trashed):
         touch(record);return
     if not workflow_state(record)['records_enabled'] and not (candidate and immediate_report_review(record,candidate)):
         raise ValueError('Confirm Submissions completed in Sinapsis before editing Attendance.')
+    if action in {'rescheduling_considerations','sinapsis_reassignment'}:
+        if not workflow_state(record)['rescheduling_enabled'] or candidate.review_status!='Confirmed':
+            raise ValueError('Complete all reviews and confirm institution notifications before updating approved absences in Sinapsis.')
+        if request.form.get('revision',type=int)!=control(record).revision or not secrets.compare_digest(
+                request.form.get('candidate_version',''),candidate_delete_version(candidate)):
+            raise ValueError('Attendance or this candidate changed. Reopen Attendance before saving this update.')
+        actor=session.get('user','')
+        if action=='rescheduling_considerations':
+            considerations=request.form.get('value','').strip()
+            if len(considerations)>10000:raise ValueError('Considerations must not exceed 10,000 characters.')
+            previous=candidate.rescheduling_considerations
+            if previous!=considerations:reset_rescheduling(candidate)
+            candidate.rescheduling_considerations=considerations
+            details=dict(considerations_before=previous,considerations_after=considerations)
+        else:
+            selected=request.form.get('value')
+            if selected not in {'0','1'}:raise ValueError('Select a valid Sinapsis reassignment status.')
+            if selected=='1':
+                if not candidate.rescheduling_considerations.strip():raise ValueError('Enter and save Considerations before marking this candidate as updated.')
+                if not candidate_ready(candidate):raise ValueError('Complete the approved candidate details, rescheduling and credit before marking as updated.')
+                candidate.sinapsis_fingerprint=rescheduling_fingerprint(candidate)
+                from app.attendance_tracking import now_utc
+                candidate.sinapsis_updated_at=now_utc();candidate.sinapsis_updated_by=actor
+            else:reset_rescheduling(candidate)
+            details=dict(updated=selected=='1',fingerprint=candidate.sinapsis_fingerprint)
+        touch(record)
+        return dict(candidate_id=candidate.id,actor=actor,**details)
     if action=='add_institution':
         name=request.form.get('name','').strip()
         if not name or len(name)>250:raise ValueError('Enter an institution name (maximum 250 characters).')

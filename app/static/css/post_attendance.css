@@ -155,3 +155,13 @@
 .pa-digitalisation-tag{display:inline-flex;align-items:center;max-width:100%;box-sizing:border-box;margin-top:9px;padding:4px 8px;border:1px solid var(--color-border);border-radius:999px;background:#eef3f5;color:var(--color-primary-dark);font-size:10px;font-weight:600;line-height:1.5}.pa-digitalisation-tag.is-unassigned{background:var(--badge-yellow-bg);color:var(--badge-yellow-text);border-color:#e8d9b4}
 
 .shipment-edit-dialog{box-sizing:border-box;width:min(480px,calc(100vw - 32px));padding:24px;border:1px solid #d9e4ea;border-radius:14px;color:#31576b;box-shadow:0 20px 70px #18384933}.shipment-edit-dialog::backdrop{background:#18384988}.shipment-edit-dialog header{display:flex;align-items:flex-start;justify-content:space-between;gap:14px}.shipment-edit-dialog h3{font-size:17px;margin:0;line-height:1.5}.shipment-edit-dialog p{font-size:12px;line-height:1.7;color:#6d8591}.shipment-edit-dialog label{display:grid;gap:8px;font-size:12px}.shipment-edit-dialog input{box-sizing:border-box;width:100%;padding:10px;border:1px solid #ccdae2;border-radius:7px;font:inherit}.shipment-edit-dialog form>div{display:flex;justify-content:flex-end;gap:8px;margin-top:20px}.shipment-edit-dialog button{width:auto;padding:7px 12px;font-size:12px}.rp-shipped-protection{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:14px;padding:12px 14px;border:1px solid #dbe5eb;border-radius:8px;background:#f3f7f9;color:#66818f;font-size:12px}.rp-shipped-protection button{width:auto;font-size:11px}
+
+.pa-rescheduling-table{width:100%;min-width:1250px;border-collapse:collapse;font-size:13px}
+.pa-rescheduling-table th,.pa-rescheduling-table td{padding:12px;text-align:left;vertical-align:top;border-bottom:1px solid #dce5e9}
+.pa-rescheduling-table th{background:#edf4f5;font-size:12px}
+.pa-rescheduling-table textarea{box-sizing:border-box;width:100%;min-width:220px;resize:vertical;border:1px solid #b8cbd5;border-radius:7px;padding:9px;font:inherit}
+.pa-rescheduling-table small{display:block;margin-top:5px;color:#5c6d76;font-size:11px}
+.pa-sinapsis-confirmed{display:inline-flex;gap:10px;align-items:center;white-space:nowrap;padding:7px 10px;background:#e0f2e9;color:#22634e;border-radius:8px;font-weight:600}
+.pa-sinapsis-confirmed button{font-size:20px;line-height:1;padding:0 4px}
+
+.pa-rescheduling .pa-table-scroll{max-width:100%;overflow-x:auto}

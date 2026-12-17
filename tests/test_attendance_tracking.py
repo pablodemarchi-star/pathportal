@@ -119,7 +119,17 @@ class AttendanceTrackingTest(unittest.TestCase):
         self.assertEqual(state['tracking']['action'],'Notify institutions of absence documentation review results')
         self.assertEqual(state['tracking']['deadlines'][1]['due_at'],original_due)
         self.assertEqual(self.clock_record().reopenings,1)
-        self.raw_action('review_results_notified',value='1');self.assertEqual(self.get()['progress'],'Completed')
+        state=self.raw_action('review_results_notified',value='1').json['state']
+        self.assertEqual(state['progress'],'In progress')
+        self.assertEqual(state['tracking']['action'],attendance.RESCHEDULING_ACTION)
+        candidate=state['candidates'][0]
+        state=self.raw_action('rescheduling_considerations',candidate_id=candidate['id'],value='Transfer the approved absence.',
+            candidate_version=candidate['rescheduling_version'],revision=state['revision']).json['state']
+        candidate=state['candidates'][0]
+        response=self.raw_action('sinapsis_reassignment',candidate_id=candidate['id'],value='1',
+            candidate_version=candidate['rescheduling_version'],revision=state['revision'])
+        self.assertEqual(response.status_code,200,response.json)
+        self.assertEqual(self.get()['progress'],'Completed')
         self.assertEqual(self.clock_record().category,'Completed')
 
     def test_reviews_action_and_quality_control_use_same_contract(self):

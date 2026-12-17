@@ -2,6 +2,31 @@
 
 Internal web dashboard for managing academic staff members.
 
+### Approved absence rescheduling in Attendance
+
+Onsite, Online and Online at exam centre Post controls include **4. Rescheduled
+candidates with approved absences**, below the review-results notification checkbox.
+Only Confirmed candidates appear. Editing unlocks once every documentation review
+is Confirmed/Declined and all institutions have been notified. The table preserves
+candidate, institution, absent modules, destination (including next-year options)
+and applicable credit, with separate mandatory Considerations.
+
+Considerations save when leaving the field. **Mark as updated** records a manual
+Sinapsis reassignment; **Rescheduled on Sinapsis ×** reopens it. Empty or unsaved
+Considerations cannot be confirmed. Changed destination, modules, credit, candidate
+details or Considerations invalidate an earlier confirmation; reopening a review
+also clears it. Earlier workflow gates lock this step without deleting comments.
+Pending confirmations keep Attendance in progress with ADMIN's action; completing
+every approved candidate removes that action. Sessions with only declined cases
+or no absences retain their existing completion rules.
+
+The existing Attendance edit permission, CSRF and session locks apply. Candidate
+versions and Attendance revisions reject stale edits. New actions record the actor,
+changes and timestamps in Attendance history. Additive startup migrations preserve
+existing reviews and credit and leave the new confirmations pending. Post, My actions
+and Quality control share the same completion state; documentation deadlines retain
+their own completion milestone while the Sinapsis handoff is pending.
+
 ### Session reports score summary
 
 Quality control → Session reports ends with a score summary for the displayed

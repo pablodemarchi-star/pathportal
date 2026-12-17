@@ -354,6 +354,8 @@ def create_app():
         migrate_attendance_review_notification()
         from app.schema_migrations import migrate_attendance_tracking
         migrate_attendance_tracking()
+        from app.schema_migrations import migrate_absence_rescheduling
+        migrate_absence_rescheduling()
         from app.schema_migrations import migrate_staff_session_report_attendance
         migrate_staff_session_report_attendance()
         from app.schema_migrations import migrate_staff_report_components
