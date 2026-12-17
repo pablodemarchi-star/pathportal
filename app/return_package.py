@@ -8,11 +8,12 @@ from sqlalchemy import extract
 from app import db, login_required, validate_csrf
 from app.models import ExamSession, ExamSessionSinapsisControl, ExamSessionSinapsisEvent
 from app.return_arrival import group, bounds, payload as arrival_payload
+from app import supervisor_material_return
 
 bp = Blueprint('return_package', __name__)
 LOCATIONS = {'Depot', 'Delivery point'}
 ACTION_DESCRIPTION = 'Confirm return package arrival with Logistics/Management'
-EVENTS = {'return_package_received','return_package_delay','return_estimated_arrival_updated'}
+EVENTS = {'return_package_received','return_package_delay','return_estimated_arrival_updated'} | supervisor_material_return.EVENTS
 
 
 def local_today():
@@ -59,14 +60,17 @@ def presentation(record, today=None, history=True):
     review=review_presentation(record,gate=='UNBLOCKED',bool(has_request_context() and user_can_edit('pre_session_control_tower')))
     from app.models import ReturnSubmittedExam
     submitted_started=any(item.document_id or item.candidates is not None for item in ReturnSubmittedExam.query.filter_by(exam_session_id=record.id).all())
-    completed_sections=sum([bool(submitted['completed']),bool(received and location),bool(review['completed'])])
-    progress='Completed' if completed_sections==3 else 'In progress' if submitted_started or received or review['started'] else 'Not started'
     from app.models import DigitalisationBundleSession,DigitalisationBundle,DigitalisationAddition
     from app.routes import LOCAL_TZ
     from app.attendance_tracking import aware
     membership=db.session.get(DigitalisationBundleSession,record.id)
     bundle=db.session.get(DigitalisationBundle,membership.bundle_id) if membership else None
     due=bundle.shipment_date if bundle and not bundle.deleted else None
+    materials=supervisor_material_return.presentation(members, received, after_exam, due, today,
+        bool(has_request_context() and user_can_edit('pre_session_control_tower')))
+    total_sections=3+int(materials['applicable'])
+    completed_sections=sum([bool(submitted['completed']),bool(received and location),bool(review['completed']),materials['completed']])
+    progress='Completed' if completed_sections==total_sections else 'In progress' if submitted_started or received or review['started'] or materials['started'] else 'Not started'
     review_active=bool(gate=='UNBLOCKED' and not review['completed'])
     review_overdue=bool(review_active and due and today>due)
     finished=max((aware(item.added_at) for item in DigitalisationAddition.query.filter_by(exam_session_id=record.id).all()),default=None) if review['completed'] else None
@@ -85,7 +89,7 @@ def presentation(record, today=None, history=True):
                 ExamSessionSinapsisEvent.event_type.in_(EVENTS)).order_by(ExamSessionSinapsisEvent.created_at.desc(),ExamSessionSinapsisEvent.id.desc()).all()]
     return dict(id=record.id,name=record.exam_session_name,date=formatted(record.session_date),format=record.format,
         bundle_id=bundle.id if bundle and not bundle.deleted else None,bundle_shipped=bool(bundle and not bundle.deleted and bundle.shipped_at),bundle_shipment_iso=due.isoformat() if due else '',
-        progress=progress,completed_sections=completed_sections,total_sections=3,gate=gate,estimated=formatted(estimate),received=formatted(received),received_location=location or '',overdue=overdue,
+        progress=progress,completed_sections=completed_sections,total_sections=total_sections,gate=gate,estimated=formatted(estimate),received=formatted(received),received_location=location or '',overdue=overdue,
         can_edit=bool(has_request_context() and user_can_edit('pre_session_control_tower')),
         can_early=bool(after_exam and estimate and not received),
         can_receive=bool(after_exam and action_due), can_delay=bool(after_exam and action_due),
@@ -94,6 +98,7 @@ def presentation(record, today=None, history=True):
         maximum_delay=formatted(date(min(last_exam.year+1,9999),12,31)) if last_exam else '',
         revision=version(members),history=events,
         package_review=review if history else None,
+        supervisor_materials=materials,
         discrepancy_action=discrepancy_action(record,today),receipt_deadline=receipt_deadline,review_action=review_action,submitted_action=submitted,
         submitted_exams=submitted_presentation(record,today=today) if history else None,
         sessions=[dict(id=item.id,name=item.exam_session_name,date=formatted(item.session_date)) for item,_ in members],
@@ -147,6 +152,23 @@ def manage(session_id):
     g.pop('_return_arrival_rows',None)
     members=group(record)
     state=presentation(record)
+    if request.form.get('action')=='supervisor_material':
+        try:
+            supervisor_material_return.save(members,state['supervisor_materials'],request.form)
+            db.session.commit()
+        except supervisor_material_return.Conflict as error:
+            db.session.rollback()
+            return jsonify(ok=False,error=str(error),conflict=True),409
+        except PermissionError as error:
+            db.session.rollback()
+            return jsonify(ok=False,error=str(error)),403
+        except ValueError as error:
+            db.session.rollback()
+            return jsonify(ok=False,error=str(error)),400
+        except Exception:
+            db.session.rollback();current_app.logger.exception('Supervisor material return update failed')
+            return jsonify(ok=False,error='The material check could not be saved. Please retry.'),500
+        return jsonify(ok=True,state=presentation(record),states=[presentation(item,history=False) for item,_ in group(record)])
     if request.form.get('revision')!=state['revision']:
         return jsonify(ok=False,error='The return details changed. Close and reopen the modal to review the latest information.',conflict=True),409
     today=local_today()

@@ -1560,6 +1560,18 @@ class ExamSessionSinapsisControl(db.Model):
     exam_session = db.relationship("ExamSession", backref=db.backref("sinapsis_control", uselist=False))
 
 
+class SupervisorMaterialReturn(db.Model):
+    """Shared return checks, snapshotted against the shipment they verified."""
+    exam_session_id = db.Column(db.Integer, db.ForeignKey('exam_session.id'), primary_key=True)
+    context_hash = db.Column(db.String(64), nullable=False)
+    context_json = db.Column(db.Text, nullable=False)
+    states_json = db.Column(db.Text, nullable=False, default='{}')
+    revision = db.Column(db.String(32), nullable=False)
+    updated_at = db.Column(db.DateTime(timezone=True), nullable=False, default=lambda: datetime.now(timezone.utc))
+    updated_by = db.Column(db.String(120), nullable=True)
+    exam_session = db.relationship('ExamSession', backref=db.backref('supervisor_material_return', uselist=False, cascade='all, delete-orphan'))
+
+
 class ExamSessionSinapsisChecklistItem(db.Model):
     __table_args__ = (
         db.UniqueConstraint("sinapsis_control_id", "item_key", name="uq_sinapsis_control_item"),
