@@ -1,0 +1,5 @@
+<nav class="qc-tabs" aria-label="Quality control views">
+{% for key,label in [('readiness','Live readiness'),('timing','Process timing'),('reports','Session reports'),('staff_monitoring','Staff monitoring'),('staff_feedback','Staff feedback'),('onsite_overview','Onsite session overview')] %}
+<a href="{{ url_for('quality_control.index',tab=key,session_year=selected_year) }}"{% if tab==key %} aria-current="page"{% endif %}>{{ label }}</a>
+{% endfor %}
+</nav>

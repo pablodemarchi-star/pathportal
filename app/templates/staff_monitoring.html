@@ -1,0 +1,28 @@
+{% extends 'base.html' %}
+{% block title %}Staff monitoring · Quality control{% endblock %}
+{% block content %}
+<link rel="stylesheet" href="{{ url_for('static',filename='css/quality_control.css',v='20261123-card-text-wrap-1') }}">
+<link rel="stylesheet" href="{{ url_for('static',filename='css/staff_monitoring.css',v='20261218-1') }}">
+<div class="qc-page sm-page">
+{% include '_staff_monitoring_mobile_brand.html' %}
+<header class="sm-heading"><div><p class="sm-eyebrow">PATH EXAMINATIONS / QUALITY & DEVELOPMENT</p><h1>Staff monitoring<span class="sm-heading-dot">.</span></h1><p>Recognise strengths. Address gaps. Support better examination delivery.</p></div><div class="sm-period-marker"><span>ASSESSMENT PERIOD</span><strong>{{ period_label }}</strong><small>Active staff · Confirmed past sessions</small></div></header>
+{% include '_quality_navigation.html' %}
+<section class="sm-summary" aria-label="Monitoring summary">
+<div class="sm-stat sm-total"><span>ACTIVE STAFF</span><strong>{{ total }}</strong><small>Examiner · RSG! · Supervisor</small></div>
+{% for key in ['strong','meets','improvement','significant'] %}<div class="sm-stat sm-{{ key }}"><span class="sm-dot"></span><strong>{{ counts[key] }}</strong><small>{{ ratings[key].label }}</small></div>{% endfor %}
+</section>
+<form method="get" class="qc-filters sm-filters"><input type="hidden" name="tab" value="staff_monitoring"><input type="hidden" name="session_year" value="{{ selected_year }}">
+<label>Assessment period<select name="period"><option value="all"{% if period=='all' %} selected{% endif %}>Complete history</option>{% for year in years %}<option value="{{ year }}"{% if period==year|string %} selected{% endif %}>{{ year }}</option>{% endfor %}</select></label>
+<label class="sm-search">Staff member<input type="search" name="q" value="{{ request.args.get('q','') }}" placeholder="Search by name"></label>
+<label>Overall assessment<select name="rating"><option value="">All assessments</option>{% for key,item in ratings.items() %}<option value="{{ key }}"{% if request.args.get('rating')==key %} selected{% endif %}>{{ item.label }}</option>{% endfor %}</select></label><button type="submit" class="qc-button">Apply filters</button></form>
+<div class="sm-table-wrap"><table class="sm-table"><thead><tr><th>Staff member</th><th>Session participation <span>By role and format</span></th><th>Performance & development <span>Evidence-led assessment</span></th></tr></thead><tbody>
+{% for row in rows %}{% set person=row.member %}{% set report=row.current %}
+<tr><td><div class="sm-person"><span class="sm-avatar" aria-hidden="true">{{ person.full_name[:1] }}</span><div><strong>{{ person.full_name }}</strong><small>{{ person.roles_list()|join(' · ') }}</small>{% if person.seniority %}<small><b>Senior staff member</b></small>{% endif %}{% if person.city %}<small>{{ person.city }}</small>{% endif %}</div></div></td>
+<td><div class="sm-participation">{% for role_items in row.generated.participation|groupby('role') %}<div><strong>{{ role_items.grouper }}</strong><p>{% for item in role_items.list %}<span><b>{{ item.count }}</b> {{ item.format }} {{ 'session' if item.count==1 else 'sessions' }}</span>{% endfor %}</p></div>{% else %}<p class="sm-muted">No confirmed past sessions in this period.</p>{% endfor %}</div></td>
+<td><span class="sm-badge sm-{{ report.rating }}">{{ ratings[report.rating].label }}</span><p class="sm-row-summary">{{ report.overview }}</p><div class="sm-coverage"><span>{{ row.generated.coverage.assessed_sessions }} / {{ row.generated.coverage.total_sessions }} sessions individually assessed</span><span>{{ row.generated.coverage.discrepancies }} linked materials findings</span></div>
+<div class="sm-row-footer"><a class="sm-link" href="{{ url_for('quality_control.staff_monitoring_detail',member_id=person.id,period=period) }}">View monitoring report <span aria-hidden="true">↗</span></a><small class="{{ 'sm-warning-text' if row.stale else '' }}">{{ 'New evidence · review required' if row.stale else 'Moderated report saved' if row.review else 'Automatic analysis · not moderated' }}</small></div></td></tr>
+{% else %}<tr><td colspan="3" class="sm-empty">No active staff members match these filters.</td></tr>{% endfor %}
+</tbody></table></div>
+<p class="sm-method-note"><strong>Evidence matters.</strong> Missing evaluations do not imply poor performance. An absence of recorded discrepancies does not establish strong performance. {{ counts['insufficient'] }} staff member(s) currently have insufficient evidence for an overall conclusion.</p>
+</div>
+{% endblock %}

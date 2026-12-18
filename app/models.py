@@ -1117,6 +1117,31 @@ class ExternalInstitutionFeedback(db.Model):
     exam_session = db.relationship("ExamSession", backref=db.backref("external_feedback_responses", cascade="all, delete-orphan"))
 
 
+class StaffMonitoringReview(db.Model):
+    __table_args__ = (db.UniqueConstraint('member_id', 'period', name='uq_staff_monitoring_period'),)
+    id = db.Column(db.Integer, primary_key=True)
+    member_id = db.Column(db.Integer, db.ForeignKey('academic_staff.id'), nullable=False, index=True)
+    period = db.Column(db.Integer, nullable=False)  # 0 = complete history
+    source_signature = db.Column(db.String(64), nullable=False)
+    content_json = db.Column(db.Text, nullable=False)
+    internal_notes = db.Column(db.Text, nullable=False, default='')
+    updated_by = db.Column(db.String(160), nullable=False)
+    updated_at = db.Column(db.DateTime(timezone=True), nullable=False, default=lambda: datetime.now(timezone.utc))
+    revision = db.Column(db.Integer, nullable=False, default=1)
+    __mapper_args__ = {'version_id_col': revision}
+
+
+class StaffMonitoringHistory(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    review_id = db.Column(db.Integer, db.ForeignKey('staff_monitoring_review.id'), nullable=False, index=True)
+    revision = db.Column(db.Integer, nullable=False)
+    content_json = db.Column(db.Text, nullable=False)
+    internal_notes = db.Column(db.Text, nullable=False, default='')
+    source_signature = db.Column(db.String(64), nullable=False)
+    actor = db.Column(db.String(160), nullable=False)
+    created_at = db.Column(db.DateTime(timezone=True), nullable=False, default=lambda: datetime.now(timezone.utc))
+
+
 class StaffExamSessionsShare(db.Model):
     id = db.Column(db.Integer, primary_key=True)
     person_ref = db.Column(db.String(80), nullable=False, unique=True, index=True)

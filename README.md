@@ -42,6 +42,56 @@ Submitted exam-centre and external-institution responses have equal weight;
 unanswered sessions are excluded, and an empty selection shows dashes. Averages
 are calculated from individual ratings before rounding to one decimal place.
 
+### Staff monitoring
+
+Quality control → Staff monitoring lists active Examiners, RSG! members (counted as
+Examiners) and Supervisors. Annual and complete-history scopes count only Confirmed
+assignments on past/current examination dates, once per person and session. Onsite,
+Online and Online at exam centre remain separate; Remote supervisor is identified.
+The existing Quality control view/edit permissions apply to all monitoring routes.
+
+Automatic English analysis uses the recorded individual assessment criteria and
+explicitly staff-linked, nondeleted Onsite package-review discrepancies. Serious
+criteria trigger Significant improvement required; repeated weaknesses in the same
+dimension across distinct sessions do too. Other concerns trigger Improvement
+required. Strong performance requires at least two individually assessed sessions,
+Remarkable overall assessments and no recorded concerns. Missing evidence is never
+scored as positive or negative. Resolution of a materials discrepancy does not erase
+the learning need or assign resolution work to the staff member.
+
+Original report comments and institutional feedback are available only in the
+internal evidence workspace. General Path satisfaction and session-wide issues do
+not automatically rate every assigned staff member. Moderators can add individually
+attributable observations in professional English and edit the overall assessment,
+dimensions, strengths, priorities and development plan. The automatic narrative is
+deterministic and evidence-led; no external AI service receives personnel data.
+
+Moderated versions save separately for each person/period, with an immutable history
+of saved snapshots and optimistic revision checks. Source changes refresh automatic
+analysis and mark a saved version for review without replacing its wording. Open
+reports check for updates every minute; unsaved edits are retained on conflict or
+network failure. PDFs require a current, saved moderated version and contain its
+saved executive brief, dimension ratings, aggregate evidence counts and complete
+participation register in the same PDF. It stays concise but may exceed two pages
+when required to include all sessions with readable type. Evidence counts are
+period-wide; register rows contain only date, session name, format and role. Feedback
+never identifies the session or evaluator behind an observation, whether positive
+or negative. The PDF includes the Path logo, assessment colours, profile photo (or
+initials), name, roles and city. Original quotations, evaluator identities and
+internal notes remain excluded. Moderators edit short, generalised PDF copy
+separately from the detailed internal analysis, with explicit length budgets and
+checks against identifying source labels in feedback text. Existing private cases
+remain fully traceable internally. Profile photos are bounded, metadata-free images
+from public HTTPS URLs; unavailable or restricted photos fall back to initials.
+Senior members receive an editable context recognising their expertise, role-model
+responsibility and the more exacting review expected of a team reference. The flag
+does not itself inflate or lower a rating; changing it requires renewed moderation.
+New tables are created by the
+existing additive startup `db.create_all()` path; existing source records are intact.
+
+Install `requirements-dev.txt` for PDF text extraction checks and run
+`python -m unittest tests.test_staff_monitoring` for the focused regression suite.
+
 ### Onsite session overview
 
 Quality control → Onsite session overview opens a read-only, single-screen annual

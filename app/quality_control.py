@@ -459,8 +459,11 @@ def index():
     if years and year not in years:
         abort(400)
     tab = request.args.get('tab', 'readiness')
-    if tab not in {'readiness','timing','reports','staff_feedback','onsite_overview'}:
+    if tab not in {'readiness','timing','reports','staff_feedback','onsite_overview','staff_monitoring'}:
         abort(400)
+    if tab == 'staff_monitoring':
+        from app.staff_monitoring import render_index
+        return render_index(year, years)
     if tab == 'onsite_overview':
         from app.onsite_overview import render_overview
         return render_overview(year, years)
@@ -516,6 +519,32 @@ def index():
 def session_reports_detail(session_id):
     from app.session_reports import render_detail
     return render_detail(session_id)
+
+
+@quality_bp.route('/quality-control/staff-monitoring/<int:member_id>', methods=['GET', 'POST'])
+@login_required
+def staff_monitoring_detail(member_id):
+    from app.staff_monitoring import detail
+    return detail(member_id)
+
+
+@quality_bp.get('/quality-control/staff-monitoring/<int:member_id>/pdf')
+@login_required
+def staff_monitoring_pdf(member_id):
+    from app.staff_monitoring import download
+    return download(member_id)
+
+
+@quality_bp.get('/quality-control/staff-monitoring/<int:member_id>/status')
+@login_required
+def staff_monitoring_status(member_id):
+    from flask import jsonify
+    from app.staff_monitoring import require_view, member_data, period_arg
+    require_view()
+    data = member_data(member_id, period_arg())
+    response = jsonify(source_signature=data['source_signature'], revision=data['review'].revision if data['review'] else 0)
+    response.headers['Cache-Control'] = 'private, no-store'
+    return response
 
 
 @quality_bp.route('/quality-control/session-reports/<int:session_id>/edit', methods=['GET', 'POST'])
