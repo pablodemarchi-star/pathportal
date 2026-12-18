@@ -5,6 +5,8 @@
   const t=text=>language?language.t(text):text;
   const nav=root.querySelector('[data-dpp-bundles]'),body=root.querySelector('[data-dpp-rows]'),feedback=root.querySelector('[data-dpp-feedback]'),reopen=root.querySelector('[data-dpp-reopen-dialog]');
   let state,selected,pending=0,serial=Promise.resolve(),epoch=0,reading=false,reopenId,extraHelpDialog,bundleOverviewDialog;
+  const targetRow=external?null:new URLSearchParams(window.location.search).get('open_digitalisation_process');
+  let targetFocused=false;
   const busy=new Set(),errors=new Map();
   const make=(tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n;};
   const inform=(text,error=false)=>{feedback.dataset.message=text;feedback.textContent=t(text);feedback.classList.toggle('is-error',error);};
@@ -55,7 +57,7 @@
     if(!state)return;
     if(bundleOverviewDialog?.open){const shipped=bundleOverviewDialog.dataset.shipped==='1',list=shipped?state.bundles:state.upcoming_bundles||[],bundle=list.find(item=>String(item.id)===bundleOverviewDialog.dataset.bundleId);if(bundle){const position=bundleOverviewDialog.scrollTop;bundleOverviewDialog.querySelector('.dpp-overview-body').replaceWith(overviewContent(bundle.overview||{sessions:[],totals:{}},shipped));bundleOverviewDialog.scrollTop=position;}}
     nav.replaceChildren();body.replaceChildren();
-    if(!state.bundles.some(bundle=>bundle.id===selected))selected=state.bundles[0]?.id;
+    if(!state.bundles.some(bundle=>bundle.id===selected))selected=state.bundles.find(bundle=>bundle.rows.some(row=>row.id===targetRow))?.id||state.bundles[0]?.id;
     for(const [shipped,list,title] of [[true,state.bundles,'SHIPPED BUNDLES'],[false,state.upcoming_bundles||[],'BUNDLES TO BE SHIPPED']]){
       if(!list.length)continue;const group=make('div',undefined,'dpp-nav-group'),label=make('p',t(title),'dpp-label'),items=make('div',undefined,'dpp-nav-items');group.append(label,items);
       for(const bundle of list){const card=make('div',undefined,'dpp-bundle-card'+(shipped?'':' is-upcoming')),button=make('button',undefined,'dpp-bundle'+(shipped&&bundle.id===selected?' is-active':''));button.type='button';button.disabled=!shipped;button.setAttribute('aria-pressed',String(shipped&&bundle.id===selected));button.append(make('strong',bundle.code));if(shipped)button.append(badge(bundle.status));button.append(make('small',t('Shipment ')+bundle.shipment_date));if(shipped)button.addEventListener('click',()=>{selected=bundle.id;render();});
@@ -69,6 +71,7 @@
     for(const row of bundle?.rows||[]){
       let resultsCell;
       const tr=make('tr',undefined,row.status==='Completed in Sinapsis'?'is-completed':'');
+      if(row.id===targetRow&&!targetFocused){targetFocused=true;tr.tabIndex=-1;requestAnimationFrame(()=>{tr.scrollIntoView({block:'center'});tr.focus({preventScroll:true});});}
       const cell=(...nodes)=>{const td=make('td');td.dataset.label=['Exam session','Module','Shipped packaged','Submitted exams record','Digitalised exams folder','Marking record','Results record'].map(t)[tr.children.length];td.append(...nodes);tr.append(td);return td;};
       cell(make('strong',row.name),make('small',row.date));cell(make('span',t(row.module),'dpp-module'));
       const packages=cell();for(const file of row.shipped_packages||[]){const link=make('a',file.name,'dpp-submitted');link.href=file.url;link.addEventListener('click',event=>{event.preventDefault();previewPackage(file);});packages.append(link);}
@@ -129,6 +132,7 @@
   }
   const closeReopen=()=>{if(!pending)reopen.close();};reopen.querySelector('[data-dpp-reopen-cancel]').addEventListener('click',closeReopen);reopen.querySelector('[data-dpp-reopen-close]').addEventListener('click',closeReopen);reopen.addEventListener('click',event=>{if(event.target!==reopen)return;const r=reopen.getBoundingClientRect();if(event.clientX<r.left||event.clientX>r.right||event.clientY<r.top||event.clientY>r.bottom)closeReopen();});reopen.addEventListener('cancel',event=>{if(pending)event.preventDefault();});
   reopen.querySelector('[data-dpp-reopen-form]').addEventListener('submit',async event=>{event.preventDefault();if(pending)return;const ok=await enqueue(reopenId,{action:'reopen',external_open:reopen.querySelector('[data-dpp-reopen-external]').checked?'1':'0'});if(ok)reopen.close();});
+  if(targetRow&&opener&&!root.open){root.showModal();load();}
   const refresh=async()=>{if(pending||reading||document.hidden||opener&&!root.open||reopen.open||extraHelpDialog?.open)return;reading=true;const token=epoch;try{const result=await request(root.dataset.api);if(!pending&&epoch===token){state=result.state;render();}}catch(_){ }finally{reading=false;}};
   setInterval(refresh,30000);window.addEventListener('focus',refresh);window.addEventListener('beforeunload',event=>{if(pending){event.preventDefault();event.returnValue='';}});
 })();

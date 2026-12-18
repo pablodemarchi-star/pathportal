@@ -1876,6 +1876,8 @@
           <td>
             {% if action.section=='session_forms' %}
               <a class="contextual-cell-trigger" href="{{ action.url }}"><strong class="my-action-section-label">{{ action.section_label }} ↗</strong><small>Quality control · Session reports</small></a>
+            {% elif action.section=='digitalisation_process' %}
+              <a class="contextual-cell-trigger" href="{{ action.url }}"><strong class="my-action-section-label">Digitalisation process ↗</strong><small>{{ view.marking_module }}</small></a>
             {% elif action.section=='digitalisation_bundling' %}
               <a class="contextual-cell-trigger" href="{{ url_for('staff.pre_session_control_tower',view='post',session_year=view.digitalisation_bundling_year,open_digitalisation='all') }}"><strong class="my-action-section-label">Digitalisation bundling ↗</strong></a>
             {% elif action.section=='digitalisation_shipment' %}

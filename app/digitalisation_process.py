@@ -280,3 +280,22 @@ def update(row_id,token=None):
         if isinstance(error,HTTPException):raise
         current_app.logger.exception('Digitalisation process update failed')
         return jsonify(ok=False,error='The record could not be saved. Your files have been kept; please retry.'),500
+
+
+def marking_action_rows(year):
+    records=(db.session.query(m.DigitalisationProcessRow,m.ExamSession,m.DigitalisationBundle)
+        .join(m.ExamSession,m.ExamSession.id==m.DigitalisationProcessRow.exam_session_id)
+        .join(m.DigitalisationBundle,m.DigitalisationBundle.id==m.DigitalisationProcessRow.bundle_id)
+        .filter(m.DigitalisationProcessRow.marking_status=='Partially completed',
+                m.DigitalisationBundle.year==year,m.DigitalisationBundle.deleted.is_(False),
+                m.DigitalisationBundle.shipped_at.isnot(None)).all())
+    rows=[]
+    for row,record,bundle in records:
+        action=dict(description='Proceed with open-ended task marking',department='MANAGEMENT',
+                    overdue=False,risk=False,preserve_period=False)
+        rows.append(dict(id='digitalisation_marking:'+row.id,session=record,sessions=[record],
+            view={'session':record,'marking_module':json.loads(row.snapshot)['module']},
+            section='digitalisation_process',section_label='Digitalisation process',actions=[action],
+            url=url_for('staff.pre_session_control_tower',view='post',session_year=year,
+                        open_digitalisation_process=row.id),**action))
+    return rows

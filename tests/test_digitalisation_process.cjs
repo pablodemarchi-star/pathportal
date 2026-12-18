@@ -38,7 +38,7 @@ const fetch=async(url,options={})=>{
  return{ok:true,json:async()=>({ok:true,state:structuredClone(server)})};
 };
 const popupHost=new Node();
-vm.runInNewContext(fs.readFileSync('app/static/js/digitalisation_process.js','utf8'),{document:{body:popupHost,hidden:false,querySelector:s=>s==='[data-digital-process]'?root:opener,createElement:tag=>new Node(tag)},window:{addEventListener:(n,fn)=>events[n]=fn},navigator:{clipboard:{writeText:async text=>copied=text}},crypto:{randomUUID:()=>String(Math.random())},fetch,FormData,confirm:message=>{confirmations.push(message);return confirmation;},setInterval:fn=>intervals.push(fn),encodeURIComponent});
+vm.runInNewContext(fs.readFileSync('app/static/js/digitalisation_process.js','utf8'),{document:{body:popupHost,hidden:false,querySelector:s=>s==='[data-digital-process]'?root:opener,createElement:tag=>new Node(tag)},URLSearchParams,window:{location:{search:''},addEventListener:(n,fn)=>events[n]=fn},navigator:{clipboard:{writeText:async text=>copied=text}},crypto:{randomUUID:()=>String(Math.random())},fetch,FormData,confirm:message=>{confirmations.push(message);return confirmation;},setInterval:fn=>intervals.push(fn),encodeURIComponent});
 const settle=()=>new Promise(resolve=>setImmediate(resolve));const body=root.querySelector('[data-dpp-rows]');
 const row=id=>body.children[server.bundles[0].rows.findIndex(row=>row.id===id)];
 const input=(id,kind)=>row(id).walk().find(node=>node.tag==='input'&&node.attrs['aria-label']?.startsWith(kind));

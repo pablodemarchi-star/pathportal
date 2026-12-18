@@ -45,6 +45,27 @@ class DigitalisationStatusesTest(unittest.TestCase):
         self.assertEqual(self.row()['status'],'Pending')
         self.assertFalse(self.row()['can_complete'])
 
+    def test_partial_marking_actions_are_per_record_and_management_only(self):
+        from app.routes import department_my_actions
+        from unittest.mock import patch
+        self.prepare();self.ship()
+        records=m.DigitalisationProcessRow.query.filter_by(bundle_id=self.bundle_id).all()
+        self.assertGreaterEqual(len(records),2)
+        for row in records:row.marking_status='Partially completed'
+        db.session.commit()
+        def actions(department):
+            with self.client.application.test_request_context(), patch('app.routes.current_action_department',return_value=department):
+                return department_my_actions([],[],None,{},year=2026)
+        rows=[row for row in actions('MANAGEMENT') if row['section']=='digitalisation_process']
+        self.assertEqual(len(rows),len(records))
+        self.assertEqual(len({row['id'] for row in rows}),len(records))
+        for row in rows:
+            self.assertEqual(row['description'],'Proceed with open-ended task marking')
+            self.assertIn('open_digitalisation_process=',row['url'])
+        self.assertFalse(any(row['section']=='digitalisation_process' for row in actions('ADMIN')))
+        records[0].marking_status='Completed';db.session.commit()
+        self.assertEqual(len([row for row in actions('MANAGEMENT') if row['section']=='digitalisation_process']),len(records)-1)
+
     def test_criteria_required_for_shipping_and_fillable_after_shipping(self):
         self.prepare();bundle=db.session.get(m.DigitalisationBundle,self.bundle_id)
         bundle.exam_set_number='';bundle.marking_criteria_l='';bundle.marking_criteria_rw='';db.session.commit()
