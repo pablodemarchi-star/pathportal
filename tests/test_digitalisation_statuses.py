@@ -45,6 +45,28 @@ class DigitalisationStatusesTest(unittest.TestCase):
         self.assertEqual(self.row()['status'],'Pending')
         self.assertFalse(self.row()['can_complete'])
 
+    def test_marking_file_verification_is_shared_reversible_and_independent(self):
+        self.prepare();self.ship();self.upload_record('marking');self.upload_record('results')
+        self.action('marking_status',marking_status='Partially completed')
+        before=self.row();file=before['marking'][0]
+        self.assertFalse(file['verified'])
+        public,url=self.public()
+        result=self.action('marking_file_verify',client=public,url=url,file_id=file['id'],verified='1')
+        self.assertEqual(result.status_code,200,result.json)
+        after=self.row()
+        self.assertTrue(after['marking'][0]['verified'])
+        for field in ['status','marking_status','can_complete','extra_help_pending']:
+            self.assertEqual(before[field],after[field])
+        self.assertEqual(self.action('marking_file_verify',file_id=after['results'][0]['id'],verified='1').status_code,400)
+        self.assertEqual(self.action('marking_file_verify',file_id=file['id'],verified='invalid').status_code,400)
+        other=self.row(1)
+        self.assertEqual(self.action('marking_file_verify',index=1,file_id=file['id'],verified='1').status_code,400)
+        self.assertEqual(self.action('marking_file_verify',file_id=file['id'],verified='0').status_code,200)
+        self.assertFalse(self.row(0,public,url)['marking'][0]['verified'])
+        self.action('marking_file_verify',file_id=file['id'],verified='1')
+        self.assertEqual(self.action('replace',kind='marking',file_id=file['id'],confirmed='1',documents=(self.workbook(),'replacement.xlsx')).status_code,200)
+        self.assertFalse(self.row()['marking'][0]['verified'])
+
     def test_partial_marking_actions_are_per_record_and_management_only(self):
         from app.routes import department_my_actions
         from unittest.mock import patch
@@ -333,7 +355,8 @@ class DigitalisationStatusesTest(unittest.TestCase):
     def test_existing_database_migration_preserves_completed_rows(self):
         from sqlalchemy import text
         from app.schema_migrations import migrate_final_checks_workflow
-        self.prepare();self.ship()
+        self.prepare();self.ship();self.upload_record('marking')
+        db.session.execute(text('ALTER TABLE digitalisation_process_file DROP COLUMN verified'))
         db.session.execute(text("UPDATE digitalisation_process_row SET status='Completed'"))
         db.session.commit()
         db.session.execute(text('ALTER TABLE digitalisation_process_row DROP COLUMN marking_status'))
@@ -342,6 +365,7 @@ class DigitalisationStatusesTest(unittest.TestCase):
             db.session.execute(text('ALTER TABLE digitalisation_bundle DROP COLUMN '+field))
         db.session.commit()
         migrate_final_checks_workflow();db.session.expire_all()
+        self.assertFalse(m.DigitalisationProcessFile.query.one().verified)
         self.assertTrue(all(row.marking_status=='Completed' and row.extra_help=='[]' for row in m.DigitalisationProcessRow.query.all()))
         self.assertEqual(db.session.get(m.DigitalisationBundle,self.bundle_id).exam_set_number,'')
         self.assertEqual(db.session.get(m.DigitalisationBundle,self.bundle_id).pen_marking_criteria_l,'')

@@ -85,6 +85,7 @@
 
         for(const file of row[kind]){
           const line=make('div',undefined,'dpp-file');const link=make('a',file.name);link.href=file.url;link.target='_blank';link.rel='noopener noreferrer';line.append(link);
+          if(kind==='marking'){const verify=make('button','✓','dpp-file-action dpp-file-verify'+(file.verified?' is-verified':''));verify.type='button';verify.disabled=!row.can_edit||busy.has(row.id);verify.setAttribute('aria-label',t(file.verified?'Mark as unverified':'Mark as verified')+' — '+file.name);verify.setAttribute('aria-pressed',String(!!file.verified));verify.title=t(file.verified?'Verified':'Not verified');verify.addEventListener('click',()=>enqueue(row.id,{action:'marking_file_verify',file_id:file.id,verified:file.verified?'0':'1'}));line.append(verify);}
           if(row.can_edit){
             const replace=make('button',t('↻'),'dpp-file-action');replace.type='button';replace.disabled=busy.has(row.id);replace.setAttribute('aria-label',t('Replace')+' '+file.name);
             const picker=make('input');picker.type='file';picker.accept='.xlsx,.xls';picker.hidden=true;picker.addEventListener('change',()=>{const files=[...picker.files];if(files.length&&confirm(t('Replace')+' '+file.name+t('? The previous file will be moved to the Drive trash.')))upload(row,kind,files,'replace',file.id);});replace.addEventListener('click',()=>picker.click());line.append(replace,picker);

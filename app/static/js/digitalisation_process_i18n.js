@@ -28,6 +28,8 @@
     'Reconfirm Extra help deletion.':'Confirmá la eliminación del registro de ayuda adicional.','Reconfirm returning Extra help to pending review.':'Confirmá que el registro de ayuda adicional vuelva a pendiente de revisión.',
     'Select a valid Extra help review status.':'Seleccioná un estado de revisión válido para la ayuda adicional.',
 
+    'Mark as verified':'Marcar como verificado','Mark as unverified':'Marcar como no verificado','Verified':'Verificado','Not verified':'Sin verificar',
+    'This Marking record does not belong to this row.':'Este registro de corrección no pertenece a esta fila.','Select a valid verification status.':'Seleccioná un estado de verificación válido.',
     'Marking status':'Estado de corrección','Results status':'Estado de resultados','In progress':'En curso','Partially completed':'Parcialmente completado',
     'marking criteria set':'criterios de corrección','Sinapsis access details':'Datos de acceso a Sinapsis','Sinapsis access details for markers':'Datos de acceso a Sinapsis para correctores',
     'Use the following credentials to ':'Utilizá las siguientes credenciales para ','access Sinapsis':'acceder a Sinapsis',' and upload marks for the different modules of an exam session:':' y cargar las notas de los distintos módulos de una sesión de examen:',

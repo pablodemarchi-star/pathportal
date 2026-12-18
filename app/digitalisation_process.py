@@ -45,7 +45,7 @@ def create_rows(bundle):
             db.session.add(m.DigitalisationProcessRow(id=str(uuid.uuid4()),bundle_id=bundle.id,exam_session_id=record.id,module_group=key,snapshot=json.dumps(snapshot)))
 
 
-def file_data(item):return dict(id=item.id,name=item.document.filename,url=f'https://drive.google.com/file/d/{item.document_id}/view')
+def file_data(item):return dict(id=item.id,verified=bool(item.verified),name=item.document.filename,url=f'https://drive.google.com/file/d/{item.document_id}/view')
 
 
 def extra_help_module(row):
@@ -211,6 +211,13 @@ def update(row_id,token=None):
             if value in {'Partially completed','Completed'} and not current['marking']:raise ValueError('Upload at least one Marking record first.')
             if value!=row.marking_status:row.status='Pending'
             row.marking_status=value
+        elif action=='marking_file_verify':
+            item=m.DigitalisationProcessFile.query.filter_by(id=request.form.get('file_id'),row_id=row.id,kind='marking').first()
+            if item is None:raise ValueError('This Marking record does not belong to this row.')
+            value=request.form.get('verified')
+            if value not in {'0','1'}:raise ValueError('Select a valid verification status.')
+            item.verified=value=='1'
+            payload.update(file_id=item.id,verified=item.verified)
         elif action=='results_pending':row.status='Pending'
         elif action in {'complete','complete_in_sinapsis'}:
             if current['extra_help_pending'] or row.marking_status!='Completed' or not current['marking'] or not current['results']:raise ValueError('Complete Marking status and upload at least one Results record before completing this row.')

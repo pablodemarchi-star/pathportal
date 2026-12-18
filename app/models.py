@@ -3463,6 +3463,7 @@ class DigitalisationProcessRow(db.Model):
 
 
 class DigitalisationProcessFile(db.Model):
+    verified = db.Column(db.Boolean, nullable=False, default=False, server_default=db.false())
     id = db.Column(db.String(36), primary_key=True)
     row_id = db.Column(db.String(36), db.ForeignKey('digitalisation_process_row.id'), nullable=False, index=True)
     kind = db.Column(db.String(20), nullable=False)
