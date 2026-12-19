@@ -559,6 +559,13 @@ def render_index(online=False):
     return response
 
 
+@attendance_bp.get('/pre-session-control-tower/post/attendance/rescheduling-summary')
+@login_required
+def rescheduling_summary():
+    from app.attendance_rescheduling_summary import response
+    return response()
+
+
 @attendance_bp.route('/pre-session-control-tower/post/sessions/<int:session_id>/attendance',methods=['GET','POST'])
 @login_required
 def manage(session_id):

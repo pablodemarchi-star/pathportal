@@ -32,6 +32,33 @@ existing reviews and credit and leave the new confirmations pending. Post, My ac
 and Quality control share the same completion state; documentation deadlines retain
 their own completion milestone while the Sinapsis handoff is pending.
 
+### Consolidated approved rescheduling counts
+
+Each Attendance block in Post controls, and the Attendance column heading, includes
+a detail icon for global rescheduling quantities. The same read-only modal appears
+in Onsite and Online towers (including Online at exam centre). It combines all origin
+years and formats, independently of the page's year and search filters, and includes
+only `review_status == Confirmed`; Sinapsis reassignment may still be pending.
+
+Each destination has a matrix of exam levels and absent skills/modules, a unique
+candidate total per level, module totals and a final unique total for that destination.
+Repeated source reports for the same candidate number merge their modules; numbers
+retain leading zeros. A person in several modules/levels is counted once in a
+destination's unique total, so level/module cells need not add up to that figure.
+The response contains quantities and destination metadata, never candidate names,
+numbers, documents or review notes.
+
+Exact destinations group by session ID. Next-July and next-November/December options
+group by period, format and the origin session's year plus one, with the exact date
+marked pending. They remain separate from dated destinations until explicitly
+reassigned. Missing/deleted destinations or incomplete level/module data stay visible
+with descriptive labels rather than silently dropping Confirmed records. With no
+Confirmed candidates, the icon opens an explicit empty state.
+
+The GET-only endpoint uses existing tower view permissions, two narrow batch SELECTs,
+no Attendance controls/events mutations and private/no-store responses. Counts reload
+on open, manual refresh and every 30 seconds while the modal is visible.
+
 ### Session reports score summary
 
 Quality control → Session reports ends with a score summary for the displayed

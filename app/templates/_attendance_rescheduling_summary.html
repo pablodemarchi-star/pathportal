@@ -1,0 +1,8 @@
+<dialog class="pa-dialog pa-rescheduling-summary-dialog" data-rescheduling-summary data-url="{{ url_for('attendance.rescheduling_summary') }}" aria-labelledby="rescheduling-summary-title">
+  <header class="pa-header"><div><p class="eyebrow">ATTENDANCE / CONSOLIDATED COUNTS</p><h2 id="rescheduling-summary-title">Approved rescheduled candidates</h2><p>All origin sessions, years and formats · Confirmed justifications only</p></div><button type="button" class="icon-button" data-rescheduling-summary-close aria-label="Close consolidated rescheduling counts">×</button></header>
+  <div class="pa-rescheduling-summary-toolbar"><p>Independent of the year and search filters in Post controls. Includes Confirmed candidates whose Sinapsis reassignment is still pending.</p><button type="button" class="secondary-button" data-rescheduling-summary-refresh>Refresh counts</button></div>
+  <p class="pa-rescheduling-summary-status" role="status" aria-live="polite" data-rescheduling-summary-status></p>
+  <div class="pa-body" data-rescheduling-summary-body></div>
+  <footer class="pa-rescheduling-summary-note">Totals count unique candidate numbers within each destination. A candidate may appear in more than one level or module; these columns should not be added to calculate unique candidates. Periods without an exact date are shown separately as “Date to be confirmed”.</footer>
+</dialog>
+<script src="{{ url_for('static',filename='js/attendance_rescheduling_summary.js',v='20261219-1') }}" defer></script>
