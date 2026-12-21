@@ -225,3 +225,27 @@ class SupervisorMaterialReturnTest(unittest.TestCase):
         self.control.note = 'An unrelated admin note'
         db.session.commit()
         self.assertTrue(self.state()['supervisor_materials']['completed'])
+
+
+    def test_my_actions_tracks_logistics_verification_and_admin_missing_materials(self):
+        user=m.User(full_name='QA Logistics',email='materials-logistics@example.com',department='Logistics',
+                    is_superadmin=True,is_active=True,password_hash='test')
+        db.session.add(user);db.session.commit()
+        with self.client.session_transaction() as state:
+            state.update(user=user.full_name,user_id=user.id,user_email=user.email,user_department=user.department)
+        endpoint='/my-actions?session_year=2026&actions_section=supervisor_materials'
+        self.assertNotIn(VERIFY_ACTION,self.client.get(endpoint).get_data(as_text=True))
+        self.receive()
+        response=self.client.get(endpoint)
+        self.assertEqual(response.status_code,200)
+        self.assertIn(VERIFY_ACTION,response.get_data(as_text=True))
+        self.assertIn('open_return_package=',response.get_data(as_text=True))
+        self.assertEqual(self.save(value='not_received').status_code,200)
+        user.department='Admin';db.session.commit()
+        response=self.client.get(endpoint)
+        self.assertEqual(response.status_code,200)
+        self.assertIn(ISSUE_ACTION,response.get_data(as_text=True))
+        self.set_all()
+        self.assertNotIn(ISSUE_ACTION,self.client.get(endpoint).get_data(as_text=True))
+        user.department='Logistics';db.session.commit()
+        self.assertNotIn(VERIFY_ACTION,self.client.get(endpoint).get_data(as_text=True))

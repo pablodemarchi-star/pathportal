@@ -4,15 +4,21 @@
   const slots=['attendance','receipt','submitted','materials','materials_issue','review','discrepancy'];
   const selectors={'attendance':'[data-post-action]','receipt':'[data-return-package-action]','submitted':'[data-submitted-exams-action]','materials':'[data-supervisor-materials-action]','materials_issue':'[data-supervisor-materials-issue]','review':'[data-package-review-action]','discrepancy':'[data-package-discrepancy-action]'};
   const align=row=>{
-    for(const slot of slots){
-      const department=row.querySelector(`[data-department-slot="${slot}"]`);
-      const description=row.querySelector(`[data-action-slot="${slot}"]`);
-      if(department&&description&&!description.hidden){
-        department.style.minHeight='';description.style.minHeight='';
-        const height=Math.ceil(Math.max(description.getBoundingClientRect().height,department.getBoundingClientRect().height));
-        department.style.minHeight=description.style.minHeight=`${height}px`;
-      }
-    }
+    if(!row)return;
+    const descriptions=row.querySelector('[data-post-actions]');
+    const stack=row.querySelector('.pa-department-stack');
+    if(!descriptions||!stack)return;
+    const pairs=slots.map(slot=>({department:row.querySelector(`[data-department-slot="${slot}"]`),description:row.querySelector(`[data-action-slot="${slot}"]`)}))
+      .filter(pair=>pair.department&&pair.description&&!pair.description.hidden);
+    // First make room for each chip, then use the actual positions of the descriptions.
+    pairs.forEach(({department,description})=>{department.style.minHeight='';description.style.minHeight='';});
+    pairs.forEach(({department,description})=>{
+      const height=Math.ceil(Math.max(description.getBoundingClientRect().height,department.getBoundingClientRect().height));
+      department.style.minHeight=description.style.minHeight=`${height}px`;
+    });
+    const bounds=descriptions.getBoundingClientRect();
+    pairs.forEach(({department,description})=>{department.style.top=`${description.getBoundingClientRect().top-bounds.top}px`;});
+    stack.style.height=`${Math.ceil(bounds.height)}px`;
   };
   window.syncPostActionDepartments=row=>{
     const cell=row.querySelector('[data-post-department]');
@@ -36,6 +42,6 @@
   document.querySelectorAll('[data-post-row]').forEach(row=>{
     window.syncPostActionDepartments(row);
     const descriptions=row.querySelector('[data-post-actions]');
-    if(descriptions)resize?.observe(descriptions);
+    if(descriptions){resize?.observe(descriptions);descriptions.querySelectorAll('[data-action-slot]').forEach(slot=>resize?.observe(slot));}
   });
 })();

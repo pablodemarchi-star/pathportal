@@ -185,3 +185,7 @@
 @media(max-width:650px){.pa-rescheduling-table tr{grid-template-columns:minmax(0,1fr)}}
 
 .pa-window-heading{display:flex;flex-direction:column;align-items:flex-end;gap:5px}.pa-window-action{display:block;width:auto;margin:0;padding:0;border:0;background:transparent;color:#1769aa;font-size:11px;font-weight:400;text-decoration:underline;cursor:pointer}.pa-window-action:disabled{opacity:.5;cursor:wait}.pa-window-audit{max-width:290px;font-size:10px;font-weight:400;color:#6b7f89;line-height:1.5;text-align:right}
+
+/* Place each department at its description's measured position, including wrapped text. */
+.pa-table .pa-department-stack{display:block;position:relative}
+.pa-table [data-department-slot]{position:absolute;left:0;right:0;box-sizing:border-box}

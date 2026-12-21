@@ -267,3 +267,27 @@ class AttendanceTrackingTest(unittest.TestCase):
         public_only.internal_activity=True;public_only.internal_started_at=self.now;db.session.commit()
         migrate_attendance_tracking();self.assertTrue(db.session.get(m.PostAttendance,source_id).internal_activity)
         self.assertIsNotNone(db.session.get(m.PostAttendance,source_id).internal_started_at)
+
+
+    def test_online_admin_post_actions_appear_in_my_actions_and_link_to_online_tower(self):
+        from urllib.parse import urlparse, parse_qs
+        from html.parser import HTMLParser
+        class Links(HTMLParser):
+            def __init__(self):
+                super().__init__(); self.urls=[]
+            def handle_starttag(self, tag, attrs):
+                if tag=='a':
+                    href=dict(attrs).get('href','')
+                    if 'open_attendance=' in href:self.urls.append(href)
+        for format_name in ['Online','Online at exam centre']:
+            self.record.format=format_name
+            db.session.commit()
+            response=self.client.get('/my-actions?session_year=2026&actions_section=attendance')
+            self.assertEqual(response.status_code,200)
+            self.assertIn(self.get()['tracking']['action'],response.get_data(as_text=True))
+            links=Links();links.feed(response.get_data(as_text=True))
+            target=next(href for href in links.urls if parse_qs(urlparse(href).query).get('open_attendance')==[str(self.record.id)])
+            self.assertEqual(urlparse(target).path,'/pre-online-session-control-tower')
+            post=self.client.get(target)
+            self.assertEqual(post.status_code,200)
+            self.assertIn(b'data-open-session="'+str(self.record.id).encode()+b'"',post.data)

@@ -13900,7 +13900,7 @@ def visible_department_chip_action_rows(bundle_views, pending_shipment_bundle, s
 
 
 MY_ACTION_SECTIONS = {"shipments": "Shipment", "schedule": "Schedule", "staffing": "Staffing",
-                      "packages": "Package", "logistics": "Logistics", "exam_records": "Exam records", "finance": "Finance", "sinapsis": "Final checks", "attendance":"Attendance", "session_forms":"Session reports and feedback", "return_package":"Return package", "submitted_exams":"Submitted exam records", "package_review":"Package review and processing", "package_discrepancy":"Package discrepancies", "digitalisation_shipment":"Digitalisation bundling", "digitalisation_bundling":"Digitalisation bundling", "digitalisation_process":"Digitalisation process"}
+                      "packages": "Package", "logistics": "Logistics", "exam_records": "Exam records", "finance": "Finance", "sinapsis": "Final checks", "attendance":"Attendance", "session_forms":"Session reports and feedback", "return_package":"Return package", "submitted_exams":"Submitted exam records", "supervisor_materials":"Supervisor material return", "package_review":"Package review and processing", "package_discrepancy":"Package discrepancies", "digitalisation_shipment":"Digitalisation bundling", "digitalisation_bundling":"Digitalisation bundling", "digitalisation_process":"Digitalisation process"}
 
 
 def online_tower_action_items(view, records=None):
@@ -13986,7 +13986,8 @@ def department_my_actions(schedule_views, bundle_views, pending_bundle, staffing
 
     if department=='ADMIN':
         from app.attendance_tracking import batch_presentations
-        eligible=[view['session'] for view in schedule_views if view['session'].format=='Onsite' and view['session'].session_date<=(today or datetime.now(LOCAL_TZ).date())]
+        from app.post_attendance import ATTENDANCE_FORMATS
+        eligible=[view['session'] for view in schedule_views if view['session'].format in ATTENDANCE_FORMATS and view['session'].session_date<=(today or datetime.now(LOCAL_TZ).date())]
         for sid,attendance in batch_presentations(eligible,today=today).items():
             tracking=attendance['tracking']
             if tracking['department']=='ADMIN' and sid in views:
@@ -13994,7 +13995,13 @@ def department_my_actions(schedule_views, bundle_views, pending_bundle, staffing
                 add(views[sid],{'department':'ADMIN','description':tracking['action'],'overdue':tracking['overdue']},'attendance')
         from app.return_package import presentation as return_presentation
         for record in eligible:
+            if record.format != 'Onsite':
+                continue
             state=return_presentation(record,today=today,history=False)
+            materials=state['supervisor_materials']['issue_action']
+            if materials['active']:
+                views[record.id]['return_package']=state
+                add(views[record.id],materials,'supervisor_materials')
             discrepancy=state['discrepancy_action']
             if discrepancy['active']:
                 views[record.id]['return_package']=state
@@ -14027,6 +14034,10 @@ def department_my_actions(schedule_views, bundle_views, pending_bundle, staffing
             record=view['session']
             if record.format!='Onsite' or not record.session_date or record.session_date>(today or datetime.now(LOCAL_TZ).date()):continue
             state=return_presentation(record,today=today,history=False)
+            materials=state['supervisor_materials']['verify_action']
+            if materials['active']:
+                view['return_package']=state
+                add(view,materials,'supervisor_materials')
             task=state['review_action']
             if task['active']:
                 view['return_package']=state
@@ -19662,7 +19673,7 @@ def pre_session_control_tower(_count_only=False):
         department_actions_query=department_actions_query,
         department_actions_overdue=department_actions_overdue,
         department_actions_section=department_actions_section,
-        department_actions_sections=[(key, MY_ACTION_SECTIONS[key]) for key in ("schedule", "staffing", "packages", "shipments", "logistics", "finance", "exam_records", "sinapsis", "attendance", "session_forms", "return_package", "submitted_exams", "package_review", "package_discrepancy", "digitalisation_shipment", "digitalisation_bundling", "digitalisation_process")],
+        department_actions_sections=[(key, MY_ACTION_SECTIONS[key]) for key in ("schedule", "staffing", "packages", "shipments", "logistics", "finance", "exam_records", "sinapsis", "attendance", "session_forms", "return_package", "submitted_exams", "supervisor_materials", "package_review", "package_discrepancy", "digitalisation_shipment", "digitalisation_bundling", "digitalisation_process")],
         department_actions_sort=department_actions_sort,
         department_actions_order=department_actions_order,
         department_actions_count=department_my_actions_count(department_all_rows) if is_my_actions_page else None,
