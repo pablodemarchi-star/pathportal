@@ -137,7 +137,11 @@ def portal_state(ref, year, include_form=False):
     person = person_for(ref)
     rows = assignments(ref, year)
     current = now_local()
-    last = max((record.session_date for _, _, record in rows), default=None)
+    from app.senior_feedback import is_senior
+    senior = is_senior(person)
+    invoice_last = max((record.session_date for _, _, record in rows), default=None)
+    last = max((record.session_date for _, _, record in rows
+                if not senior or record.format in {'Onsite', 'Online at exam centre'}), default=None)
     opens = datetime.combine(last, time(17), tzinfo=LOCAL_TZ) if last else None
     deadline = submission_deadline(year)
     exception = deadline_exception_for(ref, year)
@@ -147,21 +151,22 @@ def portal_state(ref, year, include_form=False):
     profile_allowed = invoice_profile_allowed(person)
     available = within_window and profile_allowed
     receipt = receipt_for(ref, year)
-    required = eligible(person) and bool(rows)
+    required = (senior or eligible(person)) and bool(rows)
     complete = bool(receipt and receipt.completed)
     if not profile_allowed:
         timing_reason = 'Invoice uploads are not available for profiles with only the Intern role.'
     elif not opens:
-        timing_reason = 'No active exam session assignments are recorded for this year.'
+        timing_reason = ('No active Onsite or Online at exam centre assignments are recorded for this year.' if senior else 'No active exam session assignments are recorded for this year.')
     elif current < opens:
-        timing_reason = f'Available from {opens:%d/%m/%Y} at 17:00 (GMT-3), after your last assigned exam session.'
+        timing_reason = f'Available from {opens:%d/%m/%Y} at 17:00 (GMT-3), after your last assigned {"Onsite or Online at exam centre session" if senior else "exam session"}.'
     elif expired and not exception_enabled:
         timing_reason = f'The submission deadline was {deadline:%d/%m/%Y} at 10:00 am (GMT-3). Staff feedback and invoice uploads are closed. Please contact Path Examinations if you need a deadline exception.'
     elif not deadline:
         timing_reason = 'The invoice submission deadline has not been configured.'
     else:
         timing_reason = ''
-    result = dict(required=required, completed=complete, revision=receipt.revision if receipt else 0,
+    invoice_timing_ready = bool(invoice_last and current >= datetime.combine(invoice_last, time(17), tzinfo=LOCAL_TZ))
+    result = dict(senior=senior, required=required, completed=complete, revision=receipt.revision if receipt else 0,
                   invoice_profile_allowed=profile_allowed, available=available,
                   opens_at=opens.isoformat() if opens else None, reason=timing_reason,
                   submission_deadline=deadline.isoformat() if deadline else None,
@@ -169,8 +174,14 @@ def portal_state(ref, year, include_form=False):
                   deadline_expired=expired, deadline_exception=exception_enabled,
                   exception_revision=exception.revision if exception else 0,
                   exception_actor=exception.updated_by if exception else '',
-                  invoice_allowed=available and (not required or complete),
-                  invoice_reason=timing_reason or ('Complete Staff feedback before uploading your invoice.' if required and not complete else ''))
+                  invoice_allowed=available and invoice_timing_ready and (not required or complete),
+                  invoice_reason=timing_reason or ('Invoice uploads open after your last assigned exam session at 17:00 (GMT-3).' if not invoice_timing_ready else '') or ('Complete Staff feedback before uploading your invoice.' if required and not complete else ''))
+    if include_form and required and not complete and senior:
+        from app.senior_feedback import questionnaire as senior_questionnaire, draft_for
+        result['groups'] = senior_questionnaire()
+        draft = draft_for(ref, year)
+        result['values'] = json.loads(draft.answers_json) if draft else {}
+        return result
     if include_form and required and not complete:
         result['groups'] = questionnaire(person, rows, year, current.date())
         result['values'] = {}
@@ -239,6 +250,9 @@ def feedback(token, year):
     if not state['available']:
         db.session.rollback(); return jsonify(ok=False, error=state['reason']), 403
     person = person_for(share.person_ref)
+    if state['senior']:
+        from app.senior_feedback import save
+        return save(share.person_ref, year, row, person)
     groups = questionnaire(person, assignments(share.person_ref, year), year, now_local().date())
     try:
         incoming = json.loads(request.form.get('answers', '{}'))
@@ -285,12 +299,14 @@ def render_admin(year, years):
     if query: rows = [row for row in rows if query in row['name'].casefold()]
     if status in {'pending', 'completed'}: rows = [row for row in rows if row['required'] and row['completed'] == (status == 'completed')]
     responses = m.StaffFeedbackResponse.query.filter_by(year=year).order_by(m.StaffFeedbackResponse.submitted_on.desc(), m.StaffFeedbackResponse.id).all()
+    drafts = [item for item in responses if json.loads(item.answers_json).get('_senior_draft')]
+    responses = [item for item in responses if not json.loads(item.answers_json).get('_senior_draft')]
     versions = {}
     for ref in {item.person_ref for item in responses if item.person_ref}:
         history = sorted((item for item in responses if item.person_ref == ref),
                          key=lambda item: json.loads(item.answers_json).get('_revision', 0))
         versions.update({item.id: index for index, item in enumerate(history, 1)})
-    response = current_app.make_response(render_template('staff_feedback_admin.html', rows=rows, responses=responses, versions=versions,
+    response = current_app.make_response(render_template('staff_feedback_admin.html', rows=rows, responses=responses, drafts=drafts, versions=versions,
         selected_year=year, years=years, can_edit=user_can_edit('quality_control'),
         deadline=submission_deadline(year), csrf_token=session.setdefault('csrf_token', secrets.token_urlsafe(32))))
     response.headers['Cache-Control'] = 'private, no-store'
@@ -355,5 +371,22 @@ def response_detail(response_id):
     item = db.get_or_404(m.StaffFeedbackResponse, response_id)
     response = current_app.make_response(render_template('_staff_feedback_response.html', item=item,
         groups=json.loads(item.questionnaire_json), answers=json.loads(item.answers_json)))
+    response.headers['Cache-Control'] = 'private, no-store'
+    return response
+
+
+@bp.get('/my-exam-sessions/<token>/senior-feedback/<int:year>')
+def senior_form(token, year):
+    from app.senior_feedback import INTRO as senior_intro
+    share = m.StaffExamSessionsShare.query.filter_by(token=token).first_or_404()
+    state = portal_state(share.person_ref, year, include_form=True)
+    if not state['senior'] or not state['required']: abort(404)
+    if state['completed'] or not state['available']:
+        return redirect(url_for('staff.staff_exam_sessions', token=token, session_year=year))
+    response = current_app.make_response(render_template('senior_feedback_form.html',
+        state=state, intro=senior_intro, person=person_for(share.person_ref), year=year,
+        exit_url=url_for('staff.staff_exam_sessions', token=token, session_year=year),
+        api=url_for('staff_feedback.feedback', token=token, year=year),
+        csrf_token=session.setdefault('csrf_token', secrets.token_urlsafe(32))))
     response.headers['Cache-Control'] = 'private, no-store'
     return response

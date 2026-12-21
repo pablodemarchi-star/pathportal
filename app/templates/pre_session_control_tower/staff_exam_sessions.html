@@ -130,8 +130,8 @@
         <h3 id="invoice-information-title">Invoicing instructions</h3>
         {% if staff_feedback.required %}
         <div class="sf-invoice-feedback" data-staff-feedback data-api="{{ url_for('staff_feedback.feedback',token=share_token,year=selected_session_year) }}" data-csrf="{{ invoice_csrf }}" data-year="{{ selected_session_year }}">
-          <div class="sf-invoice-actions"><button type="button" class="secondary-button" data-feedback-open{% if staff_feedback.completed or not staff_feedback.available %} disabled{% endif %} aria-haspopup="dialog" aria-controls="staff-feedback-dialog">Staff feedback</button><span class="sf-chip {{ 'is-completed' if staff_feedback.completed else 'is-pending' }}" data-feedback-chip>{{ 'Completed' if staff_feedback.completed else 'Pending' }}</span></div>
-          <p class="sf-help" data-feedback-context>{{ 'Thank you for sharing your experience.' if staff_feedback.completed else staff_feedback.reason if not staff_feedback.available else 'Share your experience before uploading your invoice. Estimated completion time: 4–5 minutes.' }}</p>
+          <div class="sf-invoice-actions">{% if staff_feedback.senior and staff_feedback.available and not staff_feedback.completed %}<a class="secondary-button" href="{{ url_for('staff_feedback.senior_form',token=share_token,year=selected_session_year) }}">Staff feedback</a>{% else %}<button type="button" class="secondary-button" data-feedback-open{% if staff_feedback.completed or not staff_feedback.available %} disabled{% endif %} aria-haspopup="dialog" aria-controls="staff-feedback-dialog">Staff feedback</button>{% endif %}<span class="sf-chip {{ 'is-completed' if staff_feedback.completed else 'is-pending' }}" data-feedback-chip>{{ 'Completed' if staff_feedback.completed else 'Pending' }}</span></div>
+          <p class="sf-help" data-feedback-context>{{ 'Thank you for sharing your experience.' if staff_feedback.completed else staff_feedback.reason if not staff_feedback.available else 'Share your Senior experience before uploading your invoice. You can save and return later.' if staff_feedback.senior else 'Share your experience before uploading your invoice. Estimated completion time: 4–5 minutes.' }}</p>
         </div>
         {% endif %}
         <p>Please issue <strong>one consolidated invoice</strong> once all your exam sessions have been completed.</p>
@@ -175,7 +175,7 @@
     </section>
     {% endif %}
     {% include 'pre_session_control_tower/_staff_reimbursements.html' %}
-    {% if staff_feedback.required %}{% include 'pre_session_control_tower/_staff_feedback.html' %}{% endif %}
+    {% if staff_feedback.required and not staff_feedback.senior %}{% include 'pre_session_control_tower/_staff_feedback.html' %}{% endif %}
     {% for exam_session in exam_sessions %}
       {% include 'pre_session_control_tower/_staff_session_detail.html' %}
     {% endfor %}

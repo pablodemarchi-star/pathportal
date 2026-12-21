@@ -16,7 +16,7 @@
     <thead><tr><th>Staff member</th><th>Feedback</th><th>Availability</th><th>Deadline exception</th><th>Feedback action</th></tr></thead>
     <tbody>{% for row in rows %}
       <tr>
-        <td><strong>{{ row.name }}</strong><small>{{ row.roles }}</small></td>
+        <td><strong>{{ row.name }}</strong><small>{{ row.roles }}{% if row.senior %} · SENIOR{% endif %}</small></td>
         <td><span class="sf-chip {{ 'is-neutral' if not row.required else 'is-completed' if row.completed else 'is-pending' }}">{{ 'Not applicable' if not row.required else 'Completed' if row.completed else 'Pending' }}</span></td>
         <td>{{ 'Available' if row.available else row.reason }}</td>
         <td>
@@ -41,8 +41,9 @@
     {% else %}<tr><td colspan="5">No staff members match these filters.</td></tr>{% endfor %}</tbody>
   </table>
 </section>
+<section class="sf-admin-card"><h2>Senior drafts · {{ drafts|length }}</h2><p class="sf-help">These answers reflect the latest Save for later. They have not been submitted.</p><table class="sf-admin-table"><thead><tr><th>Staff member</th><th>Last saved</th><th>Draft</th></tr></thead><tbody>{% for item in drafts %}<tr><td>{{ item.profile_name }}</td><td>{{ item.submitted_on.strftime('%d/%m/%Y') }}</td><td><button type="button" class="qc-button" data-feedback-response="{{ url_for('staff_feedback.response_detail',response_id=item.id) }}">View draft</button></td></tr>{% else %}<tr><td colspan="3">No saved Senior drafts.</td></tr>{% endfor %}</tbody></table></section>
 <section class="sf-admin-card"><h2>Submitted responses · {{ responses|length }}</h2><p class="sf-help">All submissions are retained. Anonymous responses have no link to a staff profile; reopening one starts an empty form. Identified feedback is prefilled with the person's latest identified submission.</p><table class="sf-admin-table"><thead><tr><th>Respondent</th><th>Submitted</th><th>Response history</th></tr></thead><tbody>{% for item in responses %}<tr><td><strong>{{ item.profile_name if item.person_ref else 'Anonymous' }}</strong>{% if item.person_ref and item.entered_name != item.profile_name %}<small>Name entered: {{ item.entered_name }}</small>{% endif %}</td><td>{{ item.submitted_on.strftime('%d/%m/%Y') }}{% if item.person_ref %}<small>Submission {{ versions[item.id] }}</small>{% endif %}</td><td><button type="button" class="qc-button" data-feedback-response="{{ url_for('staff_feedback.response_detail',response_id=item.id) }}">View response</button></td></tr>{% else %}<tr><td colspan="3">No feedback has been submitted for this year.</td></tr>{% endfor %}</tbody></table></section>
-<dialog class="sf-dialog sf-admin-dialog" data-feedback-admin-dialog aria-labelledby="sf-admin-response-title"><header class="sf-dialog-header"><div><span class="sf-eyebrow">STAFF FEEDBACK</span><h2 id="sf-admin-response-title">Submitted response</h2></div><button type="button" class="sf-close" data-feedback-admin-close aria-label="Close">×</button></header><div class="sf-survey-body" data-feedback-admin-body></div></dialog>
+<dialog class="sf-dialog sf-admin-dialog" data-feedback-admin-dialog aria-labelledby="sf-admin-response-title"><header class="sf-dialog-header"><div><span class="sf-eyebrow">STAFF FEEDBACK</span><h2 id="sf-admin-response-title">Staff feedback response</h2></div><button type="button" class="sf-close" data-feedback-admin-close aria-label="Close">×</button></header><div class="sf-survey-body" data-feedback-admin-body></div></dialog>
 </div>
 <script src="{{ url_for('static',filename='js/staff_feedback_admin.js',v='20261215-deadline') }}" defer></script>
 {% endblock %}

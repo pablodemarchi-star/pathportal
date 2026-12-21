@@ -1,0 +1,9 @@
+[data-senior-feedback] .tf-field{display:grid;gap:10px;padding:22px 0;border-bottom:1px solid var(--tf-line)}
+[data-senior-feedback] .tf-field>label{font-size:14px;font-weight:650;line-height:1.7;color:var(--tf-ink)}
+[data-senior-feedback] .tf-field small{font-weight:400;color:var(--tf-muted)}
+[data-senior-feedback] .tf-field textarea,[data-senior-feedback] .tf-field select{width:100%;padding:12px;border:1px solid var(--tf-line);border-radius:9px;font:inherit;line-height:1.6;background:white;color:var(--tf-ink)}
+[data-senior-feedback] .tf-field textarea{min-height:130px;resize:vertical}
+[data-senior-feedback] .tf-field select{max-width:320px}
+[data-senior-feedback] [hidden]{display:none!important}
+[data-senior-feedback] .tf-steps button[aria-current=step]{background:#e7f4f5;border-color:var(--tf-teal)}
+[data-senior-feedback] .tf-field :is(textarea,select):focus-visible{outline:2px solid var(--tf-teal);outline-offset:3px}
