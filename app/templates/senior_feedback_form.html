@@ -2,7 +2,8 @@
 {% block title %}Senior feedback · {{ year }}{% endblock %}
 {% block content %}
 <link rel="stylesheet" href="{{ url_for('static',filename='css/team_feedback.css',v='20261221-1') }}">
-<link rel="stylesheet" href="{{ url_for('static',filename='css/senior_feedback.css',v='20261221-1') }}">
+<link rel="stylesheet" href="{{ url_for('static',filename='css/staff_feedback.css',v='20261215-identity-gate') }}">
+<link rel="stylesheet" href="{{ url_for('static',filename='css/senior_feedback.css',v='20261221-3') }}">
 <div class="tf-page" data-senior-feedback>
   <a class="tf-back" href="{{ exit_url }}">← Your exam sessions</a>
   <header class="tf-heading"><div><p class="tf-eyebrow">PATH EXAMINATIONS / SENIOR FEEDBACK</p><h1>Year-end feedback<span>.</span></h1><p>{{ person.full_name }} / {{ year }}</p></div><span class="tf-chip">SENIOR · {{ 'Draft saved' if state['values'] else 'Not submitted' }}</span></header>
@@ -13,7 +14,28 @@
   <div class="tf-workspace"><aside class="tf-sidebar"><div class="tf-progress-card"><span class="tf-eyebrow">YOUR REFLECTION</span><strong data-progress-label></strong><progress max="100" value="0" data-progress aria-label="Questions answered"></progress><small>All questions are optional. Complete sections in any order.</small></div><nav class="tf-steps" aria-label="Feedback sections">{% for group in state.groups %}<button type="button" data-section-nav="{{ loop.index0 }}"><span class="tf-step-number">{{ group.number }}</span><span>{{ group.title }}<small data-section-status="{{ loop.index0 }}">Not answered</small></span></button>{% endfor %}</nav></aside>
   <div class="tf-form-main">
   {% for group in state.groups %}<section class="tf-card tf-section" data-section="{{ loop.index0 }}" {% if not loop.first %}hidden{% endif %}><header><p class="tf-eyebrow">SECTION {{ group.number }} / {{ state.groups|length }}</p><h2 tabindex="-1">{{ group.title }}</h2><p class="tf-description">{{ group.description }}</p>{% if group.hint %}<details class="tf-guidance"><summary>Points to consider</summary><p>{{ group.hint }}</p></details>{% endif %}</header>
-  {% for question in group.questions %}<div class="tf-field"><label for="senior-{{ question.key }}">{{ question.number }}. {{ question.text }} <small>(optional)</small></label>{% if question.kind=='scale' %}<select id="senior-{{ question.key }}" name="{{ question.key }}" data-kind="scale"><option value="">Not answered</option>{% for score in range(1,11) %}<option value="{{ score }}" {% if state['values'].get(question.key)==score %}selected{% endif %}>{{ score }}{% if score==1 %} · {{ question.low }}{% elif score==10 %} · {{ question.high }}{% endif %}</option>{% endfor %}</select><p class="tf-description">1 · {{ question.low }} / 10 · {{ question.high }}</p>{% else %}<textarea id="senior-{{ question.key }}" name="{{ question.key }}" rows="5" maxlength="5000">{{ state['values'].get(question.key,'') }}</textarea>{% endif %}</div>{% endfor %}</section>{% endfor %}
+  {% if group.number == 1 %}
+  <p class="tf-description">Evidence by role · All fields are optional.</p>
+  <div class="senior-evidence-wrap" role="region" aria-label="Year in review evidence by role" tabindex="0"><table class="senior-evidence-table">
+    <thead><tr><th scope="col">Reflection</th><th scope="col">Examiner evidence</th><th scope="col">Supervisor evidence</th></tr></thead>
+    <tbody>{% for key, title in [('strength', 'A strength to maintain'), ('improvement', 'Improvement observed this year'), ('difficulty', 'The difficulty with the greatest impact')] %}
+      <tr><th scope="row" id="evidence-{{ key }}">{{ title }}</th>{% for role in ['examiner', 'supervisor'] %}{% set field_key = key ~ '_' ~ role %}{% set number = loop.index + (0 if key == 'strength' else 2 if key == 'improvement' else 4) %}
+        <td><div class="tf-field"><label for="senior-{{ field_key }}">1.{{ number }} <span class="senior-visually-hidden">{{ title }} · {{ role|capitalize }} evidence (optional)</span></label><textarea id="senior-{{ field_key }}" name="{{ field_key }}" rows="5" maxlength="5000">{{ state['values'].get(field_key,'') }}</textarea></div></td>
+      {% endfor %}</tr>
+    {% endfor %}</tbody>
+  </table></div>
+  {% endif %}
+  {% for question in group.questions if group.number != 1 or question.kind == 'scale' %}<div class="tf-field">
+    {% if question.kind=='scale' %}
+    <fieldset class="sf-question">
+      <legend>{{ question.number }}. {{ question.text }} <small>(optional)</small></legend>
+      <input type="hidden" name="{{ question.key }}" data-kind="scale" value="{{ state['values'].get(question.key,'') }}">
+      <div class="sf-ratings">{% for score in range(1,11) %}<label><input type="radio" name="{{ question.key }}-rating" value="{{ score }}" data-rating="{{ question.key }}" {% if state['values'].get(question.key)==score %}checked{% endif %} aria-label="{{ score }}{% if score==1 %} · {{ question.low }}{% elif score==10 %} · {{ question.high }}{% endif %}"><span>{{ score }}</span></label>{% endfor %}</div>
+      <div class="sf-scale-labels"><span>1 · {{ question.low }}</span><span>10 · {{ question.high }}</span></div>
+      <button type="button" class="senior-clear-rating" data-clear-rating="{{ question.key }}">Clear rating</button>
+    </fieldset>
+    {% else %}<label for="senior-{{ question.key }}">{{ question.number }}. {{ question.text }} <small>(optional)</small></label><textarea id="senior-{{ question.key }}" name="{{ question.key }}" rows="5" maxlength="5000">{{ state['values'].get(question.key,'') }}</textarea>{% endif %}
+  </div>{% endfor %}</section>{% endfor %}
   </div></div>
   <footer class="tf-save-bar"><div><span class="tf-save-indicator" data-save-state role="status">{{ 'Your saved draft has been loaded.' if state['values'] else 'No changes saved yet.' }}</span><small>Cancel discards changes since your last save.</small></div><div class="tf-save-actions"><button type="button" class="tf-button tf-quiet" data-cancel>Cancel</button><button type="button" class="tf-button tf-secondary" data-save>Save for later</button><button type="submit" class="tf-button">Submit</button></div></footer>
   </form>
@@ -21,5 +43,5 @@
   <noscript><p>Please enable JavaScript to complete and save this form.</p></noscript>
 </div>
 <script type="application/json" id="senior-config">{{ {'api':api,'csrf':csrf_token,'revision':state.revision,'exit':exit_url}|tojson }}</script>
-<script src="{{ url_for('static',filename='js/senior_feedback.js',v='20261221-1') }}" defer></script>
+<script src="{{ url_for('static',filename='js/senior_feedback.js',v='20261221-2') }}" defer></script>
 {% endblock %}

@@ -7,3 +7,17 @@
 [data-senior-feedback] [hidden]{display:none!important}
 [data-senior-feedback] .tf-steps button[aria-current=step]{background:#e7f4f5;border-color:var(--tf-teal)}
 [data-senior-feedback] .tf-field :is(textarea,select):focus-visible{outline:2px solid var(--tf-teal);outline-offset:3px}
+
+[data-senior-feedback] .sf-question{margin:0}
+[data-senior-feedback] .senior-clear-rating{width:auto;justify-self:start;margin:12px 0 0;padding:4px 0;border:0;background:transparent;color:var(--tf-muted);font:inherit;font-size:12px;text-decoration:underline;cursor:pointer}
+
+[data-senior-feedback] .senior-evidence-wrap{overflow-x:auto;margin:18px 0;border:1px solid var(--tf-line);border-radius:10px}
+[data-senior-feedback] .senior-evidence-table{width:100%;min-width:540px;table-layout:fixed;border-collapse:collapse;font-size:13px}
+[data-senior-feedback] .senior-evidence-table th,[data-senior-feedback] .senior-evidence-table td{position:static;padding:14px;white-space:normal;overflow-wrap:anywhere;border-bottom:1px solid var(--tf-line);vertical-align:top;text-align:left}
+[data-senior-feedback] .senior-evidence-table thead th{background:#edf5f8;color:var(--tf-ink);font-size:12px}
+[data-senior-feedback] .senior-evidence-table th:first-child{width:24%}
+[data-senior-feedback] .senior-evidence-table tbody th{font-weight:600;line-height:1.7;background:#f8fbfc}
+[data-senior-feedback] .senior-evidence-table .tf-field{padding:0;border:0;gap:5px}
+[data-senior-feedback] .senior-evidence-table .tf-field>label{font-size:11px;color:var(--tf-muted)}
+[data-senior-feedback] .senior-evidence-table tr:last-child>*{border-bottom:0}
+[data-senior-feedback] .senior-visually-hidden{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;border:0}

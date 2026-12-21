@@ -2,7 +2,7 @@
   const form = document.querySelector('[data-senior-form]');
   if (!form) return;
   const config = JSON.parse(document.getElementById('senior-config').textContent);
-  const fields = [...form.querySelectorAll('textarea[name], select[name]')];
+  const fields = [...form.querySelectorAll('textarea[name], input[data-kind="scale"]')];
   const sections = [...form.querySelectorAll('[data-section]')];
   const nav = [...form.querySelectorAll('[data-section-nav]')];
   const error = document.querySelector('[data-error]');
@@ -15,7 +15,7 @@
     form.querySelector('[data-progress-label]').textContent = `${count} of ${fields.length} questions answered`;
     form.querySelector('[data-progress]').value = count / fields.length * 100;
     sections.forEach((section, index) => {
-      const inputs = [...section.querySelectorAll('[name]')];
+      const inputs = [...section.querySelectorAll('textarea[name], input[data-kind="scale"]')];
       form.querySelector(`[data-section-status="${index}"]`).textContent = `${inputs.filter(answered).length} / ${inputs.length} answered`;
     });
   }
@@ -24,7 +24,18 @@
     nav.forEach((item, n) => item.setAttribute('aria-current', n === index ? 'step' : 'false'));
     sections[index].querySelector('h2').focus();
   }));
-  form.addEventListener('input', () => { status.textContent = 'Unsaved changes'; progress(); });
+  const changed = () => { status.textContent = 'Unsaved changes'; progress(); };
+  form.querySelectorAll('[data-rating]').forEach(radio => radio.addEventListener('input', () => {
+    fields.find(field => field.name === radio.dataset.rating).value = radio.value;
+  }));
+  form.querySelectorAll('[data-clear-rating]').forEach(button => button.addEventListener('click', () => {
+    fields.find(field => field.name === button.dataset.clearRating).value = '';
+    form.querySelectorAll('[data-rating]').forEach(radio => {
+      if (radio.dataset.rating === button.dataset.clearRating) radio.checked = false;
+    });
+    changed();
+  }));
+  form.addEventListener('input', changed);
   form.querySelector('[data-cancel]').addEventListener('click', () => { if (!busy) window.location.assign(config.exit); });
   async function send(action, confirmed = false) {
     if (busy) return;

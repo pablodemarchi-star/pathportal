@@ -55,6 +55,8 @@ class SeniorFeedbackTest(unittest.TestCase):
         page = self.portal.get(f'/my-exam-sessions/{self.share.token}/senior-feedback/2026')
         self.assertEqual(page.status_code,200)
         self.assertIn(b'Save for later',page.data)
+        self.assertIn(b'class="sf-ratings"', page.data)
+        self.assertNotIn(b'<select', page.data)
         self.assertEqual(m.StaffFeedbackResponse.query.count(),0)
         result = self.send({'additional_comments':'A saved observation','overall_period':8})
         self.assertEqual(result.status_code,200)
@@ -68,6 +70,8 @@ class SeniorFeedbackTest(unittest.TestCase):
         self.assertIn(b'A saved observation',detail.data)
         state = self.portal.get(f'/my-exam-sessions/{self.share.token}/staff-feedback/2026').json['state']
         self.assertEqual(state['values']['additional_comments'],'A saved observation')
+        restored = self.portal.get(f'/my-exam-sessions/{self.share.token}/senior-feedback/2026')
+        self.assertIn(b'value="8" data-rating="overall_period" checked', restored.data)
         self.assertEqual(self.send({'additional_comments':'stale'},revision=0).status_code,409)
         result = self.send({'additional_comments':'Final observation'},action='submit')
         self.assertEqual(result.status_code,400)
