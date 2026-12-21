@@ -18,6 +18,8 @@ def questionnaire():
         number = len(groups) + 1
         questions = []
         for index, (key, text, kind, low, high) in enumerate(fields, 1):
+            if number == 1:
+                index = (index + 1) // 2 if index <= 6 else index - 3
             questions.append(dict(key=key, text=text, kind=kind, low=low, high=high,
                                   optional=True, number=f"{number}.{index}"))
         groups.append(dict(number=number, title=title, description=prompt, hint=hint, questions=questions))
