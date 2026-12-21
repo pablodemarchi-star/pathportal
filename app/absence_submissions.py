@@ -136,7 +136,8 @@ def public_submit(token,session_id):
     if request.method=='GET':return jsonify(ok=True,entries=submission_list(record),window=journey_absence_upload_window(record),folder_configured=bool(folder_id(record)))
     if not validate_csrf():return jsonify(ok=False,error=text['csrf']),400
     lock_session(record)
-    if journey_absence_upload_window(record)['state']!='open':return jsonify(ok=False,error=text['closed']),403
+    window=journey_absence_upload_window(record)
+    if window['state']!='open':return jsonify(ok=False,error=text['closed'],window=window),403
     trashed=[]
     try:
         duplicate=store_candidate(record,text,trashed)

@@ -19,6 +19,8 @@ class PostAttendanceTest(unittest.TestCase):
         self.context=self.app.app_context();self.context.push();db.drop_all();db.create_all()
         self.today=date(2026,11,18)
         self.clock=patch('app.post_attendance.local_today',return_value=self.today);self.clock.start()
+        absence_clock=patch('app.absence_submissions.local_today',return_value=self.today)
+        absence_clock.start();self.addCleanup(absence_clock.stop)
         from app.routes import journey_absence_upload_window
         self.window_clock=patch('app.routes.journey_absence_upload_window',side_effect=lambda record,now=None:journey_absence_upload_window(record,now=now or datetime(2026,11,18,12,tzinfo=timezone.utc)))
         self.window_clock.start()

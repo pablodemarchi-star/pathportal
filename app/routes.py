@@ -14774,7 +14774,8 @@ def journey_absence_upload_window(session_record, now=None):
     now = now.replace(tzinfo=LOCAL_TZ) if now.tzinfo is None else now.astimezone(LOCAL_TZ)
     starts_at = datetime.combine(session_record.session_date, time.min).replace(tzinfo=LOCAL_TZ)
     expires_at = argentina_add_business_hours(starts_at, 72)
-    state = "pending" if now < starts_at else "expired" if now >= expires_at else "open"
+    from app.absence_window import apply as apply_absence_window
+    state, expires_at = apply_absence_window(session_record, now, starts_at, expires_at)
     return {
         "state": state,
         "starts_at": starts_at.isoformat(),

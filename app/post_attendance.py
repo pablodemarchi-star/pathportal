@@ -455,7 +455,8 @@ def attendance_presentation(record,flow,value,window,**kwargs):
 
 
 def state(record):
-    from app.routes import journey_absence_upload_window,monthly_unified_total_session_ids,user_can_edit
+    from app.routes import journey_absence_upload_window,monthly_unified_total_session_ids,user_can_edit,current_user_is_superadmin
+    from app.absence_window import internal_state as absence_window_state
     value=control(record)
     institutions=m.AttendanceInstitution.query.filter_by(exam_session_id=record.id).order_by(m.AttendanceInstitution.is_main.desc(),m.AttendanceInstitution.id).all()
     module_rows=m.AttendanceModule.query.options(joinedload(m.AttendanceModule.document)).filter(m.AttendanceModule.institution_id.in_([item.id for item in institutions])).all() if institutions else []
@@ -500,7 +501,8 @@ def state(record):
     return dict(id=record.id,name=record.exam_session_name,date=record.session_date.strftime('%d/%m/%Y'),format=record.format,
         enabled=local_today()>record.session_date,**flow,progress=flow['attendance_progress'],revision=value.revision if value else 0,
         verified=bool(value and value.verified),review_results_notified=bool(value and value.review_results_notified and flow['results_notification_enabled']),modules=modules(record),institutions=cards,candidates=candidate_rows,contacts=contacts(record),
-        window=window,
+        window=window, absence_window_control=absence_window_state(record),
+        can_manage_absence_window=current_user_is_superadmin(),
         documentation_url=record.absence_documentation_folder_url or '',reschedule_options=options,reschedule_default=default,currencies=CURRENCIES,exams=EXAMS,exam_module_options={exam:exam_modules(exam) for exam in EXAMS},internal_reschedule_options=internal_options,credit_exempt_options=[item['value'] for item in internal_options if item['value']==str(last_id)],concatenated=concatenated,
         tracking=attendance_presentation(record,flow,value,window),
         no_documentation_received=bool(value and value.no_documentation_received),can_edit=user_can_edit('pre_session_control_tower'))
@@ -881,3 +883,18 @@ def delete_session_data(session_id):
     for ident in documents:
         document=db.session.get(m.AttendanceDocument,ident)
         if document:db.session.delete(document)
+
+
+@attendance_bp.post('/pre-session-control-tower/post/sessions/<int:session_id>/attendance/window')
+@login_required
+def manage_absence_window(session_id):
+    from app.routes import current_user_is_superadmin, require_menu_view
+    require_menu_view('pre_session_control_tower')
+    if not current_user_is_superadmin(): abort(403)
+    if not validate_csrf(): return jsonify(ok=False, error='Security token expired. Reload the page.'), 400
+    record = db.session.get(m.ExamSession, session_id)
+    if not record or record.format not in ATTENDANCE_FORMATS or not record.session_date: abort(404)
+    from app.absence_window import update
+    result = update(record)
+    if result is not None: return result
+    return jsonify(ok=True, state=state(record))
