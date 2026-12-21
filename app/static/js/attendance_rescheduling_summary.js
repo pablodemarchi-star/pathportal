@@ -12,6 +12,33 @@
   };
   const moduleLabel = value => ({'Listening and speaking':'Listening and Speaking','Reading and writing':'Reading and Writing'}[value] || value);
   let busy = false, opener;
+  const downloadPdf = async (group, button, row) => {
+    if (button.disabled) return;
+    button.disabled = true; button.textContent = 'Preparing PDF…';
+    try {
+      const response = await fetch(group.pdf_url, {method:'GET', credentials:'same-origin', cache:'no-store', headers:{Accept:'application/pdf'}});
+      if (response.redirected) throw new Error('Your session has expired. Sign in again to download.');
+      if (!response.ok) {
+        const result = await response.json();
+        if (response.status === 409) {
+          group.pdf_available = false;
+          row.append(make('p', result.error, 'pa-rescheduling-download-blocked'));
+        }
+        throw new Error(result.error || 'The PDF could not be downloaded. Refresh the counts and retry.');
+      }
+      const blob = await response.blob();
+      const objectUrl = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = objectUrl; link.download = group.name + '-considerations.pdf';
+      document.body.append(link); link.click(); link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
+    } catch (error) {
+      status.textContent = error.message || 'The PDF could not be downloaded. Please retry.';
+      status.classList.add('is-error');
+    } finally {
+      button.disabled = !group.pdf_available; button.textContent = 'Download PDF';
+    }
+  };
   const render = result => {
     body.replaceChildren();
     if (!result.groups.length) {
@@ -54,6 +81,26 @@
       foot.append(totals); table.append(foot); scroll.append(table);
       section.append(heading, scroll); body.append(section);
     }
+    const downloads = make('section', undefined, 'pa-rescheduling-downloads');
+    downloads.append(make('h3', 'Candidate considerations · PDF downloads'));
+    downloads.append(make('p', 'One compact A4 portrait PDF per rescheduling destination, covering all origin sessions.'));
+    for (const group of result.groups) {
+      const row = make('div', undefined, 'pa-rescheduling-download');
+      const identity = make('div');
+      identity.append(make('strong', group.name), make('small', group.format));
+      const button = make('button', 'Download PDF', 'secondary-button'); button.type = 'button';
+      button.disabled = !group.pdf_available;
+      button.setAttribute('aria-label', 'Download considerations PDF for ' + group.name + ' · ' + group.format);
+      button.addEventListener('click', () => downloadPdf(group, button, row));
+      row.append(identity, button);
+      if (!group.pdf_available) {
+        const reason = group.pending_sinapsis ? 'All candidates must be rescheduled in Sinapsis before downloading the PDF.' : 'Review the rescheduling destination before downloading the PDF.';
+        const note = make('p', reason, 'pa-rescheduling-download-blocked');
+        button.title = reason; row.append(note);
+      }
+      downloads.append(row);
+    }
+    body.append(downloads);
   };
   const load = async () => {
     if (busy) return;

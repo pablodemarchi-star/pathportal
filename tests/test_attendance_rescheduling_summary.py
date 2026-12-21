@@ -148,10 +148,13 @@ class ReschedulingSummaryTest(unittest.TestCase):
         permission=m.UserMenuPermission(user_id=user.id,menu_key='pre_session_control_tower',can_view=False,can_edit=False)
         db.session.add(permission);db.session.commit()
         self.assertEqual(reader.get(self.summary_url).status_code,403)
+        self.assertEqual(reader.get(self.pdf_url()).status_code,403)
         permission.can_view=True;db.session.commit()
         response=reader.get(self.summary_url)
         self.assertEqual(response.status_code,200)
         self.assertEqual(response.json['groups'],[])
+        candidate=self.seed('view-only-pdf');self.mark_sinapsis(candidate)
+        self.assertEqual(reader.get(self.pdf_url()).status_code,200)
 
     def test_icon_and_dialog_are_available_for_every_format_and_for_empty_lists(self):
         for format_name in ['Onsite','Online','Online at exam centre']:
@@ -173,6 +176,124 @@ class ReschedulingSummaryTest(unittest.TestCase):
         finally:event.remove(db.engine,'before_cursor_execute',record)
         self.assertEqual(result['groups'][0]['total'],12)
         self.assertEqual(len(queries),2)
+
+    def mark_sinapsis(self, row, considerations='Quiet room and a short break between modules.'):
+        row.rescheduling_considerations=considerations
+        row.sinapsis_updated_at=datetime(2026,11,19,12,tzinfo=timezone.utc)
+        row.sinapsis_fingerprint=attendance.rescheduling_fingerprint(row)
+        db.session.commit()
+
+    def pdf_url(self,key=None):
+        from urllib.parse import urlencode
+        return '/pre-session-control-tower/post/attendance/rescheduling-considerations.pdf?'+urlencode({'destination':key or f'session:{self.target.id}'})
+
+    def test_pdf_blocks_until_every_source_confirmation_is_current_and_becomes_stale_on_changes(self):
+        first=self.seed('001')
+        other=self.new_session('Another source',date(2025,11,17),'Online');db.session.commit()
+        second=self.seed('002',origin=other)
+        self.mark_sinapsis(first)
+        self.assertEqual(self.group()['pending_sinapsis'],1)
+        self.assertFalse(self.group()['pdf_available'])
+        response=self.client.get(self.pdf_url())
+        self.assertEqual(response.status_code,409)
+        self.assertIn('All candidates must be rescheduled in Sinapsis',response.json['error'])
+        self.mark_sinapsis(second)
+        self.assertTrue(self.group()['pdf_available'])
+        self.assertEqual(self.client.get(self.pdf_url()).status_code,200)
+        second.rescheduling_considerations='Changed since confirmation';db.session.commit()
+        self.assertFalse(self.group()['pdf_available'])
+        self.assertEqual(self.client.get(self.pdf_url()).status_code,409)
+
+    def test_pdf_portrait_content_columns_and_duplicate_sources_merge_without_losing_notes(self):
+        from io import BytesIO
+        from pypdf import PdfReader
+        first=self.seed('AB001',modules=['Listening and speaking'])
+        first.name='María López';first.institution_name='Colegio del Sur'
+        self.mark_sinapsis(first,'Quiet room <required> & extra time.')
+        origin=self.new_session('Other origin',date(2025,11,17),'Online');db.session.commit()
+        duplicate=self.seed('ab001',origin=origin,modules=['Reading and writing'])
+        duplicate.name=first.name;duplicate.institution_name=first.institution_name
+        self.mark_sinapsis(duplicate,'Seat near the front.')
+        excluded=self.seed('099',status='Declined')
+        response=self.client.get(self.pdf_url())
+        self.assertEqual(response.status_code,200)
+        self.assertEqual(response.mimetype,'application/pdf')
+        self.assertEqual(response.headers['Cache-Control'],'private, no-store')
+        self.assertIn('attachment;',response.headers['Content-Disposition'])
+        reader=PdfReader(BytesIO(response.data));self.assertEqual(len(reader.pages),1)
+        self.assertLess(float(reader.pages[0].mediabox.width),float(reader.pages[0].mediabox.height))
+        text=' '.join(' '.join(page.extract_text() for page in reader.pages).split())
+        for value in [self.target.exam_session_name,'Candidate','number','full name','Institution','Absent modules','Considerations',
+                      'María López','Colegio del Sur','Listening and','Reading and','Quiet room <required> & extra','Seat near the front.']:
+            self.assertIn(value,text)
+        self.assertEqual(text.count('AB001'),1)
+        self.assertNotIn('099',text)
+
+    def test_period_pdf_groups_by_origin_year_and_download_endpoint_requires_view_access(self):
+        first=self.seed('001',target='next_july_online');self.mark_sinapsis(first)
+        old=self.new_session('Prior year',date(2025,11,17),'Online');db.session.commit()
+        self.seed('002',origin=old,target='next_july_online')
+        from io import BytesIO
+        from pypdf import PdfReader
+        response=self.client.get(self.pdf_url('period:2027:next_july_online'))
+        self.assertEqual(response.status_code,200)
+        text=PdfReader(BytesIO(response.data)).pages[0].extract_text()
+        self.assertIn('July 2027',text);self.assertIn('Date to be confirmed',text)
+        self.assertEqual(self.client.get(self.pdf_url('period:2026:next_july_online')).status_code,409)
+        self.assertEqual(self.app.test_client().get(self.pdf_url()).status_code,302)
+        self.assertEqual(self.client.get(self.pdf_url('unknown:bad')).status_code,404)
+        self.assertEqual(self.client.post(self.pdf_url()).status_code,405)
+
+    def test_pdf_long_considerations_split_safely_and_repeat_column_headers(self):
+        from app.attendance_rescheduling_pdf import build_pdf
+        from io import BytesIO
+        from pypdf import PdfReader
+        info=dict(name='A long examination session title for rescheduled candidates',date='2026-12-26',format='Online')
+        rows=[dict(number='001',names=['Candidate One'],institutions=['School'],modules={'Speaking'},
+                   considerations=['Useful guidance. '*600+'END OF CONSIDERATIONS']),
+              dict(number='002',names=['Candidate Two'],institutions=['School'],modules={'Speaking'},considerations=[])]
+        result=build_pdf(info,rows)
+        reader=PdfReader(BytesIO(result));self.assertGreater(len(reader.pages),1)
+        texts=[page.extract_text() for page in reader.pages]
+        self.assertEqual(len(reader.get_fields()),2, 'Only one checkbox per candidate, including split rows')
+        self.assertIn('END OF CONSIDERATIONS',' '.join(' '.join(texts).split()))
+        self.assertIn('No additional considerations','\n'.join(texts))
+        for page,text in zip(reader.pages,texts):
+            self.assertIn('Considerations',text)
+            self.assertLess(float(page.mediabox.width),float(page.mediabox.height))
+
+
+    def test_pdf_checkboxes_are_independent_local_fields_and_can_be_saved(self):
+        from io import BytesIO
+        import fitz
+        from pypdf import PdfReader
+        from app.attendance_rescheduling_pdf import build_pdf
+        info=dict(name='Review checklist',date='2026-12-26',format='Online')
+        rows=[dict(number=str(index),names=[f'Candidate {index}'],institutions=['School'],modules={'Speaking'},
+                   considerations=['Consider this adjustment.']) for index in range(1,55)]
+        data=build_pdf(info,rows)
+        reader=PdfReader(BytesIO(data));fields=reader.get_fields()
+        self.assertEqual(len(fields),54)
+        self.assertNotIn('/OpenAction',reader.trailer['/Root'])
+        self.assertNotIn('/AA',reader.trailer['/Root'])
+        for field in fields.values():
+            self.assertEqual(field['/FT'],'/Btn')
+            self.assertEqual(field['/V'],'/Off')
+            self.assertFalse(int(field.get('/Ff',0)) & 2, 'Checkboxes are optional')
+            self.assertNotIn('/AA',field)
+        widgets=[]
+        for page in reader.pages:
+            for ref in page.get('/Annots',[]):
+                widget=ref.get_object();widgets.append(widget)
+                self.assertNotIn('/A',widget);self.assertNotIn('/AA',widget)
+                rect=widget['/Rect'];self.assertEqual(float(rect[2])-float(rect[0]),10)
+        self.assertEqual(len(widgets),54)
+        document=fitz.open(stream=data,filetype='pdf')
+        page=document[0]
+        first=next(page.widgets());first.field_value='Yes';first.update()
+        saved=PdfReader(BytesIO(document.tobytes())).get_fields()
+        self.assertEqual(saved['considerations_reviewed_1']['/V'],'/Yes')
+        self.assertEqual(saved['considerations_reviewed_2']['/V'],'/Off')
 
 
 if __name__=='__main__':unittest.main()

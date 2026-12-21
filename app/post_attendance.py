@@ -898,3 +898,10 @@ def manage_absence_window(session_id):
     result = update(record)
     if result is not None: return result
     return jsonify(ok=True, state=state(record))
+
+
+@attendance_bp.get('/pre-session-control-tower/post/attendance/rescheduling-considerations.pdf')
+@login_required
+def rescheduling_considerations_pdf():
+    from app.attendance_rescheduling_pdf import download
+    return download()
