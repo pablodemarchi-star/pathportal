@@ -10,6 +10,7 @@
     <h1 data-staff-payments-title>Staff payments ({{ payment_counts.total }})</h1>
     <p>Review confirmed session totals and track invoice and payment status by year.</p>
   </div>
+  <a class="secondary-button" href="{{ url_for('staff.export_staff_fee_payments',session_year=selected_session_year) }}" title="All fee payments for {{ selected_session_year }}, including every page and payment status. One worksheet per currency." data-fee-payments-export>Download all fees (Excel) ↓</a>
 </header>
 
 {% include 'staff_payments/_tabs.html' %}

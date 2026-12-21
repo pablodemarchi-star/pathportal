@@ -59,6 +59,19 @@ The GET-only endpoint uses existing tower view permissions, two narrow batch SEL
 no Attendance controls/events mutations and private/no-store responses. Counts reload
 on open, manual refresh and every 30 seconds while the modal is visible.
 
+### Fee payments bulk Excel download
+
+Staff payments → Fee payments includes **Download all fees (Excel)** for the selected
+year, including archived years, all pagination pages and all payment statuses. Each
+currency has its own worksheet with exactly **Staff member**, **Account ID** and
+**Total sum**. Account IDs are literal text (including leading zeros and long bank
+identifiers), missing IDs leave blank cells, and names/IDs are never Excel formulas.
+Amounts use the same integer already displayed by Fee payments, stored as numeric
+cells with format `0`, without grouping separators or currency symbols. The export
+uses the full list before pagination and does not change invoice/payment flags.
+Existing Staff payments view permissions apply. The GET response is private/no-store;
+an empty year produces a valid workbook containing the three column headers.
+
 ### Session reports score summary
 
 Quality control → Session reports ends with a score summary for the displayed

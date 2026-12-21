@@ -18216,6 +18216,21 @@ def staff_payments():
     )
 
 
+@staff_bp.get("/staff-payments/export.xlsx")
+@login_required
+def export_staff_fee_payments():
+    require_menu_view("staff_payments")
+    selected_year = request.args.get("session_year", type=int)
+    if selected_year is None or not ExamSessionYear.query.filter_by(year=selected_year).first():
+        abort(400, description="Select an available payment year before downloading.")
+    from app.staff_fee_export import build_fee_payment_export
+    workbook = build_fee_payment_export(build_staff_payment_rows(selected_year))
+    return Response(workbook,
+        mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": f'attachment; filename="fee-payments-{selected_year}.xlsx"',
+                 "Cache-Control": "private, no-store"})
+
+
 @staff_bp.route("/staff-payments/settings", methods=["POST"])
 @login_required
 def update_staff_payment_settings():
