@@ -19,8 +19,8 @@
   <div class="senior-evidence-wrap" role="region" aria-label="Year in review evidence by role" tabindex="0"><table class="senior-evidence-table">
     <thead><tr><th scope="col">Reflection</th><th scope="col">Examiner evidence</th><th scope="col">Supervisor evidence</th></tr></thead>
     <tbody>{% for key, title in [('strength', 'A strength to maintain'), ('improvement', 'Improvement observed this year'), ('difficulty', 'The difficulty with the greatest impact')] %}
-      <tr><th scope="row" id="evidence-{{ key }}">{{ title }}</th>{% for role in ['examiner', 'supervisor'] %}{% set field_key = key ~ '_' ~ role %}{% set number = loop.index + (0 if key == 'strength' else 2 if key == 'improvement' else 4) %}
-        <td><div class="tf-field"><label for="senior-{{ field_key }}">1.{{ number }} <span class="senior-visually-hidden">{{ title }} · {{ role|capitalize }} evidence (optional)</span></label><textarea id="senior-{{ field_key }}" name="{{ field_key }}" rows="5" maxlength="5000">{{ state['values'].get(field_key,'') }}</textarea></div></td>
+      <tr><th scope="row" id="evidence-{{ key }}">{{ title }}</th>{% for role in ['examiner', 'supervisor'] %}{% set field_key = key ~ '_' ~ role %}
+        <td><div class="tf-field"><label class="senior-visually-hidden" for="senior-{{ field_key }}">{{ title }} · {{ role|capitalize }} evidence (optional)</label><textarea id="senior-{{ field_key }}" name="{{ field_key }}" rows="5" maxlength="5000">{{ state['values'].get(field_key,'') }}</textarea></div></td>
       {% endfor %}</tr>
     {% endfor %}</tbody>
   </table></div>
