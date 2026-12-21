@@ -146,7 +146,7 @@ SECTIONS = json.loads(r'''[
           "side": "MANAGEMENT",
           "kind": "text"
         },
-        "extra": "Para conversar: ¿Qué proceso quedó abierto al finalizar la jornada? ¿Cuándo se detectó? ¿Qué se podría haber anticipado y qué apoyo hacía falta?"
+        "extra": null
       }
     ]
   },
