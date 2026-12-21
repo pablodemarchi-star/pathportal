@@ -37,27 +37,27 @@ def questionnaire():
     section('Training and initial preparation', 'What preparation proved useful during sessions, and which situations need more practice?',
         'Distinguish topics requiring explanation, simulation or agreement on criteria. Which real case from this year would you use in future training? For each topic, explain what worked, what needs adjustment and the concrete experience behind your observations.',
         [text('training_examiner','Cases for Examiner training'), text('training_supervisor','Cases for Supervisor training')])
-    section('Invitations and advance information', 'Did the notice and information you received allow you to prepare well? What should be adjusted?',
+    section('Exam session staff invitations', 'Did the notice and information you received allow you to prepare well? What should be adjusted?',
         'Consider confirmation of participation, role, times, venue, modules, assigned team, changes, emergency contact and administrative conditions. What information arrived late, was contradictory or required repeated enquiries?', roles('invitations'))
-    section('Exam centres', 'Which conditions at exam centres supported quality work, and which required intervention?',
-        'Consider reception, rooms, acoustics, privacy, movement, waiting areas, equipment and the institutional contact. Was information about candidates and agreed NEP accommodations available in time? What should be checked beforehand?', roles('centres'))
     section('Logistics and travel', 'How did travel arrangements work, and what changes would improve arrival, work and the return journey?',
         'Review times, travel margins, accommodation where applicable, coordination, contacts for changes and clarity about expenses or reimbursements. Distinguish planning failures from unexpected events and assess the response.', [text('travel','Your response')])
+    section('Exam centres', 'Which conditions at exam centres supported quality work, and which required intervention?',
+        'Consider reception, rooms, acoustics, privacy, movement, waiting areas, equipment and the institutional contact. Was information about candidates and agreed NEP accommodations available in time? What should be checked beforehand?', roles('centres'))
     section('Materials and their administration', 'Which parts of the materials process worked well, and which step created the most work or risk?',
         'Consider receipt, quantity checks, identification, preparation, distribution, use, collection, secure storage and return. Include audio, printed and contingency materials. What check or presentation change would have helped?', [text('materials_supervisor','In your role as Supervisor')])
-    section('Sinapsis and the internal portal', 'What worked, and where did a specific difficulty arise? Specify whether each action relates to the Examiner role, Supervisor role or both.', '',
+    section('Sinapsis and staff portal', 'What worked, and where did a specific difficulty arise? Specify whether each action relates to the Examiner role, Supervisor role or both.', '',
         [rating('sinapsis','How would you rate the Sinapsis updates in terms of usability and efficiency?'),
          rating('portal','How useful and user-friendly did you find the new ‘Your exam sessions’ portal?', 'Not at all useful','Extremely useful'),
          text('sinapsis_comments','Sinapsis · Your observations'),text('portal_comments','Internal portal · Your observations')])
-    section('The examinations themselves', 'Which tasks helped candidates demonstrate their level, and which materials should be reviewed?',
+    section('The examinations', 'Which tasks helped candidates demonstrate their level, and which materials should be reviewed?',
         'Review instructions, tasks, images, audio, legibility and accessibility. Identify the level, version, module, task or item. Distinguish a materials difficulty from an administration difficulty.',
         [text('exams_examiner','In your role as Examiner'),
          rating('grouping','How would you rate the new grouping of skills into Reading and Writing (RW) and Listening and Speaking (LS) modules?'),
          rating('both_modules','How comfortable did you feel being responsible for both RW and LS modules during the same exam session?', 'Not at all comfortable','Extremely comfortable')])
-    section('Reading and Writing administration', 'When was Reading and Writing administration most consistent, and where did differences arise?',
-        'Explore admission, preparation, instructions, distribution, queries, timing, agreed accommodations, collection and recording. What needed clarification or additional intervention, and what instruction would have helped?', roles('rw'))
     section('Listening and Speaking administration', 'How did listening, interaction and the application of criteria work across people and sessions?',
         'Review instructions, audio, turns, participation by all candidates, Examiner interventions, transitions and records. When examining, which Speaking assessment criteria needed clarification or calibration?', [text('ls_examiner','In your role as Examiner')])
+    section('Reading and Writing administration', 'When was Reading and Writing administration most consistent, and where did differences arise?',
+        'Explore admission, preparation, instructions, distribution, queries, timing, agreed accommodations, collection and recording. What needed clarification or additional intervention, and what instruction would have helped?', roles('rw'))
     section('Duration, schedules, transitions and breaks', 'How did planned timings work? When did actual timings differ, and what was the effect?',
         'Consider preparation, admission, transitions and closing. Were breaks possible and sufficient to recover suitable working conditions? What schedule adjustment would you try, and how would you assess its outcome?', roles('timing'))
     section('The Examiner and Supervisor team', 'Which team practices should be shared, and what needs for support or role clarity did you observe?',
