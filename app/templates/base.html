@@ -125,8 +125,8 @@
             <span>Online session control tower</span>
           </a>
           {% endif %}
-          {% if user_can_view('quality_control') %}
-          <a class="nav-link standalone-nav-link {% if request.endpoint == 'quality_control.index' %}active{% endif %}" href="{{ url_for('quality_control.index') }}">
+          {% if user_can_view('quality_control') or team_feedback_management() %}
+          <a class="nav-link standalone-nav-link {% if request.endpoint == 'quality_control.index' or request.endpoint == 'team_feedback.index' %}active{% endif %}" href="{{ url_for('quality_control.index') if user_can_view('quality_control') else url_for('team_feedback.index') }}">
             <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16v16H4zM8 12l3 3 5-7"/></svg><span>Quality control</span>
           </a>
           {% endif %}

@@ -173,6 +173,10 @@ def create_app():
     app.register_blueprint(staff_invoices_bp)
     from app.staff_feedback import bp as staff_feedback_bp
     app.register_blueprint(staff_feedback_bp)
+    from app.team_feedback import bp as team_feedback_bp, dashboard_card, is_management
+    app.register_blueprint(team_feedback_bp)
+    app.jinja_env.globals['team_feedback_dashboard'] = dashboard_card
+    app.jinja_env.globals['team_feedback_management'] = is_management
     from app.staff_id_documents import staff_id_documents_bp
     app.register_blueprint(staff_id_documents_bp)
     from app.staff_logistics import bp as staff_logistics_bp

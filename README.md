@@ -731,3 +731,37 @@ The idempotent startup migration renames existing In review records to Pending,
 increments their revision to invalidate stale requests, and leaves audit events,
 receipts and completed-payment history unchanged. Pending payment-batch badges
 retain their existing styling; the red badge applies to pending expense reviews.
+
+### Annual Team feedback
+
+Dashboard provides an annual review for each active ADMIN user, starting in 2026.
+MANAGEMENT accesses the same reviews through Quality control → Team feedback,
+with one shared MANAGEMENT assessment per person/year. This department-only view
+is available independently of permissions for other Quality control views; ADMIN
+and other departments cannot access its list, even with general QC permissions.
+
+ADMIN and MANAGEMENT complete their own sections in either order. Before both
+parts are submitted, each department receives only its own answers and history.
+Only MANAGEMENT can access the complete comparison after both submissions; ADMIN
+continues to see its own part. This restriction is enforced by server projections,
+including drafts and previous snapshots, rather than by hiding HTML controls.
+
+The Spanish questionnaire follows Feedback.docx: nine categorical ratings per
+part, at least one complete three-field achievement for ADMIN, optional comments,
+up to three MANAGEMENT development priorities and optional masked dd/mm/yyyy dates.
+There is no calculated overall score. The form includes section navigation,
+required/optional progress, a final summary, automatic draft saves, Cancel,
+Save for later and Submit. Cancel preserves already saved drafts and confirms
+before discarding pending edits. The year selector preserves access to prior years.
+
+Submitted parts are read-only. MANAGEMENT can reopen ADMIN without clearing
+answers, or explicitly reopen its own assessment for editing. A reopening hides
+the combined response until both current parts are submitted. Existing MANAGEMENT
+answers remain intact; later ADMIN updates prompt a review acknowledgement.
+Department revisions prevent concurrent tabs/managers from overwriting each other.
+Snapshots record drafts, submissions, reopenings, acknowledgements and actors;
+the UI shows the latest 100 events allowed by the current disclosure rule.
+
+Three new tables (team_feedback, team_feedback_part, team_feedback_history) are
+created additively by the existing startup create_all workflow. Existing session
+feedback and staff feedback data are independent and are not rewritten.

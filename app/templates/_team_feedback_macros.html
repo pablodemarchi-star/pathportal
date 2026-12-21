@@ -1,0 +1,23 @@
+{% macro value(field, answers, scale, year) -%}
+{% set response=answers.get(field.key) %}
+{% if field.kind=='rating' %}<span class="tf-rating tf-rating-{{ response or 'empty' }}">{% for option in scale if option.value==response %}{{ option.label }}{% endfor %}{% if not response %}Sin completar{% endif %}</span>
+{% elif field.kind=='rows' %}{% for row in response or [] %}<div class="tf-answer-row">{% for column in field.columns %}<p><strong>{{ column.label }}</strong><span>{{ row.get(column.key) or '—' }}</span></p>{% endfor %}</div>{% else %}<p class="tf-muted">Sin comentarios.</p>{% endfor %}
+{% else %}<p class="tf-answer-text">{{ response or 'Sin comentarios.' }}</p>{% endif %}
+{%- endmacro %}
+
+{% macro input(field, answers, scale, year, locked=False, nested=False) -%}
+{% set response=answers.get(field.key) %}
+<div class="tf-field{% if field.kind=='rating' %} tf-rating-field{% endif %}" data-field-key="{{ field.key }}" data-field-kind="{{ field.kind }}"{% if field.required %} data-required="true"{% endif %}>
+  {% if field.kind=='rating' %}<h3>{{ field.label }}</h3>{% else %}<label for="tf-{{ field.key }}">{{ field.label }}{% if field.required %}<span class="tf-required"> *</span>{% else %}<span class="tf-optional">Opcional</span>{% endif %}</label>{% endif %}
+  {% if field.description %}<p class="tf-description">{{ field.description }}</p>{% endif %}
+  {% if field.bullets %}<details class="tf-guidance"><summary>Qué observar</summary><ul>{% for bullet in field.bullets %}<li>{{ bullet }}</li>{% endfor %}</ul></details>{% endif %}
+  {% if field.extra %}<p class="tf-description">{{ field.extra }}</p>{% endif %}
+  {% if locked %}{{ value(field,answers,scale,year) }}
+  {% elif field.kind=='rating' %}
+  <label class="tf-select-label" for="tf-{{ field.key }}">{{ 'Dirección' if nested else 'Autoevaluación' }}<span class="tf-required"> *</span></label><select id="tf-{{ field.key }}" name="{{ field.key }}" data-answer="{{ field.key }}"><option value="">Seleccioná una referencia</option>{% for option in scale %}<option value="{{ option.value }}"{% if response==option.value %} selected{% endif %}>{{ option.label }}</option>{% endfor %}</select><p class="tf-scale-help" data-scale-help="{{ field.key }}"></p>
+  {% elif field.kind=='rows' %}<div data-rows="{{ field.key }}"></div><button type="button" class="tf-button tf-secondary tf-add" data-add-row="{{ field.key }}">+ Add</button>
+  {% elif field.kind=='date' %}<input id="tf-{{ field.key }}" name="{{ field.key }}" data-answer="{{ field.key }}" data-date-mask inputmode="numeric" maxlength="10" placeholder="dd/mm/yyyy" value="{{ response or '' }}"><small class="tf-muted">Sugerida: {{ field.suggested_month }} {{ year+1 }}</small>
+  {% else %}<textarea id="tf-{{ field.key }}" name="{{ field.key }}" data-answer="{{ field.key }}" rows="4" maxlength="8000" placeholder="Escribí tu respuesta…">{{ response or '' }}</textarea>{% endif %}
+  {% if field.note %}{{ input(field.note,answers,scale,year,locked,True) }}{% endif %}
+</div>
+{%- endmacro %}

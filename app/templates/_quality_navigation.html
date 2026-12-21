@@ -1,5 +1,8 @@
 <nav class="qc-tabs" aria-label="Quality control views">
+{% if user_can_view('quality_control') %}
 {% for key,label in [('readiness','Live readiness'),('timing','Process timing'),('reports','Session reports'),('staff_monitoring','Staff monitoring'),('staff_feedback','Staff feedback'),('onsite_overview','Onsite session overview')] %}
-<a href="{{ url_for('quality_control.index',tab=key,session_year=selected_year) }}"{% if tab==key %} aria-current="page"{% endif %}>{{ label }}</a>
+<a href="{{ url_for('quality_control.index',tab=key,session_year=selected_year if tab!='team_feedback' else none) }}"{% if tab==key %} aria-current="page"{% endif %}>{{ label }}</a>
 {% endfor %}
+{% endif %}
+{% if team_feedback_management() %}<a href="{{ url_for('team_feedback.index') }}"{% if tab=='team_feedback' %} aria-current="page"{% endif %}>Team feedback</a>{% endif %}
 </nav>

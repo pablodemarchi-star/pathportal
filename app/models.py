@@ -204,6 +204,41 @@ class User(db.Model):
         return check_password_hash(self.password_hash, password)
 
 
+class TeamFeedback(db.Model):
+    """One annual review, with independently versioned department contributions."""
+    __table_args__ = (db.UniqueConstraint('user_id', 'year', name='uq_team_feedback_user_year'),)
+    id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(db.Integer, db.ForeignKey('app_user.id'), nullable=False, index=True)
+    year = db.Column(db.Integer, nullable=False, index=True)
+    user = db.relationship('User')
+    parts = db.relationship('TeamFeedbackPart', cascade='all, delete-orphan', lazy='selectin')
+
+
+class TeamFeedbackPart(db.Model):
+    __table_args__ = (db.CheckConstraint("department IN ('ADMIN', 'MANAGEMENT')", name='ck_team_feedback_part_department'),)
+    feedback_id = db.Column(db.Integer, db.ForeignKey('team_feedback.id'), primary_key=True)
+    department = db.Column(db.String(20), primary_key=True)
+    answers_json = db.Column(db.Text, nullable=False, default='{}')
+    revision = db.Column(db.Integer, nullable=False, default=0)
+    submitted_at = db.Column(db.DateTime(timezone=True), nullable=True)
+    updated_at = db.Column(db.DateTime(timezone=True), nullable=True)
+    updated_by = db.Column(db.String(160), nullable=False, default='')
+    reopen_count = db.Column(db.Integer, nullable=False, default=0)
+    reviewed_reopen_count = db.Column(db.Integer, nullable=False, default=0)
+    __mapper_args__ = {'version_id_col': revision, 'version_id_generator': False}
+
+
+class TeamFeedbackHistory(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    feedback_id = db.Column(db.Integer, db.ForeignKey('team_feedback.id'), nullable=False, index=True)
+    department = db.Column(db.String(20), nullable=False)
+    revision = db.Column(db.Integer, nullable=False)
+    action = db.Column(db.String(24), nullable=False)
+    answers_json = db.Column(db.Text, nullable=False)
+    actor = db.Column(db.String(160), nullable=False)
+    created_at = db.Column(db.DateTime(timezone=True), nullable=False, default=lambda: datetime.now(timezone.utc))
+
+
 class UserMenuPermission(db.Model):
     __table_args__ = (
         db.UniqueConstraint("user_id", "menu_key", name="uq_user_menu_permission_user_menu"),

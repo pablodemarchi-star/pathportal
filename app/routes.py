@@ -561,6 +561,9 @@ def require_menu_permission_for_request():
 @staff_bp.app_context_processor
 def inject_menu_permissions():
     current_menu_key = menu_key_for_path(request.path) if has_request_context() else None
+    if has_request_context() and (request.blueprint == 'team_feedback' or (request.endpoint == 'quality_control.index' and request.args.get('tab') == 'team_feedback')):
+        # This private review has department-based access, independent of other QC views.
+        current_menu_key = None
     current_menu_can_view = user_can_view(current_menu_key) if current_menu_key else True
     current_menu_can_edit = user_can_edit(current_menu_key) if current_menu_key else True
     current_user = getattr(g, "current_user", None)

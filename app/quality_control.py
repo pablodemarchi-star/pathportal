@@ -16,6 +16,11 @@ quality_bp = Blueprint('quality_control', __name__)
 def require_quality_control_access():
     if not getattr(g, 'user', None):
         return None
+    if request.endpoint == 'quality_control.index' and request.args.get('tab') == 'team_feedback':
+        from app.team_feedback import is_management
+        if not is_management():
+            abort(403)
+        return None
     from app.routes import require_menu_view
     require_menu_view('quality_control')
 
@@ -453,6 +458,9 @@ def dashboard_rows(year, format_name=None):
 @quality_bp.route('/quality-control')
 @login_required
 def index():
+    if request.args.get('tab') == 'team_feedback':
+        from app.team_feedback import render_index
+        return render_index()
     years = [int(year) for year, in db.session.query(extract('year', m.ExamSession.session_date)).distinct().order_by(
         extract('year', m.ExamSession.session_date).desc())]
     year = request.args.get('session_year', type=int) or (years[0] if years else datetime.now().year)

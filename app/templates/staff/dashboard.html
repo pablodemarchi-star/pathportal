@@ -15,6 +15,13 @@
   </header>
 
   <div class="dashboard-grid">
+    {% set team_feedback_card = team_feedback_dashboard() %}
+    {% if team_feedback_card %}
+    <article class="dashboard-card dashboard-action-card" data-team-feedback-card>
+      <div class="dashboard-card-header"><div><h2>Team feedback</h2><p>{{ team_feedback_card.description }}</p></div><span class="dashboard-count-chip">{{ team_feedback_card.status }}</span></div>
+      <a class="primary-button link-button dashboard-menu-button" href="{{ team_feedback_card.url }}">{{ team_feedback_card.label }}</a>
+    </article>
+    {% endif %}
     <article class="dashboard-card">
       <div class="dashboard-card-header">
         <div>

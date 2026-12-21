@@ -1,0 +1,15 @@
+{% extends 'base.html' %}
+{% block title %}Team feedback · Quality control{% endblock %}
+{% block content %}
+<link rel="stylesheet" href="{{ url_for('static',filename='css/quality_control.css') }}">
+<link rel="stylesheet" href="{{ url_for('static',filename='css/team_feedback.css',v='20261221-1') }}">
+<div class="qc-page tf-page">
+  {% include '_team_feedback_mobile_brand.html' %}
+  <header class="tf-heading"><div><p class="tf-eyebrow">PATH EXAMINATIONS / QUALITY CONTROL</p><h1>Team feedback<span>.</span></h1><p>Independent perspectives. Shared understanding. Clear next steps.</p></div><span class="tf-year">{{ selected_year }}</span></header>
+  {% include '_quality_navigation.html' %}
+  <div class="tf-notice"><strong>Una ficha, dos perspectivas independientes.</strong> Cada departamento puede completar su parte en cualquier orden. Las respuestas de ADMIN se habilitan para MANAGEMENT únicamente cuando ambas partes están enviadas.</div>
+  <section class="tf-metrics" aria-label="Review status"><div><strong>{{ rows|length }}</strong><span>Personas</span></div><div><strong>{{ rows|selectattr('complete')|list|length }}</strong><span>Listas para comparar</span></div><div><strong>{{ rows|rejectattr('complete')|list|length }}</strong><span>Pendientes</span></div></section>
+  <form method="get" class="tf-filters"><label>Año<select name="year">{% for year in years %}<option value="{{ year }}"{% if year==selected_year %} selected{% endif %}>{{ year }}</option>{% endfor %}</select></label><label>Persona<input type="search" name="q" value="{{ request.args.get('q','') }}" placeholder="Buscar por nombre"></label><label>Estado<select name="status"><option value="">Todos</option><option value="complete"{% if request.args.get('status')=='complete' %} selected{% endif %}>Listas para comparar</option><option value="pending"{% if request.args.get('status')=='pending' %} selected{% endif %}>Pendientes</option></select></label><button class="tf-button tf-secondary" type="submit">Apply filters</button></form>
+  <div class="tf-table-wrap"><table class="tf-table tf-review-table"><thead><tr><th>Team member</th><th>ADMIN</th><th>MANAGEMENT</th><th>Review</th></tr></thead><tbody>{% for row in rows %}<tr><td><strong>{{ row.person.full_name }}</strong><small>{{ row.person.email }}</small>{% if not row.person.is_active or row.person.department!='Admin' %}<small>Historical review</small>{% endif %}</td><td><span class="tf-chip {{ 'tf-success' if row.admin.submitted else '' }}">{{ row.admin.label }}</span></td><td><span class="tf-chip {{ 'tf-success' if row.management.submitted else '' }}">{{ row.management.label }}</span></td><td><a class="tf-link" href="{{ url_for('team_feedback.detail',user_id=row.person.id,year=selected_year) }}">{{ 'Compare perspectives' if row.complete else 'View my assessment' if row.management.submitted else 'Complete assessment' }} <span aria-hidden="true">↗</span></a></td></tr>{% else %}<tr><td colspan="4" class="tf-empty">No team members match these filters.</td></tr>{% endfor %}</tbody></table></div>
+</div>
+{% endblock %}
