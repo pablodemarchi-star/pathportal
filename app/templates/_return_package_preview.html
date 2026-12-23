@@ -5,7 +5,7 @@
 </span>
 {%- endmacro %}
 {% macro return_package_cell(record, components, peers, state) -%}
-<button type="button" class="contextual-cell-trigger rp-trigger" data-return-package-open data-url="{{ url_for('return_package.manage', session_id=record.id) }}" data-session-id="{{ record.id }}" data-session-name="{{ record.exam_session_name }}" data-session-context="{{ record.session_date.strftime('%d/%m/%Y') }} · {{ record.format }}{% for id in components.get(record.id,[])|sort if id!=record.id and id in peers %} · Concatenated: {{ peers[id].exam_session_name }} ({{ peers[id].session_date.strftime('%d/%m/%Y') }}){% endfor %}" aria-label="View Return package for {{ record.exam_session_name }}">
+<button type="button" class="contextual-cell-trigger rp-trigger" data-return-package-open data-completed-sections="{{ state.completed_sections }}" data-total-sections="{{ state.total_sections }}" data-url="{{ url_for('return_package.manage', session_id=record.id) }}" data-session-id="{{ record.id }}" data-session-name="{{ record.exam_session_name }}" data-session-context="{{ record.session_date.strftime('%d/%m/%Y') }} · {{ record.format }}{% for id in components.get(record.id,[])|sort if id!=record.id and id in peers %} · Concatenated: {{ peers[id].exam_session_name }} ({{ peers[id].session_date.strftime('%d/%m/%Y') }}){% endfor %}" aria-label="View Return package for {{ record.exam_session_name }}">
   <span class="logistics-summary-cell rp-cell">
     {{ return_package_gate(state.gate) }}
     <span class="badge logistics-control-status-{{ state.progress|lower|replace(' ','-') }}" data-rp-progress>{{ state.progress }}</span>

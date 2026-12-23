@@ -106,6 +106,7 @@
     const reviewDeadline=button.querySelector('[data-rp-review-deadline]');if(reviewDeadline){reviewDeadline.hidden=!state.review_action?.deadline;if(state.review_action?.deadline){const chip=button.querySelector('[data-rp-review-deadline-chip]');chip.textContent='Deadline '+state.review_action.deadline;chip.className='workflow-deadline-chip workflow-deadline-'+state.review_action.deadline_status;}}
     const received=button.querySelector('[data-rp-received]');received.hidden=!state.received;received.textContent=state.received?'Received · '+state.received+' · '+state.received_location:'';
     button.querySelector('[data-rp-delayed]').hidden=!state.overdue;
+    window.updatePostControlCard?.(button,{gate:state.gate,completed:state.completed_sections,total:state.total_sections});
   });
   const render=state=>{
     review?.render(state.package_review);

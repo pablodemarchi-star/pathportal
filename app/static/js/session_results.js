@@ -48,6 +48,7 @@
     button.disabled=!state.enabled;
     button.title=state.enabled?'Open exam results':'Results are blocked until at least one Marking or Results status is no longer Pending.';
     const gate=button.querySelector('[data-results-gate]');if(gate){gate.textContent=state.gate;gate.className='rs-gate is-'+state.gate.toLowerCase();}
+    window.updatePostControlCard?.(button,{gate:state.gate,completed:state.completed,total:state.total});
     if(tableRow){
       tableRow.dataset.resultsMarkingDue=state.management_modules.length?'1':'0';
       const action=tableRow.querySelector('[data-results-marking-action]');if(action)action.textContent=state.management_modules.length?state.management_action:'';
