@@ -545,6 +545,8 @@ def render_index(online=False):
         for link,bundle in db.session.query(m.DigitalisationBundleSession,m.DigitalisationBundle).join(m.DigitalisationBundle,m.DigitalisationBundle.id==m.DigitalisationBundleSession.bundle_id).filter(m.DigitalisationBundleSession.exam_session_id.in_(ids),m.DigitalisationBundle.deleted.is_(False)).all():
             digitalisation_assignments[link.exam_session_id]=code(bundle)
             digitalisation_sort[link.exam_session_id]=dict(rank=2 if bundle.shipped_at else 0,date=bundle.shipment_date.isoformat(),id=bundle.id)
+    from app.results_tracking import summaries as results_summaries
+    results_by_session=results_summaries(records) if not online else {}
     original_order={record.id:index for index,record in enumerate(records)}
     if not online:
         from datetime import date
@@ -555,7 +557,7 @@ def render_index(online=False):
             return (bundle['rank'],bundle['date'],bundle['id'],int(complete),arrivals.get(record.id) or date.max if complete else date.min,original_order[record.id])
         records.sort(key=priority)
     from app.digitalisation_bundles import shipment_alerts
-    response=current_app.make_response(render_template('post_attendance.html',shipment_alerts=shipment_alerts(year) if not online else [],original_order=original_order,is_online_tower=online,tower_title='Online session control tower' if online else 'Onsite session control tower',tower_endpoint='staff.pre_online_session_control_tower' if online else 'staff.pre_session_control_tower',records=records,controls=values,progress_by_session=progress,selected_year=year,years=years,today=local_today(),
+    response=current_app.make_response(render_template('post_attendance.html',results_by_session=results_by_session,shipment_alerts=shipment_alerts(year) if not online else [],original_order=original_order,is_online_tower=online,tower_title='Online session control tower' if online else 'Onsite session control tower',tower_endpoint='staff.pre_online_session_control_tower' if online else 'staff.pre_session_control_tower',records=records,controls=values,progress_by_session=progress,selected_year=year,years=years,today=local_today(),
         digitalisation_sort=digitalisation_sort,digitalisation_assignments=digitalisation_assignments,return_packages=return_packages,components=components,peers=peers,csrf_token=session.setdefault('csrf_token',secrets.token_hex(32))))
     response.headers['Cache-Control']='private, no-store'
     return response
@@ -905,3 +907,30 @@ def manage_absence_window(session_id):
 def rescheduling_considerations_pdf():
     from app.attendance_rescheduling_pdf import download
     return download()
+
+
+@attendance_bp.get('/pre-session-control-tower/post/sessions/<int:session_id>/results')
+@login_required
+def session_results(session_id):
+    from app.routes import require_menu_view
+    from app.results_tracking import presentation
+    require_menu_view('pre_session_control_tower')
+    record=db.get_or_404(m.ExamSession,session_id)
+    if record.format!='Onsite':abort(404)
+    response=jsonify(ok=True,state=presentation(record))
+    response.headers['Cache-Control']='private, no-store'
+    return response
+
+
+@attendance_bp.get('/pre-session-control-tower/post/results-summary')
+@login_required
+def session_results_summary():
+    from app.routes import require_menu_view
+    from app.results_tracking import summaries
+    require_menu_view('pre_session_control_tower')
+    year=request.args.get('year',type=int) or local_today().year
+    records=m.ExamSession.query.filter(m.ExamSession.format=='Onsite',
+        extract('year',m.ExamSession.session_date)==year,m.ExamSession.session_date<=local_today()).all()
+    response=jsonify(ok=True,summaries=[dict(id=ident,**data) for ident,data in summaries(records).items()])
+    response.headers['Cache-Control']='private, no-store'
+    return response

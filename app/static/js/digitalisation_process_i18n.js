@@ -3,6 +3,17 @@
   const storageKey='digitalisation-process-language';let language='en';
   try{if(localStorage.getItem(storageKey)==='es')language='es';}catch(_){}
   const spanish={
+    'Pending actions':'Acciones pendientes',
+    'Tasks for the digitalisation company · All sessions in this bundle':'Tareas de la empresa de digitalización · Todas las sesiones de este bundle',
+    'Digitisation & closed-ended marking':'Digitalización y corrección de tareas cerradas',
+    'Results file preparation':'Preparación del archivo de resultados',
+    'Sinapsis upload':'Carga en Sinapsis',
+    'Next action':'Próxima acción',
+    'No pending actions for the digitalisation company in this bundle.':'No hay acciones pendientes para la empresa de digitalización en este bundle.',
+    'The digitalisation company must begin digitising the exam papers and marking the closed-ended tasks.':'La empresa de digitalización debe comenzar a digitalizar los exámenes y corregir las tareas cerradas.',
+    'The digitalisation company is currently digitising the exam papers and marking the closed-ended tasks.':'La empresa de digitalización está digitalizando los exámenes y corrigiendo las tareas cerradas.',
+    'The digitalisation company must now transfer the final results to the Import results file for Sinapsis.':'La empresa de digitalización debe transferir los resultados finales al archivo de importación de resultados para Sinapsis.',
+    'The digitalisation company must now upload the Results import file to Sinapsis.':'La empresa de digitalización debe cargar el archivo de importación de resultados en Sinapsis.',
     'Completed in Sinapsis':'Completado en Sinapsis','This row is Completed in Sinapsis and is locked.':'Esta fila está completada en Sinapsis y no se puede editar.',
 
     'Provisional totals':'Totales provisionales','Confirmed figures':'Cifras confirmadas','Estimated figures':'Cifras estimadas',

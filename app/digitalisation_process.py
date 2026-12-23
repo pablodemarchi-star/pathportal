@@ -71,6 +71,8 @@ def row_data(row,external,can_edit):
     data['extra_help_module']=extra_help_module(row)
     data['extra_help_pending']=any(not item['reviewed'] for item in data['extra_help'])
     data['can_complete']=bool(not data['extra_help_pending'] and data['can_edit'] and row.marking_status=='Completed' and data['marking'] and data['results'])
+    from app.results_tracking import next_action
+    data['results_action']=next_action(row.marking_status,row.status)
     if not external:data.update(can_reopen=bool(can_edit and (row.status=='Completed in Sinapsis' or not row.external_open)),external_open=row.external_open)
     return data
 
@@ -92,13 +94,13 @@ def bundle_overview(records,counts,confirmed_ids=None,submitted_counts=None):
     return dict(sessions=sessions,totals=totals,confirmed=bool(sessions and all(item['confirmed'] for item in sessions)))
 
 
-def state(external=False,year=None):
+def state(external=False,year=None,bundle_id=None):
     from app.routes import user_can_edit
     can_edit=True if external else user_can_edit('pre_session_control_tower')
     from sqlalchemy import or_
     from app.return_package import local_today
     from app.routes import latest_monthly_registration_counts
-    query=m.DigitalisationBundle.query.filter(m.DigitalisationBundle.deleted.is_(False),or_(m.DigitalisationBundle.shipped_at.isnot(None),m.DigitalisationBundle.shipment_date>=local_today()))
+    query=m.DigitalisationBundle.query.filter(m.DigitalisationBundle.deleted.is_(False),or_(m.DigitalisationBundle.shipped_at.isnot(None),m.DigitalisationBundle.shipment_date>=local_today(),m.DigitalisationBundle.id==bundle_id if not external and bundle_id else False))
     if year:query=query.filter_by(year=year)
     from app.digitalisation_bundles import code,bundle_has_pen
     bundles=[];upcoming=[]
@@ -119,7 +121,8 @@ def state(external=False,year=None):
             upcoming.append(dict(id=bundle.id,code=code(bundle),shipment_date=bundle.shipment_date.strftime('%d/%m/%Y'),shipment_iso=bundle.shipment_date.isoformat(),overview=overview))
             continue
         rows=[row_data(row,external,can_edit) for row in m.DigitalisationProcessRow.query.filter_by(bundle_id=bundle.id).order_by(m.DigitalisationProcessRow.exam_session_id,m.DigitalisationProcessRow.module_group.desc()).all()]
-        bundles.append(dict(overview=overview,has_pen=bundle_has_pen(bundle),pen_marking_criteria_rw=safe_url(bundle.pen_marking_criteria_rw),exam_set_number=bundle.exam_set_number,marking_criteria_l=safe_url(bundle.marking_criteria_l),marking_criteria_rw=safe_url(bundle.marking_criteria_rw),id=bundle.id,code=code(bundle),shipment_date=bundle.shipment_date.strftime('%d/%m/%Y'),status='Completed' if rows and all(row['status']=='Completed in Sinapsis' for row in rows) else 'In progress' if any(row['started'] for row in rows) else 'Pending',rows=rows))
+        from app.results_tracking import pending_groups
+        bundles.append(dict(pending_actions=pending_groups(rows),overview=overview,has_pen=bundle_has_pen(bundle),pen_marking_criteria_rw=safe_url(bundle.pen_marking_criteria_rw),exam_set_number=bundle.exam_set_number,marking_criteria_l=safe_url(bundle.marking_criteria_l),marking_criteria_rw=safe_url(bundle.marking_criteria_rw),id=bundle.id,code=code(bundle),shipment_date=bundle.shipment_date.strftime('%d/%m/%Y'),status='Completed' if rows and all(row['status']=='Completed in Sinapsis' for row in rows) else 'In progress' if any(row['started'] for row in rows) else 'Pending',rows=rows))
     result=dict(upcoming_bundles=sorted(upcoming,key=lambda item:(item['shipment_iso'],item['id'])),external=external,can_edit=can_edit,bundles=bundles,marker_access=dict(username=current_app.config.get('DIGITALISATION_MARKER_USERNAME') or os.environ.get('DIGITALISATION_MARKER_USERNAME','sil.bonacalza@gmail.com'),password=current_app.config.get('DIGITALISATION_MARKER_PASSWORD') or os.environ.get('DIGITALISATION_MARKER_PASSWORD','dataprima2026')))
     if not external:
         share=db.session.get(m.DigitalisationProcessShare,1)
@@ -141,7 +144,9 @@ def private(response):
 
 @bp.get('/pre-session-control-tower/post/digitalisation-process/data')
 @permission()
-def internal_data():return jsonify(ok=True,state=state(year=request.args.get('year',type=int)))
+def internal_data():
+    return jsonify(ok=True,state=state(year=request.args.get('year',type=int),
+                                       bundle_id=request.args.get('bundle_id',type=int)))
 
 
 @bp.post('/pre-session-control-tower/post/digitalisation-process/share')
@@ -295,14 +300,21 @@ def marking_action_rows(year):
         .join(m.DigitalisationBundle,m.DigitalisationBundle.id==m.DigitalisationProcessRow.bundle_id)
         .filter(m.DigitalisationProcessRow.marking_status=='Partially completed',
                 m.DigitalisationBundle.year==year,m.DigitalisationBundle.deleted.is_(False),
-                m.DigitalisationBundle.shipped_at.isnot(None)).all())
-    rows=[]
+                m.DigitalisationBundle.shipped_at.isnot(None))
+        .order_by(m.ExamSession.session_date,m.ExamSession.exam_session_name,m.DigitalisationProcessRow.module_group.desc()).all())
+    grouped={}
     for row,record,bundle in records:
-        action=dict(description='Proceed with open-ended task marking',department='MANAGEMENT',
+        group=grouped.setdefault(record.id,dict(record=record,bundle=bundle,first_row=row.id,modules=[]))
+        group['modules'].append(json.loads(row.snapshot)['module'])
+    rows=[]
+    for group in grouped.values():
+        record,bundle=group['record'],group['bundle']
+        modules=', '.join(group['modules'])
+        action=dict(description='Proceed with open-ended task marking: '+modules,department='MANAGEMENT',
                     overdue=False,risk=False,preserve_period=False)
-        rows.append(dict(id='digitalisation_marking:'+row.id,session=record,sessions=[record],
-            view={'session':record,'marking_module':json.loads(row.snapshot)['module']},
+        rows.append(dict(id='digitalisation_marking:session:'+str(record.id),session=record,sessions=[record],
+            view={'session':record,'marking_module':modules},
             section='digitalisation_process',section_label='Digitalisation process',actions=[action],
-            url=url_for('staff.pre_session_control_tower',view='post',session_year=year,
-                        open_digitalisation_process=row.id),**action))
+            url=url_for('staff.pre_session_control_tower',view='post',session_year=bundle.year,
+                        open_digitalisation_process=group['first_row']),**action))
     return rows

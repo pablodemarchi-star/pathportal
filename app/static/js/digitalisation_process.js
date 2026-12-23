@@ -6,7 +6,8 @@
   const nav=root.querySelector('[data-dpp-bundles]'),body=root.querySelector('[data-dpp-rows]'),feedback=root.querySelector('[data-dpp-feedback]'),reopen=root.querySelector('[data-dpp-reopen-dialog]');
   let state,selected,pending=0,serial=Promise.resolve(),epoch=0,reading=false,reopenId,extraHelpDialog,bundleOverviewDialog;
   const targetRow=external?null:new URLSearchParams(window.location.search).get('open_digitalisation_process');
-  let targetFocused=false;
+  const targetBundle=external?null:Number(new URLSearchParams(window.location.search).get('open_digitalisation_bundle'));
+  let targetFocused=false,targetBundleOpened=false;
   const busy=new Set(),errors=new Map();
   const make=(tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n;};
   const inform=(text,error=false)=>{feedback.dataset.message=text;feedback.textContent=t(text);feedback.classList.toggle('is-error',error);};
@@ -53,11 +54,23 @@
     let saving=false;const dismiss=()=>{if(saving)return;viewer.close();viewer.remove();extraHelpDialog=undefined;};close.addEventListener('click',dismiss);cancel.addEventListener('click',dismiss);viewer.addEventListener('cancel',event=>{event.preventDefault();dismiss();});viewer.addEventListener('click',event=>{if(event.target!==viewer)return;const box=viewer.getBoundingClientRect();if(event.clientX<box.left||event.clientX>box.right||event.clientY<box.top||event.clientY>box.bottom)dismiss();});
     form.addEventListener('submit',async event=>{event.preventDefault();if(saving||!form.reportValidity())return;saving=true;save.disabled=true;cancel.disabled=true;close.disabled=true;const ok=await enqueue(row.id,{action:'extra_help_add',candidate_number:candidate.value,exam_url:link.value});saving=false;save.disabled=false;cancel.disabled=false;close.disabled=false;if(ok)dismiss();else message.textContent=t(errors.get(row.id)?.message||'The record could not be saved.');});viewer.showModal();candidate.focus();
   };
+  const renderPendingActions=bundle=>{
+    const target=root.querySelector('[data-dpp-pending]');if(!target)return;
+    target.replaceChildren();if(!bundle)return;
+    const title=make('div',undefined,'dpp-pending-title');title.append(make('h3',t('Pending actions')),make('p',t('Tasks for the digitalisation company · All sessions in this bundle')));target.append(title);
+    const grid=make('div',undefined,'dpp-pending-grid');let count=0;
+    for(const [key,label] of [['digitisation','Digitisation & closed-ended marking'],['results_file','Results file preparation'],['sinapsis_upload','Sinapsis upload']]){
+      const rows=bundle.rows.filter(row=>row.results_action?.owner==='company'&&row.results_action.kind===key);if(!rows.length)continue;count+=rows.length;
+      const group=make('details',undefined,'dpp-pending-group'),summary=make('summary');group.open=rows.length<=4;summary.append(make('span','▾','dpp-pending-chevron'),make('strong',t(label)),make('span',rows.length,'dpp-pending-count'));group.append(summary);
+      const list=make('ul');for(const row of rows){const item=make('li'),button=make('button',row.name+' · '+t(row.module),'dpp-pending-target');button.type='button';button.addEventListener('click',()=>{const target=[...body.querySelectorAll('[data-dpp-row-id]')].find(item=>item.dataset.dppRowId===row.id);target?.scrollIntoView({block:'center',behavior:'smooth'});target?.focus({preventScroll:true});});item.append(button,make('span',t(row.results_action.title==='ACTION IN PROGRESS'?'In progress':'Next action'),'dpp-pending-state'),make('p',t(row.results_action.lead)));list.append(item);}group.append(list);grid.append(group);
+    }
+    if(count)target.append(grid);else target.append(make('p',t('No pending actions for the digitalisation company in this bundle.'),'dpp-pending-empty'));
+  };
   const render=()=>{
     if(!state)return;
     if(bundleOverviewDialog?.open){const shipped=bundleOverviewDialog.dataset.shipped==='1',list=shipped?state.bundles:state.upcoming_bundles||[],bundle=list.find(item=>String(item.id)===bundleOverviewDialog.dataset.bundleId);if(bundle){const position=bundleOverviewDialog.scrollTop;bundleOverviewDialog.querySelector('.dpp-overview-body').replaceWith(overviewContent(bundle.overview||{sessions:[],totals:{}},shipped));bundleOverviewDialog.scrollTop=position;}}
     nav.replaceChildren();body.replaceChildren();
-    if(!state.bundles.some(bundle=>bundle.id===selected))selected=state.bundles.find(bundle=>bundle.rows.some(row=>row.id===targetRow))?.id||state.bundles[0]?.id;
+    if(!state.bundles.some(bundle=>bundle.id===selected))selected=state.bundles.find(bundle=>bundle.rows.some(row=>row.id===targetRow))?.id||state.bundles.find(bundle=>bundle.id===targetBundle)?.id||state.bundles[0]?.id;
     for(const [shipped,list,title] of [[true,state.bundles,'SHIPPED BUNDLES'],[false,state.upcoming_bundles||[],'BUNDLES TO BE SHIPPED']]){
       if(!list.length)continue;const group=make('div',undefined,'dpp-nav-group'),label=make('p',t(title),'dpp-label'),items=make('div',undefined,'dpp-nav-items');group.append(label,items);
       for(const bundle of list){const card=make('div',undefined,'dpp-bundle-card'+(shipped?'':' is-upcoming')),button=make('button',undefined,'dpp-bundle'+(shipped&&bundle.id===selected?' is-active':''));button.type='button';button.disabled=!shipped;button.setAttribute('aria-pressed',String(shipped&&bundle.id===selected));button.append(make('strong',bundle.code));if(shipped)button.append(badge(bundle.status));button.append(make('small',t('Shipment ')+bundle.shipment_date));if(shipped)button.addEventListener('click',()=>{selected=bundle.id;render();});
@@ -68,9 +81,11 @@
     if(!bundle){heading.append(make('h3',t('No shipped bundles yet')),make('p',t('Bundles appear here after the internal team confirms Shipped.')));}
     else{heading.append(make('h3',bundle.code),badge(bundle.status),make('span',bundle.rows.filter(row=>row.status==='Completed in Sinapsis').length+'/'+bundle.rows.length+' '+t('rows completed · Shipment')+' '+bundle.shipment_date));}
     if(bundle){const tools=make('div',undefined,'dpp-bundle-tools');for(const [key,label] of [['marking_criteria_l','L'],['marking_criteria_rw','RW'],...(bundle.has_pen?[['pen_marking_criteria_rw','PEN RW']]:[])]){if(bundle[key]){const link=make('a',(bundle.exam_set_number||'')+' '+label+' '+t('marking criteria set'),'dpp-folder'+(key.startsWith('pen_')?' dpp-pen-criteria':''));link.href=bundle[key];link.target='_blank';link.rel='noopener noreferrer';tools.append(link);}}const access=make('button',t('Sinapsis access details'),'secondary-button');access.type='button';access.addEventListener('click',accessDetails);tools.append(access);heading.append(tools);}
+    renderPendingActions(bundle);
     for(const row of bundle?.rows||[]){
       let resultsCell;
       const tr=make('tr',undefined,row.status==='Completed in Sinapsis'?'is-completed':'');
+      tr.dataset.dppRowId=row.id;tr.tabIndex=-1;
       if(row.id===targetRow&&!targetFocused){targetFocused=true;tr.tabIndex=-1;requestAnimationFrame(()=>{tr.scrollIntoView({block:'center'});tr.focus({preventScroll:true});});}
       const cell=(...nodes)=>{const td=make('td');td.dataset.label=['Exam session','Module','Shipped packaged','Submitted exams record','Digitalised exams folder','Marking record','Results record'].map(t)[tr.children.length];td.append(...nodes);tr.append(td);return td;};
       cell(make('strong',row.name),make('small',row.date));cell(make('span',t(row.module),'dpp-module'));
@@ -119,7 +134,7 @@
     if(!files.length)return;if(files.some(file=>!(/\.(xlsx|xls)$/i.test(file.name)))||action==='replace'&&files.length!==1){errors.set(row.id,{message:'Select Excel files (.xlsx or .xls); replacement requires one file.'});render();return;}
     enqueue(row.id,{action,kind,file_id:fileId,confirmed:action==='replace'?'1':''},files);
   };
-  const load=async()=>{const token=++epoch;inform('Loading shipped bundles…');try{const result=await request(root.dataset.api);if(token===epoch&&(external||root.open)){state=result.state;render();inform('');}}catch(error){if(token===epoch)inform(error.message,true);}};
+  const load=async()=>{const token=++epoch;inform('Loading shipped bundles…');try{const result=await request(root.dataset.api);if(token===epoch&&(external||root.open)){state=result.state;render();inform('');if(targetBundle&&!targetBundleOpened){targetBundleOpened=true;const upcoming=(state.upcoming_bundles||[]).find(bundle=>bundle.id===targetBundle);if(upcoming)showBundleOverview(upcoming,false);}}}catch(error){if(token===epoch)inform(error.message,true);}};
   if(language)root.querySelector('[data-dpp-language]')?.addEventListener('change',event=>{language.set(event.target.value);render();inform(feedback.dataset.message||'',feedback.classList.contains?.('is-error')||false);});
   if(opener)opener.addEventListener('click',()=>{if(root.open)return;root.showModal();load();});else load();
   if(!external){
@@ -133,7 +148,7 @@
   }
   const closeReopen=()=>{if(!pending)reopen.close();};reopen.querySelector('[data-dpp-reopen-cancel]').addEventListener('click',closeReopen);reopen.querySelector('[data-dpp-reopen-close]').addEventListener('click',closeReopen);reopen.addEventListener('click',event=>{if(event.target!==reopen)return;const r=reopen.getBoundingClientRect();if(event.clientX<r.left||event.clientX>r.right||event.clientY<r.top||event.clientY>r.bottom)closeReopen();});reopen.addEventListener('cancel',event=>{if(pending)event.preventDefault();});
   reopen.querySelector('[data-dpp-reopen-form]').addEventListener('submit',async event=>{event.preventDefault();if(pending)return;const ok=await enqueue(reopenId,{action:'reopen',external_open:reopen.querySelector('[data-dpp-reopen-external]').checked?'1':'0'});if(ok)reopen.close();});
-  if(targetRow&&opener&&!root.open){root.showModal();load();}
+  if((targetRow||targetBundle)&&opener&&!root.open){root.showModal();load();}
   const refresh=async()=>{if(pending||reading||document.hidden||opener&&!root.open||reopen.open||extraHelpDialog?.open)return;reading=true;const token=epoch;try{const result=await request(root.dataset.api);if(!pending&&epoch===token){state=result.state;render();}}catch(_){ }finally{reading=false;}};
   setInterval(refresh,30000);window.addEventListener('focus',refresh);window.addEventListener('beforeunload',event=>{if(pending){event.preventDefault();event.returnValue='';}});
 })();

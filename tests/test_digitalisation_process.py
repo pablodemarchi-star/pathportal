@@ -273,12 +273,24 @@ class DigitalisationProcessTest(unittest.TestCase):
             self.assertTrue(response.json['state']['bundles'][0]['shipped'])
             self.assertFalse(response.json['state']['can_edit'])
 
+    def complete_supervisor_materials(self):
+        from app.supervisor_material_return import ITEMS
+        endpoint=f'/pre-session-control-tower/post/sessions/{self.record.id}/return-package'
+        current=self.client.get(endpoint).json['state']['supervisor_materials']
+        if not current['applicable']:return
+        for item in ITEMS:
+            response=self.client.post(endpoint,data=dict(action='supervisor_material',item=item,value='received',
+                csrf_token='test',materials_revision=current['revision']))
+            self.assertEqual(response.status_code,200,response.json)
+            current=response.json['state']['supervisor_materials']
+
     def test_return_package_completed_only_when_all_columns_added_and_reopen_resets(self):
         from app.return_package import presentation
         self.assertEqual(presentation(self.record)['progress'],'In progress')
         self.prepare()
+        self.complete_supervisor_materials()
         self.assertEqual(presentation(self.record)['progress'],'Completed')
-        self.assertEqual(presentation(self.record)['completed_sections'],3)
+        self.assertEqual(presentation(self.record)['completed_sections'],4)
         result=self.send('reopen',step=7,password='EditOK')
         self.assertEqual(result.status_code,200,result.json)
         self.assertEqual(result.json['return_package']['progress'],'In progress')
@@ -320,6 +332,7 @@ class DigitalisationProcessTest(unittest.TestCase):
         for item in m.ReturnSubmittedExam.query.filter_by(exam_session_id=self.record.id):item.updated_at=datetime(2026,11,11,18,tzinfo=timezone.utc)
         self.control.return_received_at=datetime.combine(self.control.return_estimated_arrival_date,time(18),tzinfo=timezone.utc)
         db.session.commit()
+        self.complete_supervisor_materials()
         state=presentation(self.record)
         self.assertEqual(state['progress'],'Completed')
         self.assertEqual(state['submitted_action']['deadline_status'],'met')
