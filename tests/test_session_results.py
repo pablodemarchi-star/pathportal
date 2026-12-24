@@ -118,7 +118,7 @@ class SessionResultsTest(unittest.TestCase):
         self.assertEqual(m.DigitalisationProcessRow.query.count(),before)
 
 
-    def test_results_gate_tracks_both_status_columns_and_never_becomes_unblocked(self):
+    def test_results_gate_tracks_columns_and_unlocks_communication_on_completion(self):
         self.prepare();self.ship()
         rows=m.DigitalisationProcessRow.query.filter_by(bundle_id=self.bundle_id).all()
         def states():
@@ -137,7 +137,7 @@ class SessionResultsTest(unittest.TestCase):
             state=states();self.assertEqual(state['gate'],'SEMI-UNBLOCKED');self.assertTrue(state['enabled'])
         for row in rows:row.marking_status='Completed';row.status='Completed in Sinapsis'
         db.session.commit()
-        state=states();self.assertEqual(state['status'],'Completed');self.assertEqual(state['gate'],'SEMI-UNBLOCKED')
+        state=states();self.assertEqual(state['status'],'Completed');self.assertEqual(state['gate'],'UNBLOCKED')
         for row in rows:row.marking_status='Pending';row.status='Pending'
         db.session.commit()
         self.assertFalse(states()['enabled'])

@@ -10,14 +10,14 @@ class Node {
  set innerHTML(value){throw Error('Results must render data as text');}
 }
 const dialog=new Node('dialog'),body=new Node(),feedback=new Node(),opener=new Node('button');opener.dataset.url='/results/12';opener.dataset.sessionId='12';dialog.dataset.summaryApi='/results-summary';const gate=new Node();opener.querySelector=()=>gate;
-const nodes={};for(const key of ['#session-results-title','[data-results-context]','[data-results-progress]','[data-results-state]','[data-results-bundle]','[data-results-folder]','[data-results-bundle-reason]','[data-results-folder-reason]','[data-results-close]'])nodes[key]=new Node();
+const nodes={};for(const key of ['#session-results-title','[data-results-context]','[data-results-progress]','[data-results-state]','[data-results-bundle]','[data-results-folder]','[data-results-bundle-reason]','[data-results-folder-reason]','[data-results-close]','[data-results-scroll]'])nodes[key]=new Node();
 dialog.querySelector=s=>s==='[data-results-body]'?body:s==='[data-results-feedback]'?feedback:nodes[s];
 const rowNodes={};for(const key of ['[data-results-marking-action]','[data-results-summary]','[data-results-status]'])rowNodes[key]=new Node();
 const tableRow={dataset:{},querySelector:s=>rowNodes[s]};opener.closest=()=>tableRow;
 const actions={title:'NEXT ACTION',lead:'Start digitising.',detail:'',lead_first:true,owner:'company'};
 let state={id:12,enabled:true,gate:'SEMI-UNBLOCKED',name:'Session <img src=x>',date:'18/11/2026',rows:[{module:'Reading and Writing',marking_status:'In progress',status:'Pending',marking:[],results:[],action:actions}],completed:0,total:1,status:'Pending',bundle_url:'/bundle/1',folder:'https://drive.google.com/folder',management_modules:[],management_action:''};
 let fail=false,syncs=0;const calls=[],intervals=[],events={};
-vm.runInNewContext(fs.readFileSync('app/static/js/session_results.js','utf8'),{document:{hidden:false,querySelector:s=>dialog,querySelectorAll:()=>[opener],createElement:tag=>new Node(tag),createTextNode:text=>new Node('#text',text)},window:{setInterval:fn=>intervals.push(fn),addEventListener:(k,fn)=>events[k]=fn,syncPostActionDepartments:()=>syncs++},fetch:async(url,options)=>{calls.push({url,options});return {ok:!fail,redirected:false,json:async()=>fail?{ok:false,error:'Try again'}:url==='/results-summary'?{ok:true,summaries:[structuredClone(state)]}:{ok:true,state:structuredClone(state)}};}});
+vm.runInNewContext(fs.readFileSync('app/static/js/session_results.js','utf8'),{URLSearchParams,document:{hidden:false,querySelector:s=>dialog,querySelectorAll:()=>[opener],createElement:tag=>new Node(tag),createTextNode:text=>new Node('#text',text)},window:{location:{search:''},setInterval:fn=>intervals.push(fn),addEventListener:(k,fn)=>events[k]=fn,syncPostActionDepartments:()=>syncs++},fetch:async(url,options)=>{calls.push({url,options});return {ok:!fail,redirected:false,json:async()=>fail?{ok:false,error:'Try again'}:url==='/results-summary'?{ok:true,summaries:[structuredClone(state)]}:{ok:true,state:structuredClone(state)}};}});
 const settle=()=>new Promise(resolve=>setImmediate(resolve));
 (async()=>{
  opener.handlers.click();await settle();assert(dialog.open);assert.equal(nodes['#session-results-title'].textContent,'Session <img src=x>');

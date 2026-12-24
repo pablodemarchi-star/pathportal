@@ -1876,6 +1876,8 @@
           <td>
             {% if action.section=='session_forms' %}
               <a class="contextual-cell-trigger" href="{{ action.url }}"><strong class="my-action-section-label">{{ action.section_label }} ↗</strong><small>Quality control · Session reports</small></a>
+            {% elif action.section=='results' %}
+              <a class="contextual-cell-trigger" href="{{ action.url }}"><strong class="my-action-section-label">Results ↗</strong><small>Moderation and institution notification</small></a>
             {% elif action.section=='digitalisation_process' %}
               <a class="contextual-cell-trigger" href="{{ action.url }}"><strong class="my-action-section-label">Digitalisation process ↗</strong><small>{{ view.marking_module }}</small></a>
             {% elif action.section=='digitalisation_bundling' %}

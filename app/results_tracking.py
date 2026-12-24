@@ -1,4 +1,4 @@
-"""Read-only session results, derived from Digitalisation process records."""
+"""Session result records and shared communication readiness."""
 from flask import url_for
 from sqlalchemy import and_
 from app import db, models as m
@@ -51,7 +51,7 @@ def progress(rows):
                 status='Completed' if rows and completed==len(rows) else 'In progress' if any(row['marking_status']!='Pending' or row['status']!='Pending' for row in rows) else 'Pending')
 
 
-def summaries(records):
+def raw_summaries(records):
     ids=[record.id for record in records]
     rows=(db.session.query(m.DigitalisationProcessRow).join(m.DigitalisationBundle)
           .join(m.DigitalisationBundleSession,and_(m.DigitalisationBundleSession.bundle_id==m.DigitalisationProcessRow.bundle_id,
@@ -62,8 +62,19 @@ def summaries(records):
     import json
     by_session={ident:[] for ident in ids}
     for row in rows:
-        by_session[row.exam_session_id].append(dict(status=row.status,marking_status=row.marking_status,module=json.loads(row.snapshot)['module']))
-    return {ident:progress(items) for ident,items in by_session.items()}
+        by_session[row.exam_session_id].append(dict(id=row.id,status=row.status,marking_status=row.marking_status,module=json.loads(row.snapshot)['module']))
+    return {ident:dict(**progress(items),row_keys=sorted(str(item['id']) for item in items)) for ident,items in by_session.items()}
+
+
+def summaries(records):
+    from app.results_communication import contexts, summary
+    records=list(records)
+    base=raw_summaries(records)
+    groups=contexts(records,base)
+    for ident,data in base.items():
+        data.update(summary(groups[ident]))
+        if groups[ident]['ready']:data['gate']='UNBLOCKED'
+    return base
 
 
 def presentation(record):
@@ -81,9 +92,12 @@ def presentation(record):
             for key in ['can_edit','can_complete','can_reopen','external_open','revision']:
                 data.pop(key,None)
             rows.append(data)
-    return dict(id=record.id,name=record.exam_session_name,date=record.session_date.strftime('%d/%m/%Y'),rows=rows,
+    from app.results_communication import contexts, presentation as communication_view
+    data=summaries([record])[record.id]
+    communication=communication_view(contexts([record],{record.id:data})[record.id])
+    return dict(communication=communication,id=record.id,name=record.exam_session_name,date=record.session_date.strftime('%d/%m/%Y'),rows=rows,
         bundle_code=code(bundle) if bundle else '',
         bundle_url=url_for('staff.pre_session_control_tower',view='post',session_year=bundle.year,
                            open_digitalisation_bundle=bundle.id) if bundle else '',
         folder=next((safe_url(row.get('folder')) for row in rows if safe_url(row.get('folder'))),safe_url(record.digitalised_exams_url)),
-        **progress(rows))
+        **data)

@@ -3701,3 +3701,27 @@ class StaffSubmissionDeadlineExceptionEvent(db.Model):
     enabled = db.Column(db.Boolean, nullable=False)
     actor = db.Column(db.String(160), nullable=False)
     created_at = db.Column(db.DateTime(timezone=True), nullable=False, default=lambda: datetime.now(timezone.utc))
+
+
+class ResultsCommunication(db.Model):
+    """One shared, versioned workflow for a concatenated session component."""
+    id = db.Column(db.Integer, primary_key=True)
+    group_key = db.Column(db.String(1000), nullable=False, unique=True)
+    member_ids = db.Column(db.Text, nullable=False)
+    signature = db.Column(db.Text, nullable=False)
+    moderated_at = db.Column(db.DateTime(timezone=True))
+    moderated_by = db.Column(db.String(250))
+    completed_at = db.Column(db.DateTime(timezone=True))
+    completed_by = db.Column(db.String(250))
+    sent = db.Column(db.Text, nullable=False, default='{}')
+    revision = db.Column(db.Integer, nullable=False, default=1)
+    __mapper_args__ = {'version_id_col': revision}
+
+
+class ResultsCommunicationEvent(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    workflow_id = db.Column(db.Integer, db.ForeignKey('results_communication.id'), nullable=False, index=True)
+    at = db.Column(db.DateTime(timezone=True), nullable=False, default=lambda: datetime.now(timezone.utc))
+    actor = db.Column(db.String(250), nullable=False)
+    action = db.Column(db.String(80), nullable=False)
+    detail = db.Column(db.Text, nullable=False, default='')

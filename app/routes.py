@@ -2970,6 +2970,8 @@ def confirm_concat_shared_folder_changes(data, session_record=None):
         or (session_record is not None and session_record.contact_points_list() != contact_points)
     )
     has_folder_changes = bool(changes)
+    from app.results_communication import concatenation_reset_warning
+    results_reset_warning = concatenation_reset_warning(data["concat_session_ids"], session_record)
     if contacts_changed:
         changes.append({"label": "Contact points", "value": contact_points})
     change_description = "folder links and contact points" if contacts_changed and has_folder_changes else "contact points" if contacts_changed else "folder links"
@@ -2980,6 +2982,9 @@ def confirm_concat_shared_folder_changes(data, session_record=None):
         + ("\n\nThe same folder links will be used for all sessions in the group." if has_folder_changes else "")
         + " Do you want to continue?"
     )
+    if results_reset_warning:
+        changes.append({"label": "Results communication", "url": results_reset_warning})
+        message = (message + "\n\n" + results_reset_warning if has_folder_changes or contacts_changed else results_reset_warning + " Do you want to continue?")
     if request.form.get("check_concat_folder_changes") == "1":
         return jsonify({"requires_confirmation": bool(changes), "message": message if changes else ""})
     if changes and request.form.get("confirm_concat_folder_changes") != "1":
@@ -13900,7 +13905,7 @@ def visible_department_chip_action_rows(bundle_views, pending_shipment_bundle, s
 
 
 MY_ACTION_SECTIONS = {"shipments": "Shipment", "schedule": "Schedule", "staffing": "Staffing",
-                      "packages": "Package", "logistics": "Logistics", "exam_records": "Exam records", "finance": "Finance", "sinapsis": "Final checks", "attendance":"Attendance", "session_forms":"Session reports and feedback", "return_package":"Return package", "submitted_exams":"Submitted exam records", "supervisor_materials":"Supervisor material return", "package_review":"Package review and processing", "package_discrepancy":"Package discrepancies", "digitalisation_shipment":"Digitalisation bundling", "digitalisation_bundling":"Digitalisation bundling", "digitalisation_process":"Digitalisation process"}
+                      "packages": "Package", "logistics": "Logistics", "exam_records": "Exam records", "finance": "Finance", "sinapsis": "Final checks", "attendance":"Attendance", "session_forms":"Session reports and feedback", "return_package":"Return package", "submitted_exams":"Submitted exam records", "supervisor_materials":"Supervisor material return", "package_review":"Package review and processing", "package_discrepancy":"Package discrepancies", "digitalisation_shipment":"Digitalisation bundling", "digitalisation_bundling":"Digitalisation bundling", "digitalisation_process":"Digitalisation process", "results":"Results"}
 
 
 def online_tower_action_items(view, records=None):
@@ -14074,6 +14079,10 @@ def department_my_actions(schedule_views, bundle_views, pending_bundle, staffing
         from app.digitalisation_process import marking_action_rows
         for marking_row in marking_action_rows(year or (today or datetime.now(LOCAL_TZ).date()).year):
             grouped[marking_row['id']]=marking_row
+    if department in {'ADMIN','MANAGEMENT'}:
+        from app.results_communication import action_rows as results_action_rows
+        for result_row in results_action_rows(year or (today or datetime.now(LOCAL_TZ).date()).year,department):
+            grouped[result_row['id']]=result_row
     if department=='ADMIN':
         from app.session_form_actions import action_rows
         selected_year=year or selected_exam_session_year()[0]
@@ -19673,7 +19682,7 @@ def pre_session_control_tower(_count_only=False):
         department_actions_query=department_actions_query,
         department_actions_overdue=department_actions_overdue,
         department_actions_section=department_actions_section,
-        department_actions_sections=[(key, MY_ACTION_SECTIONS[key]) for key in ("schedule", "staffing", "packages", "shipments", "logistics", "finance", "exam_records", "sinapsis", "attendance", "session_forms", "return_package", "submitted_exams", "supervisor_materials", "package_review", "package_discrepancy", "digitalisation_shipment", "digitalisation_bundling", "digitalisation_process")],
+        department_actions_sections=[(key, MY_ACTION_SECTIONS[key]) for key in ("schedule", "staffing", "packages", "shipments", "logistics", "finance", "exam_records", "sinapsis", "attendance", "session_forms", "return_package", "submitted_exams", "supervisor_materials", "package_review", "package_discrepancy", "digitalisation_shipment", "digitalisation_bundling", "digitalisation_process", "results")],
         department_actions_sort=department_actions_sort,
         department_actions_order=department_actions_order,
         department_actions_count=department_my_actions_count(department_all_rows) if is_my_actions_page else None,

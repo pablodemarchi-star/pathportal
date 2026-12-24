@@ -10,6 +10,7 @@ from werkzeug.exceptions import HTTPException
 from sqlalchemy import extract
 from sqlalchemy.orm import joinedload, load_only
 from app import db, login_required, validate_csrf
+from app import results_communication  # Registers transactional prerequisite invalidation.
 from app import models as m
 from app import attendance_drive as drive
 
@@ -932,5 +933,34 @@ def session_results_summary():
     records=m.ExamSession.query.filter(m.ExamSession.format=='Onsite',
         extract('year',m.ExamSession.session_date)==year,m.ExamSession.session_date<=local_today()).all()
     response=jsonify(ok=True,summaries=[dict(id=ident,**data) for ident,data in summaries(records).items()])
+    response.headers['Cache-Control']='private, no-store'
+    return response
+
+
+@attendance_bp.post('/pre-session-control-tower/post/sessions/<int:session_id>/results/communication')
+@login_required
+def results_communication_update(session_id):
+    from app.routes import require_menu_edit
+    from app.results_communication import mutate
+    from app.results_tracking import presentation
+    from sqlalchemy.orm.exc import StaleDataError
+    from sqlalchemy.exc import IntegrityError
+    require_menu_edit('pre_session_control_tower')
+    if not validate_csrf():return jsonify(ok=False,error='Security token expired. Reload the page.'),400
+    # Serialize the prerequisite check and workflow write, as in Digitalisation process.
+    if db.engine.dialect.name=='sqlite':
+        connection=db.session.connection()
+        if not connection.connection.driver_connection.in_transaction:connection.exec_driver_sql('BEGIN IMMEDIATE')
+    record=db.get_or_404(m.ExamSession,session_id)
+    if record.format!='Onsite':abort(404)
+    try:
+        mutate(record,request.form)
+    except (StaleDataError,IntegrityError):
+        db.session.rollback()
+        return jsonify(ok=False,error='Results changed in another window. Reload and try again.'),409
+    except ValueError as error:
+        db.session.rollback()
+        return jsonify(ok=False,error=str(error)),409
+    response=jsonify(ok=True,state=presentation(record))
     response.headers['Cache-Control']='private, no-store'
     return response
