@@ -198,14 +198,14 @@ class ResultsCommunicationTest(SessionResultsTest):
         from app.results_communication import RELEASE_ACTION
         self.assertEqual(tasks('ADMIN')[0]['description'],RELEASE_ACTION)
         self.login(self.admin);self.ok('release')
-        self.assertEqual(tasks('ADMIN')[0]['description'],'Notify the institution that the exam results for this session are now available.')
+        self.assertEqual(tasks('ADMIN')[0]['description'],'Notify the institution that the exam results for this session are now available')
         self.login(self.admin)
         menu=self.client.get('/my-actions?session_year=2026&actions_section=results')
         self.assertEqual(menu.status_code,200);self.assertIn(b'open_results=',menu.data)
         self.assertEqual(menu.get_data(as_text=True).count('data-my-action-section="results"'),1)
         page=self.client.get('/pre-session-control-tower?view=post&session_year=2026')
         self.assertIn(b'data-results-communication-department="ADMIN"',page.data)
-        self.assertIn(b'Notify the institution that the exam results for this session are now available.',page.data)
+        self.assertIn(b'Notify the institution that the exam results for this session are now available',page.data)
         for share in m.ExamSessionJourneyShare.query.all():share.is_enabled=False
         db.session.commit()
         flow=self.detail()['communication'];self.assertTrue(all(not i['message'] for i in flow['institutions']))
