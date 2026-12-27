@@ -70,8 +70,7 @@ def message(items):
         (f'las sesiones *{names}, realizadas el {dates}*.' if plural else f'la sesión *{names}, realizada el {dates}*.'),
         'En caso de que tengan estudiantes que hayan rendido en otra sesión, les notificaremos apenas estén disponibles sus resultados.',
         '📄 Les compartimos un PDF tutorial para que puedan acceder a los resultados en Sinapsis e interpretarlos fácilmente.',
-        '📲 Además, en la sección *Exam results* del *Session journey* de ' + ('las sesiones' if plural else 'la sesión') +
-        ' encontrarán una notificación animada para compartir con su comunidad educativa y anunciar la llegada de los certificados:',
+        '📲 Además, en la sección *Exam results* del *Session journey*, encontrarán un video animado para compartir con su comunidad educativa y celebrar la llegada de los resultados:',
         '\n'.join('👉 ' + link for link in links),
         '¡Felicitaciones por los resultados obtenidos y gracias por seguir confiando en Path Examinations! Nos alegra mucho seguir mejorando nuestros plazos de entrega de resultados y acompañarlos en el crecimiento de sus estudiantes.',
         '¡Sigamos creciendo juntos! 💙\n*Path International Examinations*'])
