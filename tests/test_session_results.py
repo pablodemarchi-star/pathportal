@@ -103,7 +103,7 @@ class SessionResultsTest(unittest.TestCase):
         for row in rows:row.marking_status='Completed';row.status='Completed in Sinapsis'
         db.session.commit()
         state=self.client.get(self.endpoint()).json['state']
-        self.assertEqual(state['status'],'Completed');self.assertEqual(state['completed'],len(rows));self.assertEqual(state['management_modules'],[])
+        self.assertEqual(state['status'],'In progress');self.assertEqual(state['completed'],len(rows));self.assertEqual(state['management_modules'],[])
         for row in state['rows']:self.assertEqual(row['action']['title'],'PROCESS COMPLETED')
         online=self.client.get('/pre-online-session-control-tower?view=post&session_year=2026')
         self.assertIn(b'data-session-results',online.data)
@@ -137,7 +137,7 @@ class SessionResultsTest(unittest.TestCase):
             state=states();self.assertEqual(state['gate'],'SEMI-UNBLOCKED');self.assertTrue(state['enabled'])
         for row in rows:row.marking_status='Completed';row.status='Completed in Sinapsis'
         db.session.commit()
-        state=states();self.assertEqual(state['status'],'Completed');self.assertEqual(state['gate'],'UNBLOCKED')
+        state=states();self.assertEqual(state['status'],'In progress');self.assertEqual(state['gate'],'UNBLOCKED')
         for row in rows:row.marking_status='Pending';row.status='Pending'
         db.session.commit()
         self.assertFalse(states()['enabled'])

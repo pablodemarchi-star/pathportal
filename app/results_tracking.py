@@ -77,6 +77,10 @@ def summaries(records):
     for ident,data in base.items():
         data.update(summary(groups[ident]))
         if groups[ident]['ready']:data['gate']='UNBLOCKED'
+        if groups[ident]['completed']:
+            data['status']='Completed'
+        elif data['status']=='Completed':
+            data['status']='In progress'
     return base
 
 
