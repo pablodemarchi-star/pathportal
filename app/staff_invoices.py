@@ -1,6 +1,7 @@
 """Single-file invoice upload through each staff member's existing private portal."""
 from dataclasses import dataclass
-from flask import Blueprint, abort, flash, redirect, request, url_for, g
+import secrets
+from flask import Blueprint, abort, flash, redirect, request, url_for, g, jsonify, session
 from app import db, validate_csrf, login_required
 from sqlalchemy.exc import IntegrityError
 from app.models import StaffExamSessionsShare, GoogleDriveStaffInvoiceUpload
@@ -30,6 +31,21 @@ def confirmed_share_for_year(share, year):
         if status == 'Confirmed':
             return True
     return False
+
+
+@staff_invoices_bp.get('/my-exam-sessions/<token>/invoices/csrf')
+def upload_csrf(token):
+    """Refresh an open invoice form after its browser session has changed."""
+    share = StaffExamSessionsShare.query.filter_by(token=token).first_or_404()
+    year = request.args.get('session_year', type=int)
+    if year is None or not confirmed_share_for_year(share, year):
+        abort(403)
+    if not session.get('csrf_token'):
+        session['csrf_token'] = secrets.token_hex(32)
+    response = jsonify(ok=True, csrf_token=session['csrf_token'])
+    response.headers['Cache-Control'] = 'private, no-store'
+    response.headers['Referrer-Policy'] = 'no-referrer'
+    return response
 
 
 @staff_invoices_bp.post('/my-exam-sessions/<token>/invoices')

@@ -78,6 +78,35 @@ class StaffInvoiceUploadTest(unittest.TestCase):
         self.assertEqual(self.portal.get(f'/my-exam-sessions/{other.token}/invoices/{document.file_id}').status_code,404)
         self.assertEqual(self.app.test_client().get('/finance-requests/drive-documents/'+document.file_id).status_code,302)
 
+    def test_refresh_csrf_after_session_rotation_or_loss_preserves_secure_upload(self):
+        refresh=self.endpoint+'/csrf?session_year=2026'
+        with self.portal.session_transaction() as state:
+            state['csrf_token']='rotated-session-token'
+        response=self.portal.get(refresh)
+        self.assertEqual(response.status_code,200)
+        self.assertEqual(response.json['csrf_token'],'rotated-session-token')
+        self.assertEqual(response.headers['Cache-Control'],'private, no-store')
+        self.assertEqual(response.headers['Referrer-Policy'],'no-referrer')
+        with self.portal.session_transaction() as state:
+            state.clear()
+        response=self.portal.get(refresh)
+        self.assertEqual(response.status_code,200)
+        refreshed=response.json['csrf_token']
+        self.assertTrue(refreshed)
+        with self.portal.session_transaction() as state:
+            self.assertEqual(refreshed,state['csrf_token'])
+        self.assertIn('Security token expired',self.upload(csrf=self.csrf).get_data(as_text=True))
+        self.assertEqual(GoogleDriveStaffInvoiceUpload.query.count(),0)
+        self.assertIn('Your invoice was uploaded successfully.',self.upload(csrf=refreshed).get_data(as_text=True))
+        self.assertEqual(GoogleDriveStaffInvoiceUpload.query.count(),1)
+
+    def test_csrf_refresh_requires_existing_portal_and_confirmed_matching_year(self):
+        self.assertEqual(self.portal.get(self.endpoint+'/csrf').status_code,403)
+        self.assertEqual(self.portal.get(self.endpoint+'/csrf?session_year=2025').status_code,403)
+        self.assertEqual(self.portal.get('/my-exam-sessions/unknown/invoices/csrf?session_year=2026').status_code,404)
+        self.assignment.participation_status='Pending';db.session.commit()
+        self.assertEqual(self.portal.get(self.endpoint+'/csrf?session_year=2026').status_code,403)
+
     def test_multiple_files_missing_csrf_wrong_year_or_unconfirmed_staff_never_upload(self):
         response=self.upload([(io.BytesIO(b'one'),'one.pdf'),(io.BytesIO(b'two'),'two.pdf')])
         self.assertIn('exactly one invoice file',response.get_data(as_text=True))

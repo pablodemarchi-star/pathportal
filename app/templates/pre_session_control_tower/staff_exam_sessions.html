@@ -157,7 +157,7 @@
           <p class="staff-invoice-uploaded"><strong>Uploaded invoice:</strong> <a href="{{ url_for('staff_invoices.download', token=share_token, file_id=staff_invoice_upload.file_id) }}" target="_blank" rel="noopener noreferrer">{{ staff_invoice_upload.filename }}</a></p>
         {% endif %}
         {% if not staff_invoice_upload %}
-        <form method="post" action="{{ url_for('staff_invoices.upload', token=share_token) }}" enctype="multipart/form-data" data-staff-invoice-form data-feedback-blocked="{{ 'false' if staff_feedback.invoice_allowed else 'true' }}">
+        <form method="post" action="{{ url_for('staff_invoices.upload', token=share_token) }}" enctype="multipart/form-data" data-staff-invoice-form data-csrf-url="{{ url_for('staff_invoices.upload_csrf', token=share_token, session_year=selected_session_year) }}" data-feedback-blocked="{{ 'false' if staff_feedback.invoice_allowed else 'true' }}">
           <input type="hidden" name="csrf_token" value="{{ invoice_csrf }}">
           <input type="hidden" name="session_year" value="{{ selected_session_year }}">
           <label class="staff-invoice-dropzone" data-staff-invoice-dropzone>
@@ -218,6 +218,6 @@
 <script src="{{ url_for('static', filename='js/staff_session_actions.js', v='20261124-staff-actions-locked-1') }}"></script>
 <script src="{{ url_for('static', filename='js/staff_report_flow.js', v='20261126-finish-order-1') }}"></script>
 <script src="{{ url_for('static', filename='js/shared_staff_report.js', v='20261127-strict-role-locks-1') }}"></script>
-<script src="{{ url_for('static', filename='js/staff_invoice_upload.js', v='20261215-feedback-gate') }}"></script>
+<script src="{{ url_for('static', filename='js/staff_invoice_upload.js', v='20261227-csrf-refresh') }}"></script>
 </body>
 </html>
