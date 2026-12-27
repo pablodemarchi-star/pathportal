@@ -496,7 +496,7 @@ class StaffPortalLogisticsTest(unittest.TestCase):
                 self.assertIn('upload <strong>one consolidated invoice</strong>',section)
                 self.assertIn('<strong><em class="staff-invoicing-instructions-reference">Invoicing instructions</em></strong>',section)
                 self.assertIn('<strong>72 business hours</strong>',section)
-                self.assertIn('<strong>at least 2 business days before the scheduled payment date and time</strong>',section)
+                self.assertIn('<strong>Invoice submission deadline:</strong> To be confirmed.',section)
                 self.assertNotIn('send one consolidated invoice',section)
                 self.assertNotIn('mailto:',section)
 

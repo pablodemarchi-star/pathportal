@@ -8357,14 +8357,14 @@ const staffInvoiceInformationHtml = () => `
   <p style="margin:0 0 10px;color:#111115;font:400 13px/1.5 Arial, Helvetica, sans-serif;">Once all your exam sessions have been completed, please upload <strong>one consolidated invoice</strong> through the <strong><em style="color:#233a78;">Invoicing instructions</em></strong> section of your portal, including only the <strong>total fees for all your sessions</strong>.</p>
   <p style="margin:0 0 10px;color:#111115;font:400 13px/1.5 Arial, Helvetica, sans-serif;"><strong>Do not include additional expenses</strong>, as only invoices matching the amount recorded in the system will be processed. The invoice may be issued in your name or someone else’s name.</p>
   <p style="margin:0 0 10px;color:#111115;font:400 13px/1.5 Arial, Helvetica, sans-serif;">Payments will appear on your bank statement as <strong>Bellis Ignis Group SRL</strong>. First-time payments may take up to <strong>72 business hours</strong> to reach your account after processing, while previous recipients should receive payment immediately.</p>
-  <p style="margin:14px 0 0;padding:12px 14px;border:1px solid #e8cf75;border-left:4px solid #d6aa28;border-radius:8px;background:#fff6d8;color:#705514;font:400 13px/1.5 Arial, Helvetica, sans-serif;"><strong>Important:</strong> You must upload your invoice once all your assigned exam sessions have been completed, and <strong>at least 2 business days before the scheduled payment date and time</strong>. Otherwise, your payment will be rescheduled.</p>
+  <p style="margin:14px 0 0;padding:12px 14px;border:1px solid #e8cf75;border-left:4px solid #d6aa28;border-radius:8px;background:#fff6d8;color:#705514;font:400 13px/1.5 Arial, Helvetica, sans-serif;"><strong>Important:</strong> You must upload your invoice once all your assigned exam sessions have been completed, and <strong>at least 27 hours before the scheduled payment date and time</strong>. Otherwise, your payment will be rescheduled.</p>
 `;
 
 const staffInvoiceInformationText = () => [
   "Once all your exam sessions have been completed, please upload one consolidated invoice through the Invoicing instructions section of your portal, including only the total fees for all your sessions.",
   "Do not include additional expenses, as only invoices matching the amount recorded in the system will be processed. The invoice may be issued in your name or someone else’s name.",
   "Payments will appear on your bank statement as Bellis Ignis Group SRL. First-time payments may take up to 72 business hours to reach your account after processing, while previous recipients should receive payment immediately.",
-  "Important: You must upload your invoice once all your assigned exam sessions have been completed, and at least 2 business days before the scheduled payment date and time. Otherwise, your payment will be rescheduled.",
+  "Important: You must upload your invoice once all your assigned exam sessions have been completed, and at least 27 hours before the scheduled payment date and time. Otherwise, your payment will be rescheduled.",
 ].join("\n\n");
 
 const officialConfirmationMaterialsHtml = (role, styles, links = {}) => {

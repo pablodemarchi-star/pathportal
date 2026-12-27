@@ -94,7 +94,7 @@ class SeniorFeedbackTest(unittest.TestCase):
         self.assertEqual(m.StaffFeedbackResponse.query.one().person_ref,str(self.person.id))
         with patch('app.staff_feedback.now_local', return_value=datetime(2026,11,3,16,tzinfo=LOCAL_TZ)):
             self.assertEqual(self.send({}).status_code,403)
-        with patch('app.staff_feedback.now_local', return_value=datetime(2026,11,4,11,tzinfo=LOCAL_TZ)):
+        with patch('app.staff_feedback.now_local', return_value=datetime(2026,12,28,14,1,tzinfo=LOCAL_TZ)):
             self.assertEqual(self.send({}).status_code,403)
 
     def test_regular_users_cannot_open_senior_form(self):

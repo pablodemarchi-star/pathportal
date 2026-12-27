@@ -478,10 +478,10 @@ an invoice requires staff_payments edit permission and CSRF, moves the file to t
 Drive trash, and only then deletes the record and unlocks a new portal upload. A
 failed trash operation keeps the association and upload lock intact.
 
-The displayed deadline is two business days before the configured next staff
-payment date, at the portal's existing standard time of 5:00 pm GMT-3. The same
-two-business-day instruction is used in all invitation details and generated
-official email copies. If no payment date is configured, it says To be confirmed.
+The common Staff feedback and invoice deadline is 27 hours before the configured
+next staff payment date at 5:00 pm GMT-3 (2:00 pm on the previous calendar day).
+The same 27-hour instruction is used in invitation details and generated official
+email copies. If no payment date is configured, it says To be confirmed.
 
 ### Staff invoice annulment notifications
 

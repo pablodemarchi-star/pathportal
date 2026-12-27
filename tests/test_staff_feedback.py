@@ -57,34 +57,33 @@ class StaffFeedbackTest(unittest.TestCase):
         return (client or self.admin()).post('/quality-control/staff-feedback/2026/deadline-exception',data={
             'csrf_token':'admin-csrf','person_ref':str(self.person.id),'revision':revision,'enabled':'1' if enabled else '0'})
 
-    def test_common_deadline_uses_all_formats_calendar_day_and_selected_year(self):
-        for format_name,day in [('Online',10),('Onsite',17),('Online at exam centre',21)]:
-            db.session.add(m.ExamSession(exam_session_name='Global '+format_name,category='Path School',status='Pending',
-                format=format_name,session_date=date(2026,11,day)))
-        db.session.add(m.ExamSession(exam_session_name='Next year',category='Path School',status='Pending',
-            format='Online',session_date=date(2027,1,5)))
-        db.session.commit()
-        self.assertEqual(feedback.submission_deadline(2026),datetime(2026,11,22,10,tzinfo=LOCAL_TZ))
-        self.assertEqual(feedback.submission_deadline(2027),datetime(2027,1,6,10,tzinfo=LOCAL_TZ))
+    def test_common_deadline_uses_payment_date_minus_27_hours(self):
+        settings=m.StaffPaymentSettings.query.first()
+        self.assertEqual(feedback.submission_deadline(2026),datetime(2026,12,28,14,tzinfo=LOCAL_TZ))
+        self.assertEqual(feedback.submission_deadline(2027),feedback.submission_deadline(2026))
+        self.assertEqual(feedback.portal_state(str(self.person.id),2026)['submission_deadline_label'],
+                         '28/12/2026 at 02:00 pm (GMT-3)')
+        for payment_date, expected in [(date(2027,1,1),datetime(2026,12,31,14,tzinfo=LOCAL_TZ)),
+                                       (date(2026,12,28),datetime(2026,12,27,14,tzinfo=LOCAL_TZ))]:
+            settings.next_payment_date=payment_date; db.session.commit()
+            self.assertEqual(feedback.submission_deadline(2026),expected)
+        settings.next_payment_date=None; db.session.commit()
+        self.assertIsNone(feedback.submission_deadline(2026))
         state=feedback.portal_state(str(self.person.id),2026)
-        self.assertIn('22/11/2026',state['submission_deadline_label'])
-        self.assertIn('03T17:00',state['opens_at'])
-        db.session.add(m.ExamSession(exam_session_name='Year end',category='Path School',status='Pending',
-            format='Onsite',session_date=date(2026,12,31)))
-        db.session.commit()
-        self.assertEqual(feedback.submission_deadline(2026),datetime(2027,1,1,10,tzinfo=LOCAL_TZ))
+        self.assertFalse(state['available']); self.assertFalse(state['invoice_allowed'])
+        self.assertEqual(state['submission_deadline_label'],'To be confirmed')
 
     def test_deadline_blocks_both_endpoints_and_exception_is_individual_revocable(self):
         self.pending()
         for second,allowed in [(0,True),(1,False)]:
-            with patch('app.staff_feedback.now_local',return_value=datetime(2026,11,4,10,0,second,tzinfo=LOCAL_TZ)):
+            with patch('app.staff_feedback.now_local',return_value=datetime(2026,12,28,14,0,second,tzinfo=LOCAL_TZ)):
                 self.assertEqual(feedback.portal_state(str(self.person.id),2026)['available'],allowed)
-        with patch('app.staff_feedback.now_local',return_value=datetime(2026,11,4,10,1,tzinfo=LOCAL_TZ)):
+        with patch('app.staff_feedback.now_local',return_value=datetime(2026,12,28,14,1,tzinfo=LOCAL_TZ)):
             self.assertEqual(self.send().status_code,403)
             with patch('app.staff_invoices.upload_document') as drive_upload:
                 result=self.upload()
                 drive_upload.assert_not_called()
-                self.assertIn('submission deadline was',result.get_data(as_text=True))
+                self.assertIn('The submission deadline was 28/12/2026 at 02:00 pm (GMT-3). Staff feedback and invoice uploads are closed. Please contact Path Examinations to confirm the next scheduled payment date.',result.get_data(as_text=True))
             self.assertEqual(self.exception().status_code,302)
             state=feedback.portal_state(str(self.person.id),2026)
             self.assertTrue(state['available']);self.assertFalse(state['invoice_allowed'])

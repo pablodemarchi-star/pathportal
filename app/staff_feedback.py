@@ -4,7 +4,7 @@ import secrets
 import uuid
 from datetime import datetime, time, timedelta, timezone
 from flask import Blueprint, abort, current_app, jsonify, redirect, render_template, request, session, url_for
-from sqlalchemy import extract, func
+from sqlalchemy import extract
 from app import db, login_required, validate_csrf
 from app import models as m
 
@@ -34,11 +34,17 @@ def invoice_profile_allowed(person):
 
 
 def submission_deadline(year):
-    from app.routes import LOCAL_TZ
-    last = db.session.query(func.max(m.ExamSession.session_date)).filter(
-        extract('year', m.ExamSession.session_date) == year,
-        m.ExamSession.format.in_({'Onsite', 'Online', 'Online at exam centre'})).scalar()
-    return datetime.combine(last + timedelta(days=1), time(10), tzinfo=LOCAL_TZ) if last else None
+    from app.routes import LOCAL_TZ, staff_payment_settings
+    settings = staff_payment_settings()
+    if not settings or not settings.next_payment_date:
+        return None
+    payment_at = datetime.combine(settings.next_payment_date, time(17), tzinfo=LOCAL_TZ)
+    return payment_at - timedelta(hours=27)
+
+
+def deadline_label(deadline):
+    return (deadline.strftime('%d/%m/%Y at %I:%M %p').lower() + ' (GMT-3)'
+            if deadline else 'To be confirmed')
 
 
 def deadline_exception_for(ref, year):
@@ -160,7 +166,7 @@ def portal_state(ref, year, include_form=False):
     elif current < opens:
         timing_reason = f'Available from {opens:%d/%m/%Y} at 17:00 (GMT-3), after your last assigned {"Onsite or Online at exam centre session" if senior else "exam session"}.'
     elif expired and not exception_enabled:
-        timing_reason = f'The submission deadline was {deadline:%d/%m/%Y} at 10:00 am (GMT-3). Staff feedback and invoice uploads are closed. Please contact Path Examinations if you need a deadline exception.'
+        timing_reason = f'The submission deadline was {deadline_label(deadline)}. Staff feedback and invoice uploads are closed. Please contact Path Examinations to confirm the next scheduled payment date.'
     elif not deadline:
         timing_reason = 'The invoice submission deadline has not been configured.'
     else:
@@ -170,7 +176,7 @@ def portal_state(ref, year, include_form=False):
                   invoice_profile_allowed=profile_allowed, available=available,
                   opens_at=opens.isoformat() if opens else None, reason=timing_reason,
                   submission_deadline=deadline.isoformat() if deadline else None,
-                  submission_deadline_label=deadline.strftime('%d/%m/%Y') + ' at 10:00 am (GMT-3)' if deadline else 'To be confirmed',
+                  submission_deadline_label=deadline_label(deadline),
                   deadline_expired=expired, deadline_exception=exception_enabled,
                   exception_revision=exception.revision if exception else 0,
                   exception_actor=exception.updated_by if exception else '',
@@ -308,7 +314,7 @@ def render_admin(year, years):
         versions.update({item.id: index for index, item in enumerate(history, 1)})
     response = current_app.make_response(render_template('staff_feedback_admin.html', rows=rows, responses=responses, drafts=drafts, versions=versions,
         selected_year=year, years=years, can_edit=user_can_edit('quality_control'),
-        deadline=submission_deadline(year), csrf_token=session.setdefault('csrf_token', secrets.token_urlsafe(32))))
+        deadline=submission_deadline(year), deadline_label=deadline_label, csrf_token=session.setdefault('csrf_token', secrets.token_urlsafe(32))))
     response.headers['Cache-Control'] = 'private, no-store'
     return response
 

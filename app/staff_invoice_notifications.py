@@ -55,7 +55,7 @@ def deliver_invoice_cancellation(notice_id):
             'Please contact Administration to review the errors and confirm the corrections required. '
             'Once this review has been completed, please upload your corrected invoice through the Invoicing instructions section of your staff portal within the established deadlines.\n\n'
             'Important: Upload your corrected invoice once all your assigned exam sessions have been completed, '
-            'and at least 2 business days before the scheduled payment date and time. Otherwise, your payment will be rescheduled.\n\n'
+            'and at least 27 hours before the scheduled payment date and time. Otherwise, your payment will be rescheduled.\n\n'
             f'Open your staff portal: {portal_url}\n\nPath International Examinations')
         html = render_template('staff_payments/invoice_cancellation_email.html', notice=notice, portal_url=portal_url)
         notice.gmail_message_id = send_notification_email(notice.recipient, subject, text, html,
