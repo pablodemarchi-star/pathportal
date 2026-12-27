@@ -1,4 +1,4 @@
-/* One presentation for Onsite post-control cards; workflow states remain authoritative. */
+/* Shared presentation for post-control cards; workflow states remain authoritative. */
 (() => {
   const table=document.querySelector('.pc-table');if(!table)return;
   const make=(cls,text)=>{const node=document.createElement('span');node.className=cls;if(text!==undefined)node.textContent=text;return node;};
@@ -25,7 +25,7 @@
     config.meter.setAttribute('aria-valuetext',total?`${completed} of ${total} completed`:'Not configured');
     button.querySelectorAll('.workflow-deadline-chip').forEach(chip=>{chip.textContent=chip.textContent.replace(/^Deadline\s+/,'');});
     config.fill.style.width=(total?Math.min(100,completed/total*100):0)+'%';
-    if(config.help)config.help.textContent=blocked?'Available when at least one Marking or Results status is no longer Pending.':'Review marking records, results files and the next action for each module.';
+    if(config.help)config.help.textContent=button.dataset.onlineResults==='1'?'Review Management marking, results moderation and institution notification.':blocked?'Available when at least one Marking or Results status is no longer Pending.':'Review marking records, results files and the next action for each module.';
     config.footerLabel.textContent=blocked?'Not available yet':'Open details';config.arrow.hidden=blocked;
     schedule(button.closest('[data-post-row]'));
   };

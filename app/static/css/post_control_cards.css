@@ -1,4 +1,4 @@
-/* Onsite table cards only. Existing modal and Online tower styles are untouched. */
+/* Shared post-control cards for Onsite and Online sessions. */
 .pc-table button.pc-card{display:flex!important;flex-direction:column!important;align-items:stretch!important;justify-content:flex-start!important;gap:0!important;width:100%;min-width:0;max-width:100%;min-height:285px;padding:0!important;margin:0;border:1px solid #d4e1e7!important;border-radius:10px!important;background:#fff!important;color:#234758;text-align:left;box-shadow:0 2px 6px #29576a05!important;overflow:hidden;transition:border-color .15s,box-shadow .15s;cursor:pointer}
 .pc-table button.pc-card:not(:disabled):hover{border-color:#7fa8b9!important;box-shadow:0 3px 12px #29576a12!important}.pc-table button.pc-card:focus-visible{outline:2px solid #387e96;outline-offset:3px}
 .pc-table .pc-card [hidden]{display:none!important}.pc-table .pc-card-top{display:flex;flex-direction:column;align-items:stretch;padding:14px 13px 0;gap:0}.pc-table .pc-title{display:block;margin:15px 0 11px;font-size:15px;font-weight:700;letter-spacing:-.15px;color:#145169;line-height:1.45}
@@ -22,3 +22,5 @@
 .pc-table .pc-detail,.pc-table .pc-card .pa-deadline-item{grid-template-columns:minmax(0,1fr) minmax(0,.9fr)}
 .pc-table .pc-card .badge::after{content:none!important}
 @media(max-width:1100px){.pc-table .pc-card .pa-deadline-item,.pc-table .pc-detail{grid-template-columns:1fr}}
+
+.pa-table-online-results{min-width:1100px;table-layout:fixed;width:100%}.pa-table.pa-table-online-results th:nth-child(1){width:20%}.pa-table.pa-table-online-results th:nth-child(2){width:12%}.pa-table.pa-table-online-results th:nth-child(3){width:24%}.pa-table.pa-table-online-results th:nth-child(4),.pa-table.pa-table-online-results th:nth-child(5){width:22%}

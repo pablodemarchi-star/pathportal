@@ -72,18 +72,37 @@
     }
     body.append(section);
   }
+  function renderMarking(state){
+    const marking=state.marking,section=make('section',undefined,'rs-marking');
+    section.append(make('h3','1. Marking','rs-section-title'));
+    const card=make('article',undefined,'rs-workflow-card'),heading=make('div',undefined,'rs-workflow-heading');
+    heading.append(make('h4','MANAGEMENT · All session modules'),badge(marking.status));card.append(heading);
+    card.append(make('p','MANAGEMENT must complete marking for all session modules and upload the final results to Sinapsis. Marking as Completed confirms that both steps are finished.'));
+    const label=make('label','Marking status','rs-marking-label'),select=make('select');select.setAttribute('aria-label','Marking status');
+    for(const value of ['Pending','In progress','Completed']){const option=make('option',value);option.value=value;option.selected=value===marking.status;select.append(option);}
+    select.value=marking.status;select.disabled=!marking.can_edit;
+    select.addEventListener('change',()=>{const status=select.value;select.value=marking.status;mutate('marking',{status},marking.status==='Completed');});
+    label.append(select);card.append(label);
+    if(!marking.can_edit)card.append(make('small','Managed by MANAGEMENT or Superadmin.','rs-muted'));
+    section.append(card);
+    if(marking.history.length){
+      const history=make('details',undefined,'rs-history');history.append(make('summary','Marking history ('+marking.history.length+')'));
+      const entries=make('ol');for(const event of marking.history){const item=make('li');item.append(make('strong',event.action),make('span',event.actor+' · '+new Date(event.at).toLocaleString()),make('small',event.detail));entries.append(item);}history.append(entries);section.append(history);
+    }
+    body.append(section);
+  }
   async function mutate(action,fields={},confirmReset=false){
     if(busy||!currentState)return;
-    if(confirmReset&&!window.confirm(action==='reopen_moderation'?'Reopen moderation? All institution notification marks will be cleared. This change will be recorded.':'Reopen institution notification and clear all Message sent marks? This change will be recorded.'))return;
+    if(confirmReset&&!window.confirm(action==='marking'?'Reopen Marking? Moderation and all institution notification marks for this session and its concatenated sessions will be cleared. The activity history will be preserved.':action==='reopen_moderation'?'Reopen moderation? All institution notification marks will be cleared. This change will be recorded.':'Reopen institution notification and clear all Message sent marks? This change will be recorded.'))return;
     busy=true;const current=epoch;feedback.textContent='Saving…';
-    const payload=new FormData();payload.append('csrf_token',dialog.dataset.csrf);payload.append('action',action);payload.append('revision',currentState.communication.revision);payload.append('signature',currentState.communication.signature);
+    const payload=new FormData();payload.append('csrf_token',dialog.dataset.csrf);payload.append('action',action);payload.append('revision',action==='marking'?currentState.marking.revision:currentState.communication.revision);payload.append('signature',currentState.communication.signature);
     if(confirmReset)payload.append('confirmed','1');for(const [key,value] of Object.entries(fields))payload.append(key,value);
-    dialog.setAttribute('aria-busy','true');body.querySelectorAll('button,input').forEach(control=>control.disabled=true);
+    dialog.setAttribute('aria-busy','true');body.querySelectorAll('button,input,select').forEach(control=>control.disabled=true);
     try{
-      const response=await fetch(url+'/communication',{method:'POST',body:payload,headers:{Accept:'application/json'}});
+      const response=await fetch(url+(action==='marking'?'/marking':'/communication'),{method:'POST',body:payload,headers:{Accept:'application/json'}});
       if(response.redirected)throw Error('Your session has expired. Sign in again.');
       const result=await response.json();if(!response.ok||!result.ok)throw Error(result.error||'Could not save. Reload and try again.');
-      if(current===epoch&&dialog.open){render(result.state);feedback.textContent='Saved · Changes apply to all concatenated sessions.';}
+      if(current===epoch&&dialog.open){render(result.state);feedback.textContent=action==='marking'?'Saved · Marking applies to this session. Moderation waits for every concatenated session.':'Saved · Changes apply to all concatenated sessions.';}
     }catch(error){if(current===epoch&&dialog.open){render(currentState);feedback.textContent=error.message;}}
     finally{busy=false;dialog.removeAttribute('aria-busy');await refreshTriggers();}
   }
@@ -96,9 +115,12 @@
     dialog.querySelector('[data-results-progress]').textContent=`${state.completed}/${state.total} results completed`;
     const status=dialog.querySelector('[data-results-state]');status.textContent=state.status;status.className='rs-badge is-'+state.status.toLowerCase().replaceAll(' ','-');
     shortcut('[data-results-bundle]','[data-results-bundle-reason]',state.bundle_url,'No Digitalisation bundle assigned');
+    const bundleContainer=dialog.querySelector('[data-results-bundle-container]');if(bundleContainer)bundleContainer.hidden=Boolean(state.online);
     shortcut('[data-results-folder]','[data-results-folder-reason]',state.folder,'Digitalised exams folder not configured');
-    body.replaceChildren(make('h3','1. Exam results','rs-section-title'));
-    if(!state.rows.length)body.append(make('p','No exam results have been configured for this session.','rs-empty'));
+    body.replaceChildren();
+    if(state.online)renderMarking(state);
+    else body.append(make('h3','1. Exam results','rs-section-title'));
+    if(!state.online&&!state.rows.length)body.append(make('p','No exam results have been configured for this session.','rs-empty'));
     const list=make('ul',undefined,'rs-result-list');
     for(const row of state.rows){
       const item=make('li',undefined,'rs-result-card');item.append(make('h4',row.module));
@@ -133,7 +155,7 @@
   }
   async function load(){
     if(busy||!url)return;busy=true;const current=epoch;feedback.textContent='Loading results…';
-    try{const response=await fetch(url,{cache:'no-store',headers:{Accept:'application/json'}});if(response.redirected)throw new Error('Your session has expired. Sign in again.');const result=await response.json();if(!response.ok||!result.ok)throw new Error(result.error||'Could not load results. Please reopen and retry.');if(current===epoch&&dialog.open){if(!result.state.enabled){syncTrigger(result.state,opener);body.replaceChildren();dialog.close();return;}render(result.state);feedback.textContent='Updated just now · Exam records are managed in Digitalisation process.';}}
+    try{const response=await fetch(url,{cache:'no-store',headers:{Accept:'application/json'}});if(response.redirected)throw new Error('Your session has expired. Sign in again.');const result=await response.json();if(!response.ok||!result.ok)throw new Error(result.error||'Could not load results. Please reopen and retry.');if(current===epoch&&dialog.open){if(!result.state.enabled){syncTrigger(result.state,opener);body.replaceChildren();dialog.close();return;}render(result.state);feedback.textContent=result.state.online?'Updated just now · Marking is managed by MANAGEMENT.':'Updated just now · Exam records are managed in Digitalisation process.';}}
     catch(error){if(current===epoch)feedback.textContent=error.message;}finally{busy=false;}
   }
   buttons.forEach(button=>button.addEventListener('click',()=>{if(busy||button.disabled)return;opener=button;url=button.dataset.url;epoch++;body.replaceChildren();dialog.showModal();scroller.scrollTop=0;load();}));

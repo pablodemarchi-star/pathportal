@@ -14079,6 +14079,9 @@ def department_my_actions(schedule_views, bundle_views, pending_bundle, staffing
         from app.digitalisation_process import marking_action_rows
         for marking_row in marking_action_rows(year or (today or datetime.now(LOCAL_TZ).date()).year):
             grouped[marking_row['id']]=marking_row
+        from app.online_results import action_rows as online_marking_rows
+        for marking_row in online_marking_rows(year or (today or datetime.now(LOCAL_TZ).date()).year):
+            grouped[marking_row['id']]=marking_row
     if department in {'ADMIN','MANAGEMENT'}:
         from app.results_communication import action_rows as results_action_rows
         for result_row in results_action_rows(year or (today or datetime.now(LOCAL_TZ).date()).year,department):

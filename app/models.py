@@ -3703,6 +3703,23 @@ class StaffSubmissionDeadlineExceptionEvent(db.Model):
     created_at = db.Column(db.DateTime(timezone=True), nullable=False, default=lambda: datetime.now(timezone.utc))
 
 
+class OnlineResultsMarking(db.Model):
+    """One marking confirmation for every module in an online session."""
+    exam_session_id = db.Column(db.Integer, db.ForeignKey('exam_session.id', ondelete='CASCADE'), primary_key=True)
+    status = db.Column(db.String(30), nullable=False, default='Pending')
+    revision = db.Column(db.Integer, nullable=False, default=1)
+    __mapper_args__ = {'version_id_col': revision}
+
+
+class OnlineResultsMarkingEvent(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    exam_session_id = db.Column(db.Integer, db.ForeignKey('exam_session.id', ondelete='CASCADE'), nullable=False, index=True)
+    at = db.Column(db.DateTime(timezone=True), nullable=False, default=lambda: datetime.now(timezone.utc))
+    actor = db.Column(db.String(250), nullable=False)
+    action = db.Column(db.String(80), nullable=False)
+    detail = db.Column(db.Text, nullable=False, default='')
+
+
 class ResultsCommunication(db.Model):
     """One shared, versioned workflow for a concatenated session component."""
     id = db.Column(db.Integer, primary_key=True)

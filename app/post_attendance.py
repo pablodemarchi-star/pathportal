@@ -547,7 +547,7 @@ def render_index(online=False):
             digitalisation_assignments[link.exam_session_id]=code(bundle)
             digitalisation_sort[link.exam_session_id]=dict(rank=2 if bundle.shipped_at else 0,date=bundle.shipment_date.isoformat(),id=bundle.id)
     from app.results_tracking import summaries as results_summaries
-    results_by_session=results_summaries(records) if not online else {}
+    results_by_session=results_summaries(records)
     original_order={record.id:index for index,record in enumerate(records)}
     if not online:
         from datetime import date
@@ -871,6 +871,9 @@ def private(response):
 
 def delete_session_data(session_id):
     """Remove session-owned rows when the planner permanently deletes a session."""
+    marking=db.session.get(m.OnlineResultsMarking,session_id)
+    if marking:db.session.delete(marking)
+    m.OnlineResultsMarkingEvent.query.filter_by(exam_session_id=session_id).delete(synchronize_session=False)
     institutions=m.AttendanceInstitution.query.filter_by(exam_session_id=session_id).all()
     candidates=m.AbsenceCandidate.query.filter_by(exam_session_id=session_id).all()
     entries=m.AttendanceModule.query.filter(m.AttendanceModule.institution_id.in_([item.id for item in institutions])).all() if institutions else []
@@ -917,7 +920,7 @@ def session_results(session_id):
     from app.results_tracking import presentation
     require_menu_view('pre_session_control_tower')
     record=db.get_or_404(m.ExamSession,session_id)
-    if record.format!='Onsite':abort(404)
+    if record.format not in {'Onsite', *ONLINE_FORMATS}:abort(404)
     response=jsonify(ok=True,state=presentation(record))
     response.headers['Cache-Control']='private, no-store'
     return response
@@ -930,7 +933,8 @@ def session_results_summary():
     from app.results_tracking import summaries
     require_menu_view('pre_session_control_tower')
     year=request.args.get('year',type=int) or local_today().year
-    records=m.ExamSession.query.filter(m.ExamSession.format=='Onsite',
+    formats=ONLINE_FORMATS if request.args.get('tower')=='online' else {'Onsite'}
+    records=m.ExamSession.query.filter(m.ExamSession.format.in_(formats),
         extract('year',m.ExamSession.session_date)==year,m.ExamSession.session_date<=local_today()).all()
     response=jsonify(ok=True,summaries=[dict(id=ident,**data) for ident,data in summaries(records).items()])
     response.headers['Cache-Control']='private, no-store'
@@ -952,12 +956,38 @@ def results_communication_update(session_id):
         connection=db.session.connection()
         if not connection.connection.driver_connection.in_transaction:connection.exec_driver_sql('BEGIN IMMEDIATE')
     record=db.get_or_404(m.ExamSession,session_id)
-    if record.format!='Onsite':abort(404)
+    if record.format not in {'Onsite', *ONLINE_FORMATS}:abort(404)
     try:
         mutate(record,request.form)
     except (StaleDataError,IntegrityError):
         db.session.rollback()
         return jsonify(ok=False,error='Results changed in another window. Reload and try again.'),409
+    except ValueError as error:
+        db.session.rollback()
+        return jsonify(ok=False,error=str(error)),409
+    response=jsonify(ok=True,state=presentation(record))
+    response.headers['Cache-Control']='private, no-store'
+    return response
+
+
+@attendance_bp.post('/pre-session-control-tower/post/sessions/<int:session_id>/results/marking')
+@login_required
+def online_results_marking_update(session_id):
+    from app.routes import require_menu_edit
+    from app.online_results import mutate, presentation
+    from sqlalchemy.orm.exc import StaleDataError
+    from sqlalchemy.exc import IntegrityError
+    require_menu_edit('pre_session_control_tower')
+    if not validate_csrf():return jsonify(ok=False,error='Security token expired. Reload the page.'),400
+    if db.engine.dialect.name=='sqlite':
+        connection=db.session.connection()
+        if not connection.connection.driver_connection.in_transaction:connection.exec_driver_sql('BEGIN IMMEDIATE')
+    record=db.get_or_404(m.ExamSession,session_id)
+    try:
+        mutate(record,request.form)
+    except (StaleDataError,IntegrityError):
+        db.session.rollback()
+        return jsonify(ok=False,error='Marking changed in another window. Reload and try again.'),409
     except ValueError as error:
         db.session.rollback()
         return jsonify(ok=False,error=str(error)),409

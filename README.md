@@ -765,3 +765,24 @@ the UI shows the latest 100 events allowed by the current disclosure rule.
 Three new tables (team_feedback, team_feedback_part, team_feedback_history) are
 created additively by the existing startup create_all workflow. Existing session
 feedback and staff feedback data are independent and are not rewritten.
+
+### Online post-control results
+
+Online and Online at exam centre Post controls include Results from the session
+exam date, including when Marking is still Pending. MANAGEMENT (or Superadmin)
+updates one Marking state for all session modules: Pending, In progress or
+Completed. Completed confirms both correction and final results uploaded to
+Sinapsis. The existing Digitalised exams folder is available; a missing folder
+shows an explanation and does not block Marking. Online has no Digitalisation
+bundle shortcut or dependency.
+
+Moderation waits for all results in the concatenated session group. MANAGEMENT
+moderates, then ADMIN notifies institutions using the same shared workflow as
+Onsite. Reopening completed Marking requires confirmation and clears moderation
+and notification confirmations for the group in the same transaction, preserving
+history. Marking has its own actor/timestamp history and revision checks. My
+actions lists pending/in-progress online Marking for MANAGEMENT and links directly
+to Online Results; completed marking gives way to the existing shared moderation
+and notification actions. The new online_results_marking and
+online_results_marking_event tables are created by the existing startup schema
+initialisation, with no rewrite of Onsite digitalisation records.

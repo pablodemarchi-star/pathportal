@@ -239,6 +239,9 @@ def invalidate_changed_prerequisites(orm, flush_context, instances):
         if isinstance(obj,m.DigitalisationProcessRow):
             if deleted or obj in orm.new or any(inspect(obj).attrs[k].history.has_changes() for k in ('marking_status','status','exam_session_id','bundle_id')):
                 affected.add(obj.exam_session_id)
+        elif isinstance(obj,m.OnlineResultsMarking):
+            if deleted or obj in orm.new or inspect(obj).attrs.status.history.has_changes():
+                affected.add(obj.exam_session_id)
         elif isinstance(obj,m.ExamSession):
             if deleted:affected.add(obj.id)
             elif obj in orm.new:
@@ -273,7 +276,7 @@ def action_rows(year, department):
     from sqlalchemy import extract
     from app.results_tracking import raw_summaries
     from app.post_attendance import local_today
-    records=m.ExamSession.query.filter(m.ExamSession.format=='Onsite',extract('year',m.ExamSession.session_date)==year,
+    records=m.ExamSession.query.filter(m.ExamSession.format.in_({'Onsite','Online','Online at exam centre'}),extract('year',m.ExamSession.session_date)==year,
                                       m.ExamSession.session_date<=local_today()).all()
     groups=contexts(records,raw_summaries(records))
     rows=[];seen=set()
@@ -284,7 +287,8 @@ def action_rows(year, department):
         action=dict(description=ctx['action'],department=department,overdue=False,risk=False,preserve_period=False)
         rows.append(dict(id='results_communication:'+ctx['key'],session=record,sessions=ctx['records'],view={'session':record},
             section='results',section_label='Results',actions=[action],
-            url=url_for('staff.pre_session_control_tower',view='post',session_year=year,open_results=record.id),**action))
+            url=url_for('staff.pre_session_control_tower' if record.format=='Onsite' else 'staff.pre_online_session_control_tower',
+                        view='post',session_year=year,open_results=record.id),**action))
     return rows
 
 

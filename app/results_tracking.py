@@ -52,7 +52,10 @@ def progress(rows):
 
 
 def raw_summaries(records):
-    ids=[record.id for record in records]
+    records=list(records)
+    from app.online_results import FORMATS, raw_summaries as online_summaries
+    online=online_summaries([record for record in records if record.format in FORMATS])
+    ids=[record.id for record in records if record.format not in FORMATS]
     rows=(db.session.query(m.DigitalisationProcessRow).join(m.DigitalisationBundle)
           .join(m.DigitalisationBundleSession,and_(m.DigitalisationBundleSession.bundle_id==m.DigitalisationProcessRow.bundle_id,
                 m.DigitalisationBundleSession.exam_session_id==m.DigitalisationProcessRow.exam_session_id))
@@ -63,7 +66,7 @@ def raw_summaries(records):
     by_session={ident:[] for ident in ids}
     for row in rows:
         by_session[row.exam_session_id].append(dict(id=row.id,status=row.status,marking_status=row.marking_status,module=json.loads(row.snapshot)['module']))
-    return {ident:dict(**progress(items),row_keys=sorted(str(item['id']) for item in items)) for ident,items in by_session.items()}
+    return {**{ident:dict(**progress(items),row_keys=sorted(str(item['id']) for item in items)) for ident,items in by_session.items()}, **online}
 
 
 def summaries(records):
@@ -78,6 +81,9 @@ def summaries(records):
 
 
 def presentation(record):
+    from app.online_results import FORMATS, presentation as online_presentation
+    if record.format in FORMATS:
+        return online_presentation(record)
     from app.digitalisation_process import row_data, safe_url
     from app.digitalisation_bundles import code
     bundle=(m.DigitalisationBundle.query.join(m.DigitalisationBundleSession)

@@ -106,7 +106,7 @@ class SessionResultsTest(unittest.TestCase):
         self.assertEqual(state['status'],'Completed');self.assertEqual(state['completed'],len(rows));self.assertEqual(state['management_modules'],[])
         for row in state['rows']:self.assertEqual(row['action']['title'],'PROCESS COMPLETED')
         online=self.client.get('/pre-online-session-control-tower?view=post&session_year=2026')
-        self.assertNotIn(b'data-session-results',online.data)
+        self.assertIn(b'data-session-results',online.data)
 
     def test_process_groups_refresh_from_row_status_and_do_not_create_results_records(self):
         self.prepare();self.ship()
