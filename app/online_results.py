@@ -63,7 +63,7 @@ def mutate(record, fields):
     if previous == status:
         raise ValueError('Marking already has this status.')
     if previous == 'Completed' and fields.get('confirmed') != '1':
-        raise ValueError('Confirm reopening Marking and clearing moderation and institution notification marks for the entire group.')
+        raise ValueError('Confirm reopening Marking and clearing moderation, Results release and institution notification marks for the entire group.')
     if not value:
         value = m.OnlineResultsMarking(exam_session_id=record.id, status=status)
         db.session.add(value)

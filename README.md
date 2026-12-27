@@ -777,12 +777,31 @@ shows an explanation and does not block Marking. Online has no Digitalisation
 bundle shortcut or dependency.
 
 Moderation waits for all results in the concatenated session group. MANAGEMENT
-moderates, then ADMIN notifies institutions using the same shared workflow as
-Onsite. Reopening completed Marking requires confirmation and clears moderation
-and notification confirmations for the group in the same transaction, preserving
+moderates, then ADMIN completes Results release by releasing the results and
+checking their visibility in each institution’s Sinapsis profile, before notifying
+institutions using the same shared workflow as Onsite. Reopening completed
+Marking requires confirmation and clears moderation, Results release and
+notification confirmations for the group in the same transaction, preserving
 history. Marking has its own actor/timestamp history and revision checks. My
 actions lists pending/in-progress online Marking for MANAGEMENT and links directly
 to Online Results; completed marking gives way to the existing shared moderation
-and notification actions. The new online_results_marking and
+release and notification actions. The new online_results_marking and
 online_results_marking_event tables are created by the existing startup schema
 initialisation, with no rewrite of Onsite digitalisation records.
+
+### Results release
+
+All Onsite, Online and Online at exam centre Results workflows follow Moderation
+→ Results release → Institution notification. ADMIN or Superadmin confirms release
+only after moderation, and notification controls and server writes remain locked
+until release is completed. My actions and Post controls show the release action
+before the notification action. Reopening release requires confirmation and clears
+all notification marks for the concatenated group while retaining moderation and
+history. Reopening moderation or Marking also clears release. Results remains In
+progress until institution notification is completed.
+
+Startup migration adds released_at and released_by to results_communication.
+Legacy moderated groups with recorded notification progress retain it and have
+release marked as preserved, with a migration audit event. Groups with moderation
+only must perform release. The migration runs once and never restores a release
+that was intentionally reopened.

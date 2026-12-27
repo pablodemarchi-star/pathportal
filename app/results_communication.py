@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session
 from app import db, models as m
 
 MODERATION_ACTION = 'Start the results moderation process for this exam session'
+RELEASE_ACTION = 'Admin must release the exam session results and verify that they are visible in the institutions’ respective Sinapsis profiles.'
 NOTIFICATION_ACTION = 'Notify the institution that the exam results for this session are now available.'
 
 
@@ -22,6 +23,7 @@ def permissions():
     superadmin = current_user_is_superadmin()
     department = current_action_department()
     return dict(moderate=active and (superadmin or department == 'MANAGEMENT'),
+                release=active and (superadmin or department == 'ADMIN'),
                 notify=active and (superadmin or department == 'ADMIN'))
 
 
@@ -30,9 +32,10 @@ def log(value, action, detail=''):
 
 
 def reset(value, reason):
-    if value.moderated_at or value.completed_at or json.loads(value.sent or '{}'):
+    if value.moderated_at or value.released_at or value.completed_at or json.loads(value.sent or '{}'):
         log(value, 'Workflow reset', reason)
     value.moderated_at = value.moderated_by = value.completed_at = value.completed_by = None
+    value.released_at = value.released_by = None
     value.sent = '{}'
     value.signature = ''
 
@@ -111,11 +114,12 @@ def contexts(records, base):
             workflow = workflows.get(key)
             valid = bool(ready and workflow and workflow.signature == signature)
             moderated = bool(valid and workflow.moderated_at)
-            completed = bool(moderated and workflow.completed_at)
+            released = bool(moderated and workflow.released_at)
+            completed = bool(released and workflow.completed_at)
             department = 'MANAGEMENT' if ready and not moderated else 'ADMIN' if moderated and not completed else ''
             groups[key] = dict(key=key,records=peers,roster=roster,ready=ready,signature=signature,workflow=workflow,valid=valid,
-                moderated=moderated,completed=completed,department=department,
-                action=MODERATION_ACTION if department=='MANAGEMENT' else NOTIFICATION_ACTION if department=='ADMIN' else '')
+                moderated=moderated,released=released,completed=completed,department=department,
+                action=MODERATION_ACTION if department=='MANAGEMENT' else (NOTIFICATION_ACTION if released else RELEASE_ACTION) if department=='ADMIN' else '')
         result[record.id] = groups[key]
     return result
 
@@ -126,7 +130,7 @@ def summary(context):
 
 def presentation(context):
     value = context['workflow']
-    sent = json.loads(value.sent or '{}') if context['valid'] and context['moderated'] else {}
+    sent = json.loads(value.sent or '{}') if context['released'] else {}
     institutions = []
     for item in context['roster']:
         missing = any(not s['url'] for s in item['sessions'])
@@ -143,9 +147,9 @@ def presentation(context):
     events.sort(key=lambda e:e.id, reverse=True)
     return dict(enabled=context['ready'],revision=value.revision if value else 0,signature=context['signature'],
         sessions=[dict(id=r.id,name=r.exam_session_name,date=r.session_date.strftime('%d/%m/%Y')) for r in context['records']],
-        moderated=context['moderated'],completed=context['completed'],status=status,institutions=institutions,
+        moderated=context['moderated'],released=context['released'],completed=context['completed'],status=status,institutions=institutions,
         permissions=permissions(),department=context['department'],action=context['action'],
-        can_complete=bool(institutions and all(item['sent'] for item in institutions)),
+        can_complete=bool(context['released'] and institutions and all(item['sent'] for item in institutions)),
         history=[dict(at=e.at.isoformat()+'Z' if e.at.tzinfo is None else e.at.isoformat(),actor=e.actor,action=e.action,detail=e.detail) for e in events])
 
 
@@ -155,9 +159,10 @@ def mutate(record, fields):
     context = contexts([record],raw_summaries([record]))[record.id]
     action = fields.get('action')
     allowed = permissions()
-    if action not in {'moderate','reopen_moderation','message_sent','complete_notifications','reopen_notifications'}:
+    if action not in {'moderate','reopen_moderation','release','reopen_release','message_sent','complete_notifications','reopen_notifications'}:
         raise ValueError('Unknown results communication action.')
-    if not allowed['moderate' if action in {'moderate','reopen_moderation'} else 'notify']:
+    permission = 'moderate' if action in {'moderate','reopen_moderation'} else 'release' if action in {'release','reopen_release'} else 'notify'
+    if not allowed[permission]:
         abort(403)
     if not context['ready']:
         raise ValueError('All results for this session and its concatenated sessions must be Completed in Sinapsis.')
@@ -175,12 +180,22 @@ def mutate(record, fields):
         if context['moderated']:raise ValueError('Moderation has already been completed.')
         value.moderated_at=now;value.moderated_by=actor();log(value,'Moderation completed')
     elif action == 'reopen_moderation':
-        if fields.get('confirmed')!='1':raise ValueError('Confirm reopening moderation and clearing subsequent notification marks.')
-        reset(value,'Moderation reopened; institution notifications cleared.');value.signature=context['signature']
+        if fields.get('confirmed')!='1':raise ValueError('Confirm reopening moderation and clearing Results release and institution notification marks.')
+        reset(value,'Moderation reopened; Results release and institution notifications cleared.');value.signature=context['signature']
     else:
         if not context['moderated']:raise ValueError('Complete results moderation first.')
         sent=json.loads(value.sent or '{}')
-        if action=='message_sent':
+        if action=='release':
+            if context['released']:raise ValueError('Results release has already been completed.')
+            value.released_at=now;value.released_by=actor();log(value,'Results release completed')
+        elif action=='reopen_release':
+            if not context['released']:raise ValueError('Results release has not been completed.')
+            if fields.get('confirmed')!='1':raise ValueError('Confirm reopening Results release and clearing all institution notification marks.')
+            value.released_at=value.released_by=value.completed_at=value.completed_by=None
+            value.sent='{}';log(value,'Results release reopened','All institution notification marks cleared; moderation preserved.')
+        elif not context['released']:
+            raise ValueError('Complete Results release before notifying institutions.')
+        elif action=='message_sent':
             if context['completed']:raise ValueError('Reopen institution notification before changing sent marks.')
             key=fields.get('institution')
             item=next((item for item in context['roster'] if item['key']==key),None)
@@ -301,6 +316,6 @@ def concatenation_reset_warning(selected_ids, record=None):
     if old==new:return ''
     affected=old | new
     for value in m.ResultsCommunication.query.all():
-        if affected & set(json.loads(value.member_ids)) and (value.moderated_at or value.completed_at or json.loads(value.sent or '{}')):
-            return 'Changing concatenated session membership will reset results moderation and all institution notification marks for the affected sessions. The activity history will be preserved.'
+        if affected & set(json.loads(value.member_ids)) and (value.moderated_at or value.released_at or value.completed_at or json.loads(value.sent or '{}')):
+            return 'Changing concatenated session membership will reset results moderation, Results release and all institution notification marks for the affected sessions. The activity history will be preserved.'
     return ''

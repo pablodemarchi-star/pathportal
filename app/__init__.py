@@ -344,6 +344,8 @@ def create_app():
 
     with app.app_context():
         db.create_all()
+        from app.schema_migrations import migrate_results_release
+        migrate_results_release()
         from app.schema_migrations import migrate_reimbursement_pending_status
         migrate_reimbursement_pending_status()
         from app.schema_migrations import migrate_marketing_visibility

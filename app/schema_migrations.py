@@ -6,6 +6,33 @@ from sqlalchemy.schema import CreateTable, CreateIndex
 from app import db
 
 
+def migrate_results_release():
+    """Add the release gate once, preserving existing notification progress."""
+    from sqlalchemy import inspect
+    from app import models as m
+    inspector = inspect(db.session.connection())
+    if not inspector.has_table('results_communication'):
+        return
+    columns = {column['name'] for column in inspector.get_columns('results_communication')}
+    missing = {'released_at': 'TIMESTAMP', 'released_by': 'VARCHAR(250)'}
+    missing = {name: definition for name, definition in missing.items() if name not in columns}
+    if not missing:
+        return
+    for name, definition in missing.items():
+        db.session.execute(text(f'ALTER TABLE results_communication ADD COLUMN {name} {definition}'))
+    for value in m.ResultsCommunication.query.filter(m.ResultsCommunication.moderated_at.isnot(None),
+                                                    m.ResultsCommunication.released_at.is_(None)).all():
+        if not value.completed_at and not json.loads(value.sent or '{}'):
+            continue
+        value.released_at = value.completed_at or value.moderated_at
+        value.released_by = 'Preserved from existing institution notifications'
+        value.revision += 1
+        db.session.add(m.ResultsCommunicationEvent(workflow_id=value.id, actor='System migration',
+            action='Results release preserved',
+            detail='Existing institution notification progress preserved when introducing Results release.'))
+    db.session.commit()
+
+
 def migrate_final_checks_workflow():
     from sqlalchemy import inspect
     if inspect(db.session.connection()).has_table('exam_session') and 'external_feedback_enabled' not in {column['name'] for column in inspect(db.session.connection()).get_columns('exam_session')}:

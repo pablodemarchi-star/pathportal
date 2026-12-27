@@ -33,7 +33,7 @@
     const section=make('section',undefined,'rs-communication'+(flow.enabled?'':' is-locked'));
     section.append(make('h3','2. Communication of exam results','rs-section-title'));
     const peerNames=flow.sessions.filter(s=>s.id!==state.id).map(s=>s.name);
-    const group=make('p',flow.sessions.length>1?'Shared workflow · '+flow.sessions.map(s=>s.name+' ('+s.date+')').join(' / '):'Moderation and institution notification for this exam session.','rs-group-context');section.append(group);
+    const group=make('p',flow.sessions.length>1?'Shared workflow · '+flow.sessions.map(s=>s.name+' ('+s.date+')').join(' / '):'Moderation, results release and institution notification for this exam session.','rs-group-context');section.append(group);
     if(!flow.enabled)section.append(make('p','Locked · All exam results for this session and its concatenated sessions must be Completed in Sinapsis.','rs-lock-note'));
     const moderation=make('article',undefined,'rs-workflow-card');
     const moderationHeader=make('div',undefined,'rs-workflow-heading');moderationHeader.append(make('h4','Results moderation'),badge(flow.moderated?'Completed':flow.enabled?'Pending':'Blocked'));moderation.append(moderationHeader);
@@ -41,19 +41,26 @@
     completionControl(moderation,flow.moderated,flow.enabled&&flow.permissions.moderate,'moderate','reopen_moderation');
     if(!flow.permissions.moderate)moderation.append(make('small','Managed by MANAGEMENT or Superadmin.','rs-muted'));
     section.append(moderation);
-    const notification=make('article',undefined,'rs-workflow-card'+(flow.moderated?'':' is-locked'));
-    const heading=make('div',undefined,'rs-workflow-heading');heading.append(make('h4','Institution notification'),badge(flow.moderated?flow.status:'Blocked'));notification.append(heading);
+    const release=make('article',undefined,'rs-workflow-card'+(flow.moderated?'':' is-locked'));
+    const releaseHeading=make('div',undefined,'rs-workflow-heading');releaseHeading.append(make('h4','Results release'),badge(flow.released?'Completed':flow.moderated?'Pending':'Blocked'));release.append(releaseHeading);
+    release.append(make('p','Admin must release the exam session results and verify that they are visible in the institutions’ respective Sinapsis profiles.'));
+    if(!flow.moderated)release.append(make('p','Complete Results moderation to unlock this step.','rs-lock-note'));
+    completionControl(release,flow.released,flow.enabled&&flow.moderated&&flow.permissions.release,'release','reopen_release');
+    if(!flow.permissions.release)release.append(make('small','Managed by ADMIN or Superadmin.','rs-muted'));
+    section.append(release);
+    const notification=make('article',undefined,'rs-workflow-card'+(flow.released?'':' is-locked'));
+    const heading=make('div',undefined,'rs-workflow-heading');heading.append(make('h4','Institution notification'),badge(flow.released?flow.status:'Blocked'));notification.append(heading);
     notification.append(make('p','Notify the following institutions of their results for this exam session'+(peerNames.length?' and for session(s) '+peerNames.join(', '):'')+':'));
-    if(!flow.moderated)notification.append(make('p','Complete Results moderation to unlock this step.','rs-lock-note'));
+    if(!flow.released)notification.append(make('p','Complete Results release to unlock this step.','rs-lock-note'));
     const list=make('ul',undefined,'rs-institutions');
     for(const institution of flow.institutions){
       const item=make('li'),info=make('div',undefined,'rs-institution-info');info.append(make('strong',institution.name));
       info.append(make('small',institution.sessions.map(s=>s.name+' · '+s.date).join(' / ')));
       const controls=make('div',undefined,'rs-institution-controls'),copy=make('button','Copy message','secondary-button');copy.type='button';
-      copy.disabled=!flow.enabled||!flow.moderated||!flow.permissions.notify||!institution.message;
+      copy.disabled=!flow.enabled||!flow.released||!flow.permissions.notify||!institution.message;
       copy.addEventListener('click',async()=>{try{await copyTextToClipboard(institution.message);copy.textContent='Copied';}catch(_){feedback.textContent='Could not copy the message. Please try again.';}});
       const label=make('label',undefined,'rs-sent-control'),input=make('input');input.type='checkbox';input.checked=institution.sent;
-      input.disabled=!flow.enabled||!flow.moderated||!flow.permissions.notify||flow.completed||!institution.message;
+      input.disabled=!flow.enabled||!flow.released||!flow.permissions.notify||flow.completed||!institution.message;
       input.addEventListener('change',()=>{const checked=input.checked;input.checked=institution.sent;mutate('message_sent',{institution:institution.key,checked:checked?'1':'0'});});
       label.append(input,make('span','Message sent'));controls.append(copy,label);const line=make('div',undefined,'rs-institution-row');line.append(info,controls);item.append(line);
       if(institution.sent_record)item.append(make('small','Marked sent by '+institution.sent_record.actor+' · '+new Date(institution.sent_record.at).toLocaleString(),'rs-institution-audit'));
@@ -62,8 +69,8 @@
     }
     notification.append(list);
     if(!flow.institutions.length)notification.append(make('p','No institutions available. Review Attendance institution records.','rs-lock-note'));
-    completionControl(notification,flow.completed,flow.enabled&&flow.moderated&&flow.permissions.notify,'complete_notifications','reopen_notifications',flow.can_complete);
-    if(flow.moderated&&!flow.completed)notification.append(make('small',flow.can_complete?'All messages are marked sent. Confirm completion to close this action.':'Mark every institution message as sent before completing this step.','rs-muted'));
+    completionControl(notification,flow.completed,flow.enabled&&flow.released&&flow.permissions.notify,'complete_notifications','reopen_notifications',flow.can_complete);
+    if(flow.released&&!flow.completed)notification.append(make('small',flow.can_complete?'All messages are marked sent. Confirm completion to close this action.':'Mark every institution message as sent before completing this step.','rs-muted'));
     if(!flow.permissions.notify)notification.append(make('small','Managed by ADMIN or Superadmin.','rs-muted'));
     section.append(notification);
     if(flow.history.length){
@@ -93,7 +100,7 @@
   }
   async function mutate(action,fields={},confirmReset=false){
     if(busy||!currentState)return;
-    if(confirmReset&&!window.confirm(action==='marking'?'Reopen Marking? Moderation and all institution notification marks for this session and its concatenated sessions will be cleared. The activity history will be preserved.':action==='reopen_moderation'?'Reopen moderation? All institution notification marks will be cleared. This change will be recorded.':'Reopen institution notification and clear all Message sent marks? This change will be recorded.'))return;
+    if(confirmReset&&!window.confirm(action==='marking'?'Reopen Marking? Moderation, Results release and all institution notification marks for this session and its concatenated sessions will be cleared. The activity history will be preserved.':action==='reopen_moderation'?'Reopen moderation? Results release and all institution notification marks will be cleared. This change will be recorded.':action==='reopen_release'?'Reopen Results release? All institution notification marks for this session and its concatenated sessions will be cleared. Moderation and activity history will be preserved.':'Reopen institution notification and clear all Message sent marks? This change will be recorded.'))return;
     busy=true;const current=epoch;feedback.textContent='Saving…';
     const payload=new FormData();payload.append('csrf_token',dialog.dataset.csrf);payload.append('action',action);payload.append('revision',action==='marking'?currentState.marking.revision:currentState.communication.revision);payload.append('signature',currentState.communication.signature);
     if(confirmReset)payload.append('confirmed','1');for(const [key,value] of Object.entries(fields))payload.append(key,value);

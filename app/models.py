@@ -3728,6 +3728,8 @@ class ResultsCommunication(db.Model):
     signature = db.Column(db.Text, nullable=False)
     moderated_at = db.Column(db.DateTime(timezone=True))
     moderated_by = db.Column(db.String(250))
+    released_at = db.Column(db.DateTime(timezone=True))
+    released_by = db.Column(db.String(250))
     completed_at = db.Column(db.DateTime(timezone=True))
     completed_by = db.Column(db.String(250))
     sent = db.Column(db.Text, nullable=False, default='{}')

@@ -115,6 +115,10 @@ class OnlineResultsTest(attendance_fixtures.PostAttendanceTest):
         self.ok('moderate',record=peer)
         self.assertEqual(self.detail()['status'],'In progress')
         self.login(self.admin)
+        self.assertEqual(self.command('complete_notifications').status_code,409)
+        self.ok('release',record=peer)
+        self.assertTrue(self.detail()['communication']['released'])
+        self.assertEqual(self.detail()['status'],'In progress')
         flow=self.detail()['communication']
         self.assertEqual(len(flow['institutions']),2)
         for institution in flow['institutions']:
@@ -130,6 +134,7 @@ class OnlineResultsTest(attendance_fixtures.PostAttendanceTest):
         self.assertEqual(self.marking('In progress',peer).status_code,409)
         self.marked('In progress',peer,confirmed='1')
         self.assertFalse(self.detail()['communication']['moderated'])
+        self.assertFalse(self.detail()['communication']['released'])
         self.assertFalse(self.detail()['communication']['completed'])
         self.marked('Completed',peer)
         flow=self.detail()['communication']
@@ -157,6 +162,13 @@ class OnlineResultsTest(attendance_fixtures.PostAttendanceTest):
         self.ok('moderate')
         self.assertEqual(self.tasks('MANAGEMENT'),[])
         self.assertEqual(len(self.tasks('ADMIN')),1)
+        from app.results_communication import RELEASE_ACTION, NOTIFICATION_ACTION
+        self.assertEqual(self.tasks('ADMIN')[0]['description'],RELEASE_ACTION)
+        self.login(self.admin);self.ok('release')
+        self.assertEqual(self.tasks('ADMIN')[0]['description'],NOTIFICATION_ACTION)
+        self.ok('reopen_release',confirmed='1')
+        self.assertEqual(self.tasks('ADMIN')[0]['description'],RELEASE_ACTION)
+        self.login(self.manager)
         self.marked('Pending',confirmed='1')
         self.assertEqual(self.tasks('ADMIN'),[])
         self.assertEqual(self.tasks('MANAGEMENT')[0]['results_stage'],'Marking')

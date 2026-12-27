@@ -1,4 +1,4 @@
-<link rel="stylesheet" href="{{ url_for('static',filename='css/session_results.css',v='20261227-online-results-1') }}">
+<link rel="stylesheet" href="{{ url_for('static',filename='css/session_results.css',v='20261227-results-release-1') }}">
 <dialog id="session-results-dialog" class="pa-dialog rs-dialog" data-session-results data-csrf="{{ csrf_token }}" data-summary-api="{{ url_for('attendance.session_results_summary',year=selected_year,tower='online' if is_online_tower else 'onsite') }}" aria-labelledby="session-results-title">
   <header class="pa-header"><div><p class="eyebrow">POST CONTROLS / RESULTS</p><h2 id="session-results-title">Results</h2><p data-results-context></p></div><button type="button" class="icon-button" data-results-close aria-label="Close results">×</button></header>
   <div class="rs-scroll" data-results-scroll tabindex="0" role="region" aria-label="Session results details">
@@ -7,4 +7,4 @@
   <div class="pa-body rs-body" data-results-body></div>
   </div>
 </dialog>
-<script src="{{ url_for('static',filename='js/session_results.js',v='20261227-online-results-1') }}" defer></script>
+<script src="{{ url_for('static',filename='js/session_results.js',v='20261227-results-release-1') }}" defer></script>
