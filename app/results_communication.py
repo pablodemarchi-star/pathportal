@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 from app import db, models as m
 
 MODERATION_ACTION = 'Start the results moderation process for this exam session'
-RELEASE_ACTION = 'Admin must release the exam session results and verify that they are visible in the institutions’ respective Sinapsis profiles.'
+RELEASE_ACTION = 'Release the exam session results in Sinapsis and verify they are visible in the institution’s profile'
 NOTIFICATION_ACTION = 'Notify the institution that the exam results for this session are now available.'
 
 

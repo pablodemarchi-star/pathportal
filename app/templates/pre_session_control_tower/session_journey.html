@@ -253,6 +253,8 @@
 
       </ol>
     </section>
+    <link rel="stylesheet" href="{{ url_for('static',filename='css/journey_results_celebration.css',v='20261228-1') }}">
+    {% include 'pre_session_control_tower/_journey_results_celebration.html' %}
 
     {% if journey.audience == 'public' %}
       <section class="journey-next-steps" aria-label="{{ t('Information for candidates') }}">

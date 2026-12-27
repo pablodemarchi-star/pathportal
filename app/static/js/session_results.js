@@ -43,7 +43,7 @@
     section.append(moderation);
     const release=make('article',undefined,'rs-workflow-card'+(flow.moderated?'':' is-locked'));
     const releaseHeading=make('div',undefined,'rs-workflow-heading');releaseHeading.append(make('h4','Results release'),badge(flow.released?'Completed':flow.moderated?'Pending':'Blocked'));release.append(releaseHeading);
-    release.append(make('p','Admin must release the exam session results and verify that they are visible in the institutions’ respective Sinapsis profiles.'));
+    release.append(make('p','Release the exam session results in Sinapsis and verify they are visible in the institution’s profile'));
     if(!flow.moderated)release.append(make('p','Complete Results moderation to unlock this step.','rs-lock-note'));
     completionControl(release,flow.released,flow.enabled&&flow.moderated&&flow.permissions.release,'release','reopen_release');
     if(!flow.permissions.release)release.append(make('small','Managed by ADMIN or Superadmin.','rs-muted'));

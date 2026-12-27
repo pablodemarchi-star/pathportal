@@ -15146,7 +15146,9 @@ def path_session_journey_contract(session_record, audience, today=None, sources=
             if milestone["key"] == "staffing":
                 milestone["status"] = "completed" if all(card["status"]["status"] == "Confirmed" for card in staff_cards) else "upcoming"
         milestones = finalize_journey_milestones(milestones, audience)
+    from app.results_celebration import journey_card as results_celebration_card
     return {
+        "results_celebration": results_celebration_card(session_record, is_external or is_external_public, "es" if has_request_context() and request.args.get("lang") == "es" else "en", public_journey_share),
         "audience": audience,
         "is_external": is_external,
         "online_layout": online_layout,

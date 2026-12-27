@@ -805,3 +805,24 @@ Legacy moderated groups with recorded notification progress retain it and have
 release marked as preserved, with a migration audit event. Groups with moderation
 only must perform release. The migration runs once and never restores a release
 that was intentionally reopened.
+
+### Shareable exam results celebration
+
+The bilingual Exam results card in main and external Session journeys opens a
+public vertical congratulations animation after Results release is completed for
+the entire concatenated group. It uses existing public/external-public journey
+links; institutional journey tokens cannot open the public animation. Public
+pages expose only the session name, exam date and selected institution name.
+External institutions choose among configured active institutions (with Attendance
+institution records as a fallback). Names and language carry through to the
+public link, matching social preview image, and downloaded video.
+
+The original silent 720×1280 animation can be paused, respects reduced motion and
+exports an 8-second video in the browser. MP4 is preferred when supported, with
+WebM as a fallback; a PNG is also available. Unsupported browsers retain link and
+image sharing. Native sharing falls back to copying the public link. The public
+page, status endpoint and PNG recheck the live release gate; download rechecks it
+before recording. Reopening Marking/moderation/release, revoking a public link or
+removing its external institution disables subsequent access. Previously saved
+files and third-party social previews cannot be withdrawn. No candidate names,
+individual marks, private links, audio or new schema are involved.

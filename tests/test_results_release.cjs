@@ -34,7 +34,7 @@ const complete=title=>card(title).walk().find(node=>node.tag==='button'&&node.te
 (async()=>{
  opener.handlers.click();await settle();
  const titles=body.walk().filter(node=>node.tag==='h4').map(node=>node.textContent);assert.deepEqual(titles,['Results moderation','Results release','Institution notification']);
- assert(card('Results release').walk().some(node=>node.textContent==='Admin must release the exam session results and verify that they are visible in the institutions’ respective Sinapsis profiles.'));
+ assert(card('Results release').walk().some(node=>node.textContent==='Release the exam session results in Sinapsis and verify they are visible in the institution’s profile'));
  assert(complete('Results release').disabled);assert(complete('Institution notification').disabled);
  state.communication.moderated=true;await intervals[0]();await settle();
  assert(!complete('Results release').disabled);assert(complete('Institution notification').disabled);

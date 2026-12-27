@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="{{ lang }}">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow"><meta name="theme-color" content="#071325">
+  <title>{{ copy.title ~ ' · ' ~ celebration.session_name if celebration else copy.unavailable }} | Path Examinations</title>
+  {% if celebration %}
+  <meta property="og:title" content="{{ copy.title }} · {{ celebration.session_name }}">
+  <meta property="og:description" content="{{ copy.message }}">
+  <meta property="og:image" content="{{ celebration.poster_url }}"><meta property="og:image:width" content="720"><meta property="og:image:height" content="1280">
+  <meta property="og:type" content="website"><meta property="og:url" content="{{ celebration.share_url }}">
+  <meta name="twitter:card" content="summary_large_image"><link rel="canonical" href="{{ celebration.share_url }}">
+  {% endif %}
+  <link rel="stylesheet" href="{{ url_for('static',filename='css/results_celebration.css',v='20261228-1') }}">
+</head>
+<body class="celebration-page">
+{% if celebration %}
+<main class="celebration-shell" data-celebration>
+  <section class="celebration-stage" aria-label="{{ copy.title }}">
+    <figure class="celebration-art">
+      <img src="{{ celebration.poster_url }}" alt="{{ copy.title }} {{ copy.heading|join(' ') }} {{ celebration.session_name }}. {{ celebration.institution_name }}. {{ copy.sinapsis }}" width="720" height="1280" data-celebration-poster>
+      <canvas width="720" height="1280" role="img" aria-label="{{ copy.title }} {{ copy.heading|join(' ') }} {{ celebration.session_name }}. {{ celebration.institution_name }}. {{ copy.sinapsis }}" data-celebration-canvas hidden></canvas>
+    </figure>
+    <button type="button" class="celebration-motion" data-celebration-motion aria-pressed="false" hidden>{{ copy.pause }}</button>
+  </section>
+  <aside class="celebration-tools">
+    <a class="celebration-brand" href="{{ celebration.share_url }}" aria-label="Path International Examinations"><img src="{{ celebration.logo_url }}" alt="Path International Examinations"></a>
+    <nav class="celebration-languages" aria-label="{{ copy.language }}">
+      <a href="{{ url_for('results_celebration.view',token=request.view_args.token,lang='es',institution=request.args.get('institution')) }}" lang="es"{% if lang=='es' %} aria-current="page"{% endif %}>ES</a>
+      <a href="{{ url_for('results_celebration.view',token=request.view_args.token,lang='en',institution=request.args.get('institution')) }}" lang="en"{% if lang=='en' %} aria-current="page"{% endif %}>EN</a>
+    </nav>
+    <p class="celebration-overline">{{ copy.available }}</p>
+    <h1>{{ copy.panel }}</h1><p class="celebration-intro">{{ copy.message }}</p>
+    <div class="celebration-session"><span>{{ celebration.session_name }}</span>{% if celebration.institution_name %}<strong>{{ celebration.institution_name }}</strong>{% endif %}</div>
+    <div class="celebration-actions">
+      <button type="button" class="celebration-primary" data-celebration-download disabled>{{ copy.download }}</button>
+      <button type="button" class="celebration-secondary" data-celebration-share>{{ copy.share }} <span aria-hidden="true">↗</span></button>
+      <a class="celebration-image-link" href="{{ celebration.poster_url }}" download="Path-results.png">{{ copy.poster }}</a>
+    </div>
+    <p class="celebration-hint">{{ copy.hint }}</p>
+    <p class="celebration-status" role="status" aria-live="polite" data-celebration-status></p>
+    <label class="celebration-copy" data-celebration-copy hidden>{{ copy.clipboard }}<input type="url" value="{{ celebration.share_url }}" readonly aria-label="{{ copy.share }}"></label>
+    <progress max="8" value="0" data-celebration-progress hidden aria-label="{{ copy.saving }}"></progress>
+    <button type="button" class="celebration-image-link" data-celebration-cancel hidden>{{ copy.cancel }}</button>
+  </aside>
+</main>
+<script type="application/json" id="celebration-data">{{ celebration|tojson }}</script>
+<script src="{{ url_for('static',filename='js/results_celebration.js',v='20261228-1') }}" defer></script>
+{% else %}
+<main class="celebration-unavailable"><img src="{{ url_for('static',filename='img/path-logo-white-transparent.png') }}" alt="Path International Examinations"><h1>{{ copy.unavailable }}</h1><p>{{ copy.locked }}</p></main>
+{% endif %}
+</body>
+</html>

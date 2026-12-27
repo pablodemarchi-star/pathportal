@@ -1,0 +1,19 @@
+{% set result=journey.results_celebration %}
+{% set celebration_copy=result['copy'] %}
+<section class="journey-results-celebration" aria-labelledby="journey-results-title">
+  <div class="journey-results-symbol" aria-hidden="true">✦</div>
+  <div class="journey-results-copy"><span class="journey-results-eyebrow">{{ 'Resultados de los exámenes' if spanish else 'Exam results' }}</span>
+    <h2 id="journey-results-title">{{ celebration_copy.panel }}</h2>
+    <p>{{ celebration_copy.panel_description if result.enabled else celebration_copy.pending }}</p>
+    {% if result.enabled and result.external %}
+      {% if result.options %}
+      <div class="journey-results-institutions" aria-label="{{ celebration_copy.institutions }}">
+        <span>{{ celebration_copy.institutions }}</span>
+        {% for institution in result.options %}<a href="{{ institution.url }}" class="journey-results-button" target="_blank" rel="noopener noreferrer">{{ institution.name }} <span aria-hidden="true">↗</span></a>{% endfor %}
+      </div>
+      {% else %}<p>{{ celebration_copy.no_institutions }}</p>{% endif %}
+    {% elif result.enabled %}
+      <a href="{{ result.url }}" class="journey-results-button" target="_blank" rel="noopener noreferrer">{{ celebration_copy.new_tab }} <span aria-hidden="true">↗</span></a>
+    {% else %}<button type="button" class="journey-results-button" disabled>{{ celebration_copy.new_tab }}</button>{% endif %}
+  </div>
+</section>
