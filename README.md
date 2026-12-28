@@ -866,3 +866,15 @@ all configuration, blocked errors and duplicates, with row selection/exclusion.
 Preview is stored server-side, bound to the user and selected year, expires after
 one hour and is single use. Confirmation revalidates against current groups and
 creates the selected rows atomically; it never overwrites existing groups.
+
+Digital certificates also supports To be determined. An empty Digital certificates
+cell in Excel imports as undecided, distinct from No; the card lets editors decide
+Yes or No later. Yes starts tracking at Pending. Groups may have no paper and an
+undecided or negative digital decision. Changing a digital decision with recorded
+progress requires confirmation and retains history. The additive digital_decided
+column migration preserves all existing Yes/No values and progress.
+
+Delivery type includes Does not apply in the editor, filters and Excel template.
+It has no delivery controls or shipping charge, independently of Paper certificates
+tracking. The template permits blank Digital certificates cells and includes an
+example of an undecided group with Does not apply delivery.

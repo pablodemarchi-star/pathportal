@@ -3752,6 +3752,7 @@ class CertificateInstitutionGroup(db.Model):
     year = db.Column(db.Integer, nullable=False, index=True)
     paper = db.Column(db.Boolean, nullable=False, default=False)
     digital = db.Column(db.Boolean, nullable=False, default=False)
+    digital_decided = db.Column(db.Boolean, nullable=False, default=True, server_default=db.true())
     delivery = db.Column(db.String(30), nullable=False)
     shipping_payment = db.Column(db.Boolean, nullable=False, default=False)
     fees_payment = db.Column(db.Boolean, nullable=False, default=False)

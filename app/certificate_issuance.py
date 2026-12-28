@@ -22,7 +22,7 @@ FOLDER='1bzB2g3XWlISXh606AzCQtvKdJPpDvtJD'
 DIGITAL=['Pending','In progress','Released','Institution(s) notified']
 PAPER=['Pending','Verified','Issued','Dispatched']
 FEES=['Pending','Payment information sent','Beneficiary details request sent','Payment scheduled']
-DELIVERY={'ceremony':'Ceremony','domestic':'Domestic shipping','international':'International shipping'}
+DELIVERY={'none':'Does not apply','ceremony':'Ceremony','domestic':'Domestic shipping','international':'International shipping'}
 HEADERS=['Institutions','Paper certificates','Digital certificates','Delivery type','Shipping payment required','Registration fees payment required']
 CONFIG_FIELDS=('year','paper','digital','delivery','shipping_payment','fees_payment')
 
@@ -126,13 +126,14 @@ def yes_no(value):
 
 def configuration(data):
     if not isinstance(data,dict):raise ValueError('Invalid group configuration.')
-    result={name:yes_no(data.get(name)) for name in ('paper','digital','shipping_payment','fees_payment')}
-    if not result['paper'] and not result['digital']:raise ValueError('Choose Paper certificates, Digital certificates, or both.')
+    result={name:yes_no(data.get(name)) for name in ('paper','shipping_payment','fees_payment')}
+    digital=data.get('digital')
+    result['digital']=None if digital is None or isinstance(digital,str) and digital.strip() in {'','To be determined'} else yes_no(digital)
     result['year']=year_value(data.get('year'))
     result['names']=names_value(data.get('names'))
     result['delivery']=data.get('delivery')
-    if result['delivery'] not in DELIVERY:raise ValueError('Choose Ceremony, Domestic shipping or International shipping.')
-    if result['delivery']=='ceremony':result['shipping_payment']=False
+    if result['delivery'] not in DELIVERY:raise ValueError('Choose a delivery type, including Does not apply when appropriate.')
+    if result['delivery'] in {'ceremony','none'}:result['shipping_payment']=False
     return result
 
 
@@ -146,7 +147,8 @@ def check_duplicates(data,exclude=None):
 
 def add_group(data,source='Group created'):
     check_duplicates(data)
-    group=m.CertificateInstitutionGroup(**{name:data[name] for name in CONFIG_FIELDS})
+    group=m.CertificateInstitutionGroup(**{name:data[name] for name in CONFIG_FIELDS if name!='digital'},
+                                      digital=data['digital'] is True,digital_decided=data['digital'] is not None)
     group.institutions=[m.CertificateGroupInstitution(year=data['year'],name=name,normalized_name=normalize(name)) for name in data['names']]
     db.session.add(group);db.session.flush()
     log(group,source,json.dumps(data,ensure_ascii=False))
@@ -160,7 +162,8 @@ def shipping_choices(group):
 def group_data(group):
     names=[item.name for item in group.institutions]
     return dict(id=group.id,revision=group.revision,year=group.year,names=names,
-        **{name:getattr(group,name) for name in CONFIG_FIELDS if name!='year'},
+        **{name:getattr(group,name) for name in CONFIG_FIELDS if name not in {'year','digital'}},
+        digital=group.digital if group.digital_decided else None,
         digital_status=group.digital_status,paper_status=group.paper_status,shipping_status=group.shipping_status,
         fees_status=group.fees_status,shipping_choices=shipping_choices(group),
         ceremony_dates=json.loads(group.ceremony_dates),international_mode=group.international_mode,
@@ -210,10 +213,11 @@ def update(ident):
     data=configuration(json.loads(request.form.get('data','{}')))
     check_duplicates(data,exclude=group.id)
     old={name:getattr(group,name) for name in CONFIG_FIELDS};old['names']=[item.name for item in group.institutions]
+    if not group.digital_decided:old['digital']=None
     changed={key for key in data if data[key]!=old[key]}
     clear_label=bool(group.label_file_id and changed & {'names','year','delivery','shipping_payment','paper'})
     resets=[]
-    if 'digital' in changed:resets.append('Digital certificates')
+    if 'digital' in changed and group.digital_decided and group.digital and group.digital_status!='Pending':resets.append('Digital certificates')
     if 'paper' in changed:resets.append('Paper certificates')
     if changed & {'delivery','shipping_payment','paper'}:resets.append('Delivery controls')
     if 'fees_payment' in changed:resets.append('Registration fees payment')
@@ -226,7 +230,9 @@ def update(ident):
             old_document=group.label_document
             set_document_trashed(old_document.file_id,True);trashed=old_document.file_id
             group.label_document=None;db.session.delete(old_document)
-        for name in CONFIG_FIELDS:setattr(group,name,data[name])
+        for name in CONFIG_FIELDS:
+            if name!='digital':setattr(group,name,data[name])
+        group.digital=data['digital'] is True;group.digital_decided=data['digital'] is not None
         if 'names' in changed or 'year' in changed:
             group.institutions.clear();db.session.flush()
             group.institutions=[m.CertificateGroupInstitution(year=data['year'],name=name,normalized_name=normalize(name)) for name in data['names']]
@@ -257,7 +263,7 @@ def control(ident):
     if group.archived and action!='archive':raise ValueError('Restore the group before updating its controls.')
     if action in {'digital_status','paper_status','shipping_status','fees_status'}:
         value=request.form.get('value')
-        allowed={'digital_status':DIGITAL if group.digital else [],'paper_status':PAPER if group.paper else [],
+        allowed={'digital_status':DIGITAL if group.digital and group.digital_decided else [],'paper_status':PAPER if group.paper else [],
                  'shipping_status':shipping_choices(group) if group.delivery=='domestic' else [],'fees_status':FEES if group.fees_payment else []}[action]
         if value not in allowed:raise ValueError('This status does not apply to the group configuration.')
         if action=='shipping_status' and value==shipping_choices(group)[-1] and not group.label_file_id:
@@ -367,14 +373,14 @@ def workbook_template(year):
             ws.row_dimensions[row].height=34
             for column in range(1,7):
                 cell=ws.cell(row,column);cell.fill=PatternFill('solid',fgColor='F1F8F7' if row%2 else 'FFFFFF');cell.font=Font(name='Calibri',size=11,color='234D5D');cell.alignment=Alignment(vertical='center',wrap_text=True,indent=1);cell.border=Border(bottom=Side(style='hair',color='DFEAEF'))
-        for ranges,formula in [('B7:C406','"Yes,No"'),('E7:F406','"Yes,No"'),('D7:D406','"Ceremony,Domestic shipping,International shipping"')]:
-            validation=DataValidation(type='list',formula1=formula,allow_blank=False);validation.errorTitle='Choose a listed value';validation.error='Use the dropdown list.';validation.showErrorMessage=True;validation.errorStyle='stop';validation.showInputMessage=True;validation.promptTitle='Group configuration';validation.prompt='Choose the value that applies to every institution in this row.';ws.add_data_validation(validation)
+        for ranges,formula in [('B7:B406','"Yes,No"'),('C7:C406','"Yes,No"'),('E7:F406','"Yes,No"'),('D7:D406','"Does not apply,Ceremony,Domestic shipping,International shipping"')]:
+            validation=DataValidation(type='list',formula1=formula,allow_blank=ranges=='C7:C406');validation.errorTitle='Choose a listed value';validation.error='Use the dropdown list.';validation.showErrorMessage=True;validation.errorStyle='stop';validation.showInputMessage=True;validation.promptTitle='Group configuration';validation.prompt='Yes / No, or leave blank for To be determined.' if ranges=='C7:C406' else 'Choose the value that applies to every institution in this row.';ws.add_data_validation(validation)
             for span in ranges.split():validation.add(span)
         for span in ['B7:C406','E7:F406']:
             ws.conditional_formatting.add(span,CellIsRule(operator='equal',formula=['"Yes"'],fill=PatternFill('solid',fgColor=teal),font=Font(color='216D60')))
     prepare(sheet,'Certificate issuance | Import template')
     examples=workbook.create_sheet('Examples');prepare(examples,'Example groups | Reference only')
-    rows=[['Northfield School; Willow Institute','Yes','Yes','Domestic shipping','Yes','Yes'],['River Academy','No','Yes','Ceremony','No','No'],['Horizon School','Yes','No','International shipping','No','Yes']]
+    rows=[['Northfield School; Willow Institute','Yes','Yes','Domestic shipping','Yes','Yes'],['River Academy','No','Yes','Ceremony','No','No'],['Horizon School','Yes','No','International shipping','No','Yes'],['Future digital decision','No',None,'Does not apply','No','No']]
     for row_number,values in enumerate(rows,7):
         for column,value in enumerate(values,1):examples.cell(row_number,column,value)
     instructions=workbook.create_sheet('Instructions',0);instructions.sheet_view.showGridLines=False;instructions.column_dimensions['A'].width=6;instructions.column_dimensions['B'].width=115
@@ -384,8 +390,8 @@ def workbook_template(year):
            '02  Fill the Groups sheet from row 7. Keep row 6 headers unchanged. The Examples sheet is not imported.',
            '03  One row creates one group. All institutions on that row share certificate types, delivery and payment controls.',
            '04  Enter names freely. Use semicolons or line breaks between institutions. Do not repeat an institution in the same exam year.',
-           '05  Select Yes or No from each dropdown. At least one certificate type must be Yes.',
-           '06  Select Ceremony, Domestic shipping or International shipping. Shipping payment does not apply to ceremonies.',
+           '05  Select Yes or No. Digital certificates may be blank: this means To be determined and can be decided later on the group card.',
+           '06  Select Does not apply, Ceremony, Domestic shipping or International shipping. No shipping charge applies to Does not apply or Ceremony.',
            '07  Registration fees payment required means paying the institution the total Registration fees collected.',
            '08  After creation, all applicable controls start at Pending. Enter agreed ceremony dates or international recipient details on the cards.',
            '09  Use up to 20 institutions per group, 200 characters per name and 440 combined name characters for full PDF filenames.',

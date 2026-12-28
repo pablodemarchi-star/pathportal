@@ -75,6 +75,56 @@ class CertificateIssuanceTest(fixtures.GoogleDriveTest):
         fresh=response.json['group'];self.assertEqual(self.control(fresh,'digital_status',value='Institution(s) notified').status_code,200)
         self.assertEqual(self.control(fresh,'digital_status',value='bad').status_code,400)
 
+    def test_undecided_digital_can_be_decided_later_and_no_certificates_are_allowed(self):
+        group=self.create(paper=False,digital=None,delivery='none')
+        self.assertIsNone(group['digital']);self.assertFalse(group['shipping_payment'])
+        self.assertEqual(self.control(group,'digital_status',value='Released').status_code,400)
+        path=f'{self.base}/groups/{group["id"]}'
+        response=self.client.post(path,data=dict(csrf_token='test',revision=group['revision'],data=json.dumps(self.data(paper=False,digital=True,delivery='none'))))
+        self.assertEqual(response.status_code,200,response.get_data(as_text=True))
+        group=response.json['group'];self.assertTrue(group['digital']);self.assertEqual(group['digital_status'],'Pending')
+        group=self.control(group,'digital_status',value='Released').json['group']
+        fields=dict(csrf_token='test',revision=group['revision'],data=json.dumps(self.data(paper=False,digital=False,delivery='none')))
+        self.assertEqual(self.client.post(path,data=fields).status_code,409)
+        response=self.client.post(path,data={**fields,'confirmed':'1'})
+        self.assertEqual(response.status_code,200);group=response.json['group']
+        self.assertFalse(group['digital']);self.assertFalse(group['paper']);self.assertEqual(group['digital_status'],'Pending')
+        self.assertGreaterEqual(m.CertificateGroupEvent.query.count(),4)
+
+    def test_delivery_does_not_apply_is_independent_of_paper_tracking(self):
+        group=self.create(delivery='none')
+        self.assertEqual(group['delivery'],'none');self.assertFalse(group['shipping_payment'])
+        self.assertEqual(self.control(group,'shipping_status',value='Address request sent').status_code,400)
+        self.assertEqual(self.control(group,'ceremony',data='[]').status_code,400)
+        self.assertEqual(self.upload(group).status_code,400)
+        response=self.control(group,'paper_status',value='Issued')
+        self.assertEqual(response.status_code,200);self.assertEqual(response.json['group']['paper_status'],'Issued')
+
+    def test_excel_blank_digital_and_does_not_apply_round_trip(self):
+        batch=self.preview([['Undecided school','No',None,'Does not apply','No','No'],['No certificates school','No','No','Does not apply','No','No']])
+        self.assertFalse(batch['rows'][0]['errors']);self.assertIsNone(batch['rows'][0]['data']['digital'])
+        self.assertEqual(batch['rows'][0]['data']['delivery'],'none');self.assertFalse(batch['rows'][1]['errors'])
+        response=self.confirm(batch,[7,8]);self.assertEqual(response.status_code,200)
+        group=next(item for item in response.json['state']['groups'] if item['names']==['Undecided school'])
+        self.assertIsNone(group['digital']);self.assertEqual(group['digital_status'],'Pending')
+        workbook=load_workbook(ci.workbook_template(2026))
+        validations=list(workbook['Groups'].data_validations.dataValidation)
+        self.assertTrue(next(rule for rule in validations if 'C7' in str(rule.sqref)).allow_blank)
+        self.assertIn('Does not apply',next(rule for rule in validations if 'D7' in str(rule.sqref)).formula1)
+
+    def test_additive_digital_choice_migration_preserves_existing_yes_no_and_progress(self):
+        from app.schema_migrations import migrate_certificate_digital_choice
+        yes=self.create();no=self.create(names=['No digital school'],digital=False)
+        self.control(yes,'digital_status',value='Released')
+        db.session.execute(text('ALTER TABLE certificate_institution_group DROP COLUMN digital_decided'));db.session.commit()
+        migrate_certificate_digital_choice();db.session.expire_all()
+        saved_yes=db.session.get(m.CertificateInstitutionGroup,yes['id']);saved_no=db.session.get(m.CertificateInstitutionGroup,no['id'])
+        self.assertTrue(saved_yes.digital_decided);self.assertTrue(saved_no.digital_decided)
+        self.assertTrue(saved_yes.digital);self.assertFalse(saved_no.digital)
+        self.assertEqual(saved_yes.digital_status,'Released')
+        saved_no.digital_decided=False;db.session.commit();migrate_certificate_digital_choice()
+        self.assertFalse(saved_no.digital_decided)
+
     def test_ceremony_dates_and_international_required_conditional_fields(self):
         group=self.create(delivery='ceremony')
         self.assertFalse(group['shipping_payment'])
@@ -142,7 +192,7 @@ class CertificateIssuanceTest(fixtures.GoogleDriveTest):
         book=load_workbook(io.BytesIO(response.data));self.assertEqual(book.sheetnames,['Instructions','Groups','Examples'])
         self.assertEqual(book['Groups'].freeze_panes,'A7');self.assertTrue(book['Groups'].data_validations.count)
         self.assertEqual(book['Groups']['A6'].value,'Institutions')
-        rows=[['One; Two','Yes','Yes','Domestic shipping','Yes','Yes'],['Three','No','Yes','Ceremony','No','No'],['Bad','No','No','Domestic shipping','Yes','No'],[' ONE ','Yes','No','Domestic shipping','No','No']]
+        rows=[['One; Two','Yes','Yes','Domestic shipping','Yes','Yes'],['Three','No','Yes','Ceremony','No','No'],['Bad','No','Maybe','Domestic shipping','Yes','No'],[' ONE ','Yes','No','Domestic shipping','No','No']]
         batch=self.preview(rows);self.assertEqual(len(batch['rows']),4);self.assertEqual(m.CertificateInstitutionGroup.query.count(),0)
         self.assertEqual(batch['rows'][0]['data']['names'],['One','Two'])
         self.assertTrue(batch['rows'][2]['errors']);self.assertTrue(batch['rows'][3]['errors'])

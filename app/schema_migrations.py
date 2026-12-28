@@ -6,6 +6,16 @@ from sqlalchemy.schema import CreateTable, CreateIndex
 from app import db
 
 
+def migrate_certificate_digital_choice():
+    """Keep existing Yes/No decisions while adding an explicit undecided state."""
+    from sqlalchemy import inspect
+    inspector=inspect(db.session.connection())
+    if inspector.has_table('certificate_institution_group') and 'digital_decided' not in {
+            column['name'] for column in inspector.get_columns('certificate_institution_group')}:
+        db.session.execute(text('ALTER TABLE certificate_institution_group ADD COLUMN digital_decided BOOLEAN NOT NULL DEFAULT TRUE'))
+        db.session.commit()
+
+
 def migrate_results_release():
     """Add the release gate once, preserving existing notification progress."""
     from sqlalchemy import inspect

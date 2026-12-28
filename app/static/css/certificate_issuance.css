@@ -3,3 +3,5 @@
 .ci-excel-row{display:block;margin-top:7px;font-size:10px;color:#7b929f}
 
 .ci-mobile-hint{display:none}@media(max-width:1050px){.ci-mobile-hint{display:block;font-size:11px;line-height:1.7;color:#7d949f;margin:0 0 12px}}
+
+.ci-cell select.ci-status.is-undecided,.ci-status.is-undecided{background:#edf4f8;color:#52778c;border:1px dashed #b6cbd6}.ci-type-choices label:has(select){flex:1;display:grid!important;gap:8px!important}
