@@ -6,6 +6,18 @@ from sqlalchemy.schema import CreateTable, CreateIndex
 from app import db
 
 
+def migrate_certificate_dispatch():
+    """Move recorded dispatches without touching labels or other progress."""
+    from app import models as m
+    groups=m.CertificateInstitutionGroup.query.filter_by(paper_status='Dispatched').all()
+    for group in groups:
+        previous=group.shipping_status
+        group.paper_status='Issued';group.shipping_status='Dispatched';group.revision+=1
+        db.session.add(m.CertificateGroupEvent(group_id=group.id,actor='System migration',
+            action='Dispatch moved to delivery',detail=f'Paper certificates: Dispatched → Issued. Delivery & label: {previous} → Dispatched.'))
+    if groups:db.session.commit()
+
+
 def migrate_certificate_digital_choice():
     """Keep existing Yes/No decisions while adding an explicit undecided state."""
     from sqlalchemy import inspect

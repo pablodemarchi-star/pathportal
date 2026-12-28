@@ -351,6 +351,8 @@ def create_app():
         db.create_all()
         from app.schema_migrations import migrate_certificate_digital_choice
         migrate_certificate_digital_choice()
+        from app.schema_migrations import migrate_certificate_dispatch
+        migrate_certificate_dispatch()
         from app.schema_migrations import migrate_results_release
         migrate_results_release()
         from app.schema_migrations import migrate_reimbursement_pending_status

@@ -75,6 +75,41 @@ class CertificateIssuanceTest(fixtures.GoogleDriveTest):
         fresh=response.json['group'];self.assertEqual(self.control(fresh,'digital_status',value='Institution(s) notified').status_code,200)
         self.assertEqual(self.control(fresh,'digital_status',value='bad').status_code,400)
 
+    def test_dispatch_moves_after_label_and_upload_never_marks_dispatch(self):
+        group=self.create(shipping_payment=False)
+        self.assertEqual(group['shipping_choices'],['Pending','Address request sent','Label issued','Dispatched'])
+        self.assertNotIn('Dispatched',self.client.get(self.base+'/data?year=2026').json['state']['paper_choices'])
+        self.assertEqual(self.control(group,'paper_status',value='Dispatched').status_code,400)
+        self.assertEqual(self.control(group,'shipping_status',value='Dispatched').status_code,400)
+        response=self.upload(group);self.assertEqual(response.status_code,200);group=response.json['group']
+        self.assertEqual(group['shipping_status'],'Label issued')
+        response=self.control(group,'shipping_status',value='Dispatched');self.assertEqual(response.status_code,200);group=response.json['group']
+        self.assertEqual(group['shipping_status'],'Dispatched')
+        replaced=self.upload(group);self.assertEqual(replaced.status_code,200)
+        self.assertEqual(replaced.json['group']['shipping_status'],'Dispatched','Replacing a PDF must not undo recorded dispatch')
+        group=replaced.json['group']
+        deleted=self.client.post(f'{self.base}/groups/{group["id"]}/label',data=dict(csrf_token='test',revision=group['revision'],action='delete'))
+        self.assertEqual(deleted.status_code,200);self.assertIsNone(deleted.json['group']['label'])
+        self.assertEqual(deleted.json['group']['shipping_status'],'Dispatched','Deleting a PDF must not undo an actual dispatch')
+
+    def test_paid_shipping_places_dispatch_after_the_payment_and_label_step(self):
+        group=self.create()
+        self.assertEqual(group['shipping_choices'],['Pending','Payment and address request sent','Payment received and label issued','Dispatched'])
+        self.assertEqual(self.upload(group).json['group']['shipping_status'],'Payment received and label issued')
+
+    def test_legacy_dispatch_is_moved_once_with_history_and_label_preserved(self):
+        from app.schema_migrations import migrate_certificate_dispatch
+        group=self.upload(self.create()).json['group']
+        stored=db.session.get(m.CertificateInstitutionGroup,group['id'])
+        label=stored.label_file_id;stored.paper_status='Dispatched';db.session.commit()
+        migrate_certificate_dispatch();db.session.refresh(stored)
+        self.assertEqual(stored.paper_status,'Issued');self.assertEqual(stored.shipping_status,'Dispatched')
+        self.assertEqual(stored.label_file_id,label)
+        self.assertEqual(m.CertificateGroupEvent.query.filter_by(action='Dispatch moved to delivery').count(),1)
+        stored.shipping_status='Pending';db.session.commit();migrate_certificate_dispatch()
+        self.assertEqual(stored.shipping_status,'Pending')
+        self.assertEqual(m.CertificateGroupEvent.query.filter_by(action='Dispatch moved to delivery').count(),1)
+
     def test_undecided_digital_can_be_decided_later_and_no_certificates_are_allowed(self):
         group=self.create(paper=False,digital=None,delivery='none')
         self.assertIsNone(group['digital']);self.assertFalse(group['shipping_payment'])
@@ -139,7 +174,8 @@ class CertificateIssuanceTest(fixtures.GoogleDriveTest):
         data['branch_name']='Central branch'
         response=self.control(international,'international',data=json.dumps(data));self.assertEqual(response.status_code,200)
         self.assertEqual(response.json['group']['branch_name'],'Central branch')
-        self.assertEqual(self.control(response.json['group'],'shipping_status',value='Dispatched').status_code,400,'International dispatch is tracked only on Paper certificates')
+        response=self.control(response.json['group'],'shipping_status',value='Dispatched')
+        self.assertEqual(response.status_code,200,'International dispatch is tracked under Delivery & label')
         data.update(international_mode='home',full_address='Example street 100')
         response=self.control(response.json['group'],'international',data=json.dumps(data));self.assertEqual(response.status_code,200)
         self.assertEqual(response.json['group']['branch_name'],'')

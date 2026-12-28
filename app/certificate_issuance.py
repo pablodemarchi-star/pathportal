@@ -20,7 +20,7 @@ MENU='certificate_issuance'
 DEPARTMENTS={'Management','Admin','Logistics'}
 FOLDER='1bzB2g3XWlISXh606AzCQtvKdJPpDvtJD'
 DIGITAL=['Pending','In progress','Released','Institution(s) notified']
-PAPER=['Pending','Verified','Issued','Dispatched']
+PAPER=['Pending','Verified','Issued']
 FEES=['Pending','Payment information sent','Beneficiary details request sent','Payment scheduled']
 DELIVERY={'none':'Does not apply','ceremony':'Ceremony','domestic':'Domestic shipping','international':'International shipping'}
 HEADERS=['Institutions','Paper certificates','Digital certificates','Delivery type','Shipping payment required','Registration fees payment required']
@@ -156,7 +156,14 @@ def add_group(data,source='Group created'):
 
 
 def shipping_choices(group):
-    return ['Pending','Payment and address request sent','Payment received and label issued'] if group.shipping_payment else ['Pending','Address request sent','Label issued']
+    if group.delivery=='domestic':
+        choices=['Pending','Payment and address request sent','Payment received and label issued'] if group.shipping_payment else ['Pending','Address request sent','Label issued']
+        return choices+(['Dispatched'] if group.paper else [])
+    return ['Pending','Dispatched'] if group.paper and group.delivery in {'international','ceremony'} else []
+
+
+def label_status(group):
+    return 'Payment received and label issued' if group.shipping_payment else 'Label issued'
 
 
 def group_data(group):
@@ -165,7 +172,7 @@ def group_data(group):
         **{name:getattr(group,name) for name in CONFIG_FIELDS if name not in {'year','digital'}},
         digital=group.digital if group.digital_decided else None,
         digital_status=group.digital_status,paper_status=group.paper_status,shipping_status=group.shipping_status,
-        fees_status=group.fees_status,shipping_choices=shipping_choices(group),
+        fees_status=group.fees_status,shipping_choices=shipping_choices(group),label_status=label_status(group),
         ceremony_dates=json.loads(group.ceremony_dates),international_mode=group.international_mode,
         recipient_id=group.recipient_id,recipient_phone=group.recipient_phone,branch_name=group.branch_name,full_address=group.full_address,
         archived=group.archived,label=dict(filename=group.label_document.filename,url=url_for('certificate_issuance.label_preview',ident=group.id)) if group.label_document else None)
@@ -264,9 +271,9 @@ def control(ident):
     if action in {'digital_status','paper_status','shipping_status','fees_status'}:
         value=request.form.get('value')
         allowed={'digital_status':DIGITAL if group.digital and group.digital_decided else [],'paper_status':PAPER if group.paper else [],
-                 'shipping_status':shipping_choices(group) if group.delivery=='domestic' else [],'fees_status':FEES if group.fees_payment else []}[action]
+                 'shipping_status':shipping_choices(group),'fees_status':FEES if group.fees_payment else []}[action]
         if value not in allowed:raise ValueError('This status does not apply to the group configuration.')
-        if action=='shipping_status' and value==shipping_choices(group)[-1] and not group.label_file_id:
+        if action=='shipping_status' and group.delivery=='domestic' and value in {label_status(group),'Dispatched'} and not group.label_file_id:
             raise ValueError('Upload the PDF label before completing this step.')
         previous=getattr(group,action);setattr(group,action,value)
         log(group,action.replace('_',' ').capitalize(),f'{previous} → {value}')
@@ -336,12 +343,15 @@ def label(ident):
             filename=' + '.join(item.name for item in group.institutions)+f' - Certificate delivery {group.year}'
             document=drive.upload(file,FOLDER,filename)
             if old:set_document_trashed(old.file_id,True);trashed=old.file_id
-            group.label_document=document;group.shipping_status=shipping_choices(group)[-1]
+            group.label_document=document
+            if group.shipping_status!='Dispatched':group.shipping_status=label_status(group)
             log(group,'Shipping label replaced' if old else 'Shipping label issued',document.filename)
         else:
             if not old:raise ValueError('No shipping label is attached.')
             set_document_trashed(old.file_id,True);trashed=old.file_id
-            group.label_document=None;group.shipping_status='Pending';log(group,'Shipping label removed',old.filename+' · moved to Drive trash')
+            group.label_document=None
+            if group.shipping_status!='Dispatched':group.shipping_status='Pending'
+            log(group,'Shipping label removed',old.filename+' · moved to Drive trash')
         if old:db.session.delete(old)
         touch(group);db.session.commit()
     except Exception:

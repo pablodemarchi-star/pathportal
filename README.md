@@ -846,8 +846,8 @@ Pending. An institution name is unique per exam year, case/spacing normalized,
 including archived groups. Configuration changes confirm affected resets and
 retain history. Agreed ceremonies accept up to three dd/mm/yyyy dates and GMT-3
 times. International delivery requires ID/phone and either a home address or branch
-name after the delivery option is chosen; dispatch is recorded only under Paper
-certificates.
+name after the delivery option is chosen. Paper certificates tracks Pending,
+Verified and Issued; Dispatched is tracked under Delivery & label.
 
 Domestic label completion requires a single PDF (up to 20 MB) saved to the fixed
 existing return-label Drive folder 1bzB2g3XWlISXh606AzCQtvKdJPpDvtJD. The filename is
@@ -878,3 +878,12 @@ Delivery type includes Does not apply in the editor, filters and Excel template.
 It has no delivery controls or shipping charge, independently of Paper certificates
 tracking. The template permits blank Digital certificates cells and includes an
 example of an undecided group with Does not apply delivery.
+
+Delivery & label places Dispatched after Label issued (or Payment received and
+label issued for paid domestic shipping). Label uploads complete label issuance,
+never dispatch. International shipping and ceremonies with paper certificates
+retain a Pending/Dispatched control in Delivery & label. Dispatch filters and
+counters use that column. Existing Paper Dispatched records migrate to Paper
+Issued + Delivery Dispatched with an audit event, without touching the PDF.
+Replacing or deleting a label preserves an already recorded dispatch; a missing
+PDF remains visible separately. Label issued uses the existing light-blue style.
