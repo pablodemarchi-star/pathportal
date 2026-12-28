@@ -4,7 +4,7 @@ import json
 import re
 import secrets
 import unicodedata
-from datetime import datetime, timezone, timedelta
+from datetime import date, datetime, timezone, timedelta
 from zipfile import ZipFile, BadZipFile
 from xml.etree.ElementTree import ParseError
 from flask import Blueprint, abort, current_app, g, jsonify, redirect, render_template, request, session, url_for, send_file
@@ -14,6 +14,7 @@ from sqlalchemy.orm import selectinload
 from app import db, models as m, validate_csrf
 from app import attendance_drive as drive
 from app.google_drive import DriveStorageError, stream_document, set_document_trashed
+from app.certificate_messages import initial_message, notification_kind, notification_message
 
 bp=Blueprint('certificate_issuance',__name__,url_prefix='/certificate-issuance')
 MENU='certificate_issuance'
@@ -21,10 +22,11 @@ DEPARTMENTS={'Management','Admin','Logistics'}
 FOLDER='1bzB2g3XWlISXh606AzCQtvKdJPpDvtJD'
 DIGITAL=['Pending','In progress','Released','Institution(s) notified']
 PAPER=['Pending','Verified','Issued']
-FEES=['Pending','Payment information sent','Beneficiary details request sent','Payment scheduled']
+FEES=['Pending','Beneficiary details request sent','Payment scheduled']
 DELIVERY={'none':'Does not apply','ceremony':'Ceremony','domestic':'Domestic shipping','international':'International shipping'}
 HEADERS=['Institutions','Paper certificates','Digital certificates','Delivery type','Shipping payment required','Registration fees payment required']
 CONFIG_FIELDS=('year','paper','digital','delivery','shipping_payment','fees_payment')
+_MISSING=object()
 
 
 def can_access(edit=False):
@@ -92,6 +94,57 @@ def storage_error(error):
     return jsonify(ok=False,error=str(error) if isinstance(error,DriveStorageError) else 'The Drive operation failed. Nothing was saved. Please try again.'),503
 
 
+class ConfirmationRequired(Exception):
+    pass
+
+
+@bp.errorhandler(ConfirmationRequired)
+def confirmation_required(error):
+    db.session.rollback()
+    return jsonify(ok=False,requires_confirmation=True,error=str(error)),409
+
+
+def recess_settings(year,settings=_MISSING):
+    if settings is _MISSING:settings=db.session.get(m.CertificateIssuanceSettings,year)
+    return (settings.recess_enabled,settings.recess_return_date) if settings else (year==2026,date(2027,1,18) if year==2026 else None)
+
+
+def notification_config(group):
+    return dict(names=[item.name for item in group.institutions],paper=group.paper,
+                digital=group.digital if group.digital_decided else None,delivery=group.delivery,
+                digital_status=group.digital_status,shipping_status=group.shipping_status)
+
+
+def notification_text(group,recess=_MISSING):
+    if recess is _MISSING:recess=recess_settings(group.year)
+    return notification_message(notification_config(group),*recess)
+
+
+def clear_notification(group,reason):
+    if not group.notification_sent_at:return
+    group.notification_sent_at=group.notification_sent_by=None
+    if group.digital_status=='Institution(s) notified':group.digital_status='Released'
+    log(group,'Institution notification Sent confirmation reset',reason)
+
+
+def reconcile_notification(group,previous,force=False):
+    if group.notification_sent_at and (force or previous!=notification_text(group)):
+        if request.form.get('confirmed')!='1':
+            raise ConfirmationRequired('This change clears the institution notification Sent confirmation. Digital certificates return to Released if still applicable. The PDF and notification history will be preserved. Continue?')
+        clear_notification(group,'The notification message or its availability changed.')
+
+
+def mark_notification(group,sent):
+    if sent:
+        text=notification_text(group)
+        if text is None:raise ValueError('Complete the certificate release and dispatch steps, define Digital certificates and configure the recess date before notifying the institution.')
+        if group.notification_sent_at:return
+        group.notification_sent_at=datetime.now(timezone.utc);group.notification_sent_by=actor()
+        if group.digital and group.digital_decided:group.digital_status='Institution(s) notified'
+        log(group,'Institution notification marked sent',text)
+    else:clear_notification(group,'Sent confirmation cleared manually.')
+
+
 def year_value(value):
     try:value=int(value)
     except (TypeError,ValueError):raise ValueError('Choose a valid exam year.')
@@ -156,25 +209,99 @@ def add_group(data,source='Group created'):
 
 
 def shipping_choices(group):
-    if group.delivery=='domestic':
+    if shipping_applicable(group):
         choices=['Pending','Payment and address request sent','Payment received and label issued'] if group.shipping_payment else ['Pending','Address request sent','Label issued']
-        return choices+(['Dispatched'] if group.paper else [])
-    return ['Pending','Dispatched'] if group.paper and group.delivery in {'international','ceremony'} else []
+        return choices+['Dispatched']
+    return ['Pending','Dispatched'] if group.paper and group.delivery=='ceremony' else []
+
+
+def shipping_applicable(group):
+    return group.paper and group.delivery in {'domestic','international'}
+
+
+def request_status(group):
+    return 'Payment and address request sent' if group.shipping_payment else 'Address request sent'
 
 
 def label_status(group):
     return 'Payment received and label issued' if group.shipping_payment else 'Label issued'
 
 
-def group_data(group):
+def shipping_allowed(group):
+    if not shipping_applicable(group):return shipping_choices(group)
+    if not group.initial_message_sent_at:return ['Pending']
+    allowed=[request_status(group)]
+    if group.shipping_status in {request_status(group),label_status(group),'Dispatched'}:allowed.append(label_status(group))
+    if group.shipping_status in {label_status(group),'Dispatched'}:allowed.append('Dispatched')
+    return list(dict.fromkeys([group.shipping_status,*allowed]))
+
+
+def fees_allowed(group):
+    if not group.fees_payment:return []
+    if not group.initial_message_sent_at:return ['Pending']
+    allowed=['Beneficiary details request sent']
+    if group.fees_status in {'Beneficiary details request sent','Payment scheduled'}:allowed.append('Payment scheduled')
+    return list(dict.fromkeys([group.fees_status,*allowed]))
+
+
+def label_upload_allowed(group):
+    return bool(not group.archived and shipping_applicable(group) and group.initial_message_sent_at
+                and group.shipping_status in {request_status(group),label_status(group),'Dispatched'})
+
+
+def sync_message_controls(group,sent,reason):
+    changes={}
+    if shipping_applicable(group):changes['shipping_status']=request_status(group) if sent else 'Pending'
+    if group.fees_payment:changes['fees_status']='Beneficiary details request sent' if sent else 'Pending'
+    for field,value in changes.items():
+        previous=getattr(group,field)
+        if previous!=value:
+            setattr(group,field,value)
+            log(group,field.replace('_',' ').capitalize(),f'{previous} → {value}. {reason}')
+
+
+def advanced_message_controls(group):
+    return bool(shipping_applicable(group) and group.shipping_status in {label_status(group),'Dispatched'}
+                or group.fees_payment and group.fees_status=='Payment scheduled')
+
+
+def payment_date(year,settings=_MISSING):
+    if settings is _MISSING:settings=db.session.get(m.CertificateIssuanceSettings,year)
+    return settings.registration_payment_date if settings else date(2027,2,15) if year==2026 else None
+
+
+def message_config(group):
+    return dict(year=group.year,names=[item.name for item in group.institutions],paper=group.paper,
+                delivery=group.delivery,shipping_payment=group.shipping_payment,fees_payment=group.fees_payment)
+
+
+def reset_initial_message(group,reason):
+    if group.initial_message_sent_at:
+        group.initial_message_sent_at=group.initial_message_sent_by=None
+        sync_message_controls(group,False,reason)
+        log(group,'Initial message Sent confirmation reset',reason)
+
+
+def group_data(group,message_payment_date=_MISSING,recess=_MISSING):
     names=[item.name for item in group.institutions]
+    if message_payment_date is _MISSING:message_payment_date=payment_date(group.year)
+    available=not group.fees_payment or message_payment_date is not None
+    if recess is _MISSING:recess=recess_settings(group.year)
+    kind=notification_kind(notification_config(group));notification_available=notification_text(group,recess) is not None
     return dict(id=group.id,revision=group.revision,year=group.year,names=names,
         **{name:getattr(group,name) for name in CONFIG_FIELDS if name not in {'year','digital'}},
         digital=group.digital if group.digital_decided else None,
         digital_status=group.digital_status,paper_status=group.paper_status,shipping_status=group.shipping_status,
         fees_status=group.fees_status,shipping_choices=shipping_choices(group),label_status=label_status(group),
+        shipping_allowed=shipping_allowed(group),fees_allowed=fees_allowed(group),label_upload_allowed=label_upload_allowed(group),
         ceremony_dates=json.loads(group.ceremony_dates),international_mode=group.international_mode,
         recipient_id=group.recipient_id,recipient_phone=group.recipient_phone,branch_name=group.branch_name,full_address=group.full_address,
+        initial_message=dict(sent=bool(group.initial_message_sent_at),sent_at=group.initial_message_sent_at.isoformat()+'Z' if group.initial_message_sent_at and group.initial_message_sent_at.tzinfo is None else group.initial_message_sent_at.isoformat() if group.initial_message_sent_at else None,
+            sent_by=group.initial_message_sent_by,available=available,
+            reason='' if available else f'Set the Registration fees payment date for {group.year} before copying this message.'),
+        notification=dict(visible=bool(kind),available=notification_available,kind=kind,sent=bool(group.notification_sent_at),
+            sent_at=group.notification_sent_at.isoformat()+'Z' if group.notification_sent_at and group.notification_sent_at.tzinfo is None else group.notification_sent_at.isoformat() if group.notification_sent_at else None,
+            sent_by=group.notification_sent_by,reason='' if notification_available else 'Configure the annual recess return date before copying the notification.'),
         archived=group.archived,label=dict(filename=group.label_document.filename,url=url_for('certificate_issuance.label_preview',ident=group.id)) if group.label_document else None)
 
 
@@ -183,7 +310,9 @@ def state(year):
     years=sorted({current_year()-1,current_year(),current_year()+1,year,
                   *[value for value, in db.session.query(m.CertificateInstitutionGroup.year).distinct().all()],
                   *[value for value, in db.session.query(m.ExamSessionYear.year).all()]},reverse=True)
-    return dict(year=year,years=years,groups=[group_data(group) for group in groups],can_edit=can_access(True),
+    settings=db.session.get(m.CertificateIssuanceSettings,year);scheduled=payment_date(year,settings);recess=recess_settings(year,settings)
+    return dict(year=year,years=years,groups=[group_data(group,scheduled,recess) for group in groups],can_edit=can_access(True),
+                payment_settings=dict(year=year,payment_date=scheduled.isoformat() if scheduled else '',recess_enabled=recess[0],recess_return_date=recess[1].isoformat() if recess[1] else '',revision=settings.revision if settings else 0),
                 digital_choices=DIGITAL,paper_choices=PAPER,fees_choices=FEES,delivery=DELIVERY)
 
 
@@ -206,6 +335,60 @@ def index():
 def listing():return jsonify(ok=True,state=state(year_value(request.args.get('year',current_year()))))
 
 
+@bp.get('/groups/<int:ident>/initial-message')
+def initial_message_view(ident):
+    group=db.get_or_404(m.CertificateInstitutionGroup,ident)
+    text=initial_message(message_config(group),payment_date(group.year))
+    if text is None:raise ValueError(f'Set the Registration fees payment date for {group.year} before copying this message.')
+    return jsonify(ok=True,message=text,group=group_data(group))
+
+
+@bp.get('/groups/<int:ident>/notification')
+def notification_view(ident):
+    group=db.get_or_404(m.CertificateInstitutionGroup,ident)
+    text=notification_text(group)
+    if text is None:raise ValueError('The institution notification is not available for the current certificate statuses or annual recess settings.')
+    return jsonify(ok=True,message=text,group=group_data(group))
+
+
+@bp.post('/settings/<int:year>')
+def update_settings(year):
+    year=year_value(year)
+    settings=m.CertificateIssuanceSettings.query.filter_by(year=year).with_for_update().populate_existing().first()
+    if str(request.form.get('revision'))!=str(settings.revision if settings else 0):raise ValueError('The annual message settings changed in another window. Refresh before saving.')
+    raw=request.form.get('payment_date','').strip()
+    try:scheduled=date.fromisoformat(raw) if raw else None
+    except ValueError:raise ValueError('Choose a valid Registration fees payment date.')
+    previous=payment_date(year,settings);old_recess=recess_settings(year,settings)
+    enabled=old_recess[0]
+    if 'recess_enabled' in request.form:
+        if request.form['recess_enabled'] not in {'0','1'}:raise ValueError('Choose whether to include the recess notice.')
+        enabled=request.form['recess_enabled']=='1'
+    raw_return=request.form.get('recess_return_date',old_recess[1].isoformat() if old_recess[1] else '').strip()
+    try:return_date=date.fromisoformat(raw_return) if raw_return else None
+    except ValueError:raise ValueError('Choose a valid recess return date.')
+    if enabled and return_date is None:raise ValueError('Choose the return date when the recess notice is enabled.')
+    new_recess=(enabled,return_date)
+    groups=m.CertificateInstitutionGroup.query.filter_by(year=year).with_for_update().all()
+    affected=[group for group in groups if previous!=scheduled and group.fees_payment or notification_text(group,old_recess)!=notification_text(group,new_recess)]
+    reset_initial=[group for group in affected if previous!=scheduled and group.fees_payment and group.initial_message_sent_at]
+    reset_notifications=[group for group in affected if group.notification_sent_at and (group in reset_initial and shipping_applicable(group) or notification_text(group,old_recess)!=notification_text(group,new_recess))]
+    if (reset_initial or reset_notifications) and request.form.get('confirmed')!='1':
+        raise ConfirmationRequired(f'Annual message changes clear {len(reset_initial)} initial message Sent confirmation(s) and their delivery/Registration fees controls, and {len(reset_notifications)} institution notification Sent confirmation(s). PDFs, history and Paper certificates progress will be preserved. Notified digital certificates return to Released. Continue?')
+    if settings is None:
+        settings=m.CertificateIssuanceSettings(year=year);db.session.add(settings)
+    else:settings.revision+=1
+    settings.registration_payment_date=scheduled;settings.recess_enabled=enabled;settings.recess_return_date=return_date
+    settings.updated_by=actor();settings.updated_at=datetime.now(timezone.utc)
+    detail=f'Annual message settings updated. Payment date: {previous} → {scheduled}. Recess: {old_recess} → {new_recess}.'
+    for group in affected:
+        if group in reset_initial:reset_initial_message(group,detail)
+        if group in reset_notifications:clear_notification(group,detail)
+        log(group,'Annual message settings updated',detail);touch(group)
+    db.session.commit()
+    return jsonify(ok=True,reset_count=len(reset_initial)+len(reset_notifications),state=state(year))
+
+
 @bp.post('/groups')
 def create():
     data=configuration(json.loads(request.form.get('data','{}')))
@@ -222,6 +405,7 @@ def update(ident):
     old={name:getattr(group,name) for name in CONFIG_FIELDS};old['names']=[item.name for item in group.institutions]
     if not group.digital_decided:old['digital']=None
     changed={key for key in data if data[key]!=old[key]}
+    message_changed=bool(changed & {'names','year'}) or initial_message(old,payment_date(old['year']))!=initial_message(data,payment_date(data['year']))
     clear_label=bool(group.label_file_id and changed & {'names','year','delivery','shipping_payment','paper'})
     resets=[]
     if 'digital' in changed and group.digital_decided and group.digital and group.digital_status!='Pending':resets.append('Digital certificates')
@@ -229,6 +413,9 @@ def update(ident):
     if changed & {'delivery','shipping_payment','paper'}:resets.append('Delivery controls')
     if 'fees_payment' in changed:resets.append('Registration fees payment')
     if clear_label:resets.append('Shipping label (the existing PDF will be moved to the Drive trash)')
+    if group.initial_message_sent_at and message_changed:resets.append('Initial message Sent confirmation and its delivery/Registration fees controls')
+    notification_reset=bool(group.notification_sent_at and (changed & {'names','year','paper','digital','delivery'} or group.initial_message_sent_at and message_changed or clear_label))
+    if notification_reset:resets.append('Institution notification Sent confirmation (notified digital certificates return to Released)')
     if resets and request.form.get('confirmed')!='1':
         return jsonify(ok=False,requires_confirmation=True,error='Updating this configuration resets: '+', '.join(resets)+'. History will be preserved.'),409
     trashed=None
@@ -249,6 +436,8 @@ def update(ident):
         if 'delivery' in changed:
             group.ceremony_dates='[]';group.international_mode=group.recipient_id=group.recipient_phone=group.branch_name=group.full_address=''
         if 'fees_payment' in changed:group.fees_status='Pending'
+        if message_changed:reset_initial_message(group,'The group configuration changed the initial message.')
+        if notification_reset:clear_notification(group,'The institution group configuration changed.')
         touch(group);log(group,'Configuration updated',json.dumps(dict(before=old,after=data,resets=resets),ensure_ascii=False));db.session.commit()
     except Exception:
         db.session.rollback()
@@ -268,14 +457,37 @@ def restore(file_id):
 def control(ident):
     group=locked_group(ident);action=request.form.get('action')
     if group.archived and action!='archive':raise ValueError('Restore the group before updating its controls.')
-    if action in {'digital_status','paper_status','shipping_status','fees_status'}:
+    previous_notification=notification_text(group)
+    if action=='notification_sent':
+        value=request.form.get('value')
+        if value not in {'0','1'}:raise ValueError('Choose Sent or not sent.')
+        mark_notification(group,value=='1')
+    elif action=='initial_message_sent':
+        value=request.form.get('value')
+        if value not in {'0','1'}:raise ValueError('Choose Sent or not sent.')
+        if value=='1' and group.initial_message_sent_at:return jsonify(ok=True,group=group_data(group))
+        text=initial_message(message_config(group),payment_date(group.year))
+        if value=='1' and text is None:raise ValueError(f'Set the Registration fees payment date for {group.year} before marking the message Sent.')
+        if advanced_message_controls(group) and request.form.get('confirmed')!='1':
+            return jsonify(ok=False,requires_confirmation=True,error=('Unchecking Sent resets delivery and Registration fees controls to Pending, even if a label was issued, certificates were dispatched or payment was scheduled. The PDF and history will be preserved.' if value=='0' else 'Marking Sent restarts the delivery and Registration fees request steps. The PDF and history will be preserved.')),409
+        group.initial_message_sent_at=datetime.now(timezone.utc) if value=='1' else None
+        group.initial_message_sent_by=actor() if value=='1' else None
+        sync_message_controls(group,value=='1','Initial message marked sent.' if value=='1' else 'Sent confirmation cleared manually.')
+        log(group,'Initial message marked sent' if value=='1' else 'Initial message marked not sent',text if value=='1' else 'Sent confirmation cleared manually.')
+    elif action in {'digital_status','paper_status','shipping_status','fees_status'}:
         value=request.form.get('value')
         allowed={'digital_status':DIGITAL if group.digital and group.digital_decided else [],'paper_status':PAPER if group.paper else [],
                  'shipping_status':shipping_choices(group),'fees_status':FEES if group.fees_payment else []}[action]
         if value not in allowed:raise ValueError('This status does not apply to the group configuration.')
-        if action=='shipping_status' and group.delivery=='domestic' and value in {label_status(group),'Dispatched'} and not group.label_file_id:
+        if action=='shipping_status' and value not in shipping_allowed(group):
+            raise ValueError('Mark Sent to request shipping details, then complete each previous delivery step. Return to Pending by unchecking Sent.')
+        if action=='fees_status' and value not in fees_allowed(group):
+            raise ValueError('Mark Sent to request beneficiary details before scheduling payment. Return to Pending by unchecking Sent.')
+        if action=='shipping_status' and shipping_applicable(group) and value in {label_status(group),'Dispatched'} and not group.label_file_id:
             raise ValueError('Upload the PDF label before completing this step.')
-        previous=getattr(group,action);setattr(group,action,value)
+        previous=getattr(group,action)
+        if action=='digital_status' and value=='Institution(s) notified':mark_notification(group,True)
+        else:setattr(group,action,value)
         log(group,action.replace('_',' ').capitalize(),f'{previous} → {value}')
     elif action=='ceremony':
         if group.delivery!='ceremony':raise ValueError('This group does not use ceremony delivery.')
@@ -306,6 +518,8 @@ def control(ident):
     elif action=='archive':
         group.archived=request.form.get('value')=='1';log(group,'Group archived' if group.archived else 'Group restored')
     else:raise ValueError('Unknown certificate control.')
+    if action not in {'notification_sent','archive'}:
+        reconcile_notification(group,previous_notification,force=action=='digital_status' and request.form.get('value')!='Institution(s) notified')
     touch(group);db.session.commit()
     return jsonify(ok=True,group=group_data(group))
 
@@ -329,11 +543,12 @@ def label_preview(ident):
 @bp.post('/groups/<int:ident>/label')
 def label(ident):
     group=locked_group(ident)
-    if group.archived or group.delivery!='domestic':raise ValueError('Labels can only be managed for active domestic shipping groups.')
+    if group.archived or not shipping_applicable(group):raise ValueError('Labels can only be managed for active paper-certificate shipping groups.')
     action=request.form.get('action');old=group.label_document;trashed=None
     if action not in {'upload','delete'}:raise ValueError('Choose upload or delete.')
     try:
         if action=='upload':
+            if not label_upload_allowed(group):raise ValueError('Mark Sent and complete the address request step before uploading the PDF label.')
             files=[file for file in request.files.getlist('document') if file.filename]
             if len(files)!=1:raise ValueError('Select exactly one PDF shipping label.')
             file=files[0];file.stream.seek(0,2);size=file.stream.tell();file.stream.seek(0)
@@ -350,7 +565,7 @@ def label(ident):
             if not old:raise ValueError('No shipping label is attached.')
             set_document_trashed(old.file_id,True);trashed=old.file_id
             group.label_document=None
-            if group.shipping_status!='Dispatched':group.shipping_status='Pending'
+            if group.shipping_status!='Dispatched':group.shipping_status=request_status(group) if group.initial_message_sent_at else 'Pending'
             log(group,'Shipping label removed',old.filename+' · moved to Drive trash')
         if old:db.session.delete(old)
         touch(group);db.session.commit()

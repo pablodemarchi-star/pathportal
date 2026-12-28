@@ -349,6 +349,10 @@ def create_app():
 
     with app.app_context():
         db.create_all()
+        from app.schema_migrations import migrate_certificate_initial_message
+        migrate_certificate_initial_message()
+        from app.schema_migrations import migrate_certificate_notification
+        migrate_certificate_notification()
         from app.schema_migrations import migrate_certificate_digital_choice
         migrate_certificate_digital_choice()
         from app.schema_migrations import migrate_certificate_dispatch

@@ -6,6 +6,35 @@ from sqlalchemy.schema import CreateTable, CreateIndex
 from app import db
 
 
+def migrate_certificate_initial_message():
+    from sqlalchemy import inspect
+    inspector=inspect(db.session.connection())
+    if not inspector.has_table('certificate_institution_group'):return
+    columns={column['name'] for column in inspector.get_columns('certificate_institution_group')}
+    for name,definition in {'initial_message_sent_at':'TIMESTAMP','initial_message_sent_by':'VARCHAR(250)'}.items():
+        if name not in columns:
+            db.session.execute(text(f'ALTER TABLE certificate_institution_group ADD COLUMN {name} {definition}'))
+    db.session.commit()
+
+
+def migrate_certificate_notification():
+    """Add notification metadata and annual recess settings without inferring Sent."""
+    from sqlalchemy import inspect
+    inspector=inspect(db.session.connection())
+    additions={
+        'certificate_institution_group':{'notification_sent_at':'TIMESTAMP','notification_sent_by':'VARCHAR(250)'},
+        'certificate_issuance_settings':{'recess_enabled':'BOOLEAN NOT NULL DEFAULT FALSE','recess_return_date':'DATE'},
+    }
+    for table,fields in additions.items():
+        if not inspector.has_table(table):continue
+        columns={column['name'] for column in inspector.get_columns(table)}
+        for name,definition in fields.items():
+            if name not in columns:db.session.execute(text(f'ALTER TABLE {table} ADD COLUMN {name} {definition}'))
+        if table=='certificate_issuance_settings' and 'recess_enabled' not in columns:
+            db.session.execute(text("UPDATE certificate_issuance_settings SET recess_enabled=TRUE, recess_return_date='2027-01-18' WHERE year=2026"))
+    db.session.commit()
+
+
 def migrate_certificate_dispatch():
     """Move recorded dispatches without touching labels or other progress."""
     from app import models as m

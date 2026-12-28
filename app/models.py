@@ -3760,6 +3760,10 @@ class CertificateInstitutionGroup(db.Model):
     paper_status = db.Column(db.String(50), nullable=False, default='Pending')
     shipping_status = db.Column(db.String(60), nullable=False, default='Pending')
     fees_status = db.Column(db.String(50), nullable=False, default='Pending')
+    initial_message_sent_at = db.Column(db.DateTime(timezone=True))
+    initial_message_sent_by = db.Column(db.String(250))
+    notification_sent_at = db.Column(db.DateTime(timezone=True))
+    notification_sent_by = db.Column(db.String(250))
     ceremony_dates = db.Column(db.Text, nullable=False, default='[]')
     international_mode = db.Column(db.String(20), nullable=False, default='')
     recipient_id = db.Column(db.String(150), nullable=False, default='')
@@ -3801,3 +3805,14 @@ class CertificateImportBatch(db.Model):
     rows_json = db.Column(db.Text, nullable=False)
     created_at = db.Column(db.DateTime(timezone=True), nullable=False, default=lambda: datetime.now(timezone.utc))
     imported_at = db.Column(db.DateTime(timezone=True))
+
+
+class CertificateIssuanceSettings(db.Model):
+    year = db.Column(db.Integer, primary_key=True)
+    registration_payment_date = db.Column(db.Date)
+    recess_enabled = db.Column(db.Boolean, nullable=False, default=False, server_default=db.false())
+    recess_return_date = db.Column(db.Date)
+    revision = db.Column(db.Integer, nullable=False, default=1)
+    updated_by = db.Column(db.String(250))
+    updated_at = db.Column(db.DateTime(timezone=True), nullable=False, default=lambda: datetime.now(timezone.utc))
+    __mapper_args__ = {'version_id_col': revision}

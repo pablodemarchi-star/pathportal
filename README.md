@@ -849,7 +849,7 @@ times. International delivery requires ID/phone and either a home address or bra
 name after the delivery option is chosen. Paper certificates tracks Pending,
 Verified and Issued; Dispatched is tracked under Delivery & label.
 
-Domestic label completion requires a single PDF (up to 20 MB) saved to the fixed
+Domestic and international label completion requires a single PDF (up to 20 MB) saved to the fixed
 existing return-label Drive folder 1bzB2g3XWlISXh606AzCQtvKdJPpDvtJD. The filename is
 all institution names joined by ` + `, followed by ` - Certificate delivery YEAR.pdf`.
 Viewing is permission checked. Replacement uploads first, then moves the old PDF
@@ -880,10 +880,74 @@ tracking. The template permits blank Digital certificates cells and includes an
 example of an undecided group with Does not apply delivery.
 
 Delivery & label places Dispatched after Label issued (or Payment received and
-label issued for paid domestic shipping). Label uploads complete label issuance,
-never dispatch. International shipping and ceremonies with paper certificates
-retain a Pending/Dispatched control in Delivery & label. Dispatch filters and
+label issued for paid shipping). Label uploads complete label issuance,
+never dispatch. Ceremonies with paper certificates retain a Pending/Dispatched control in Delivery
+& label. Domestic and international shipping use the same request/label/dispatch
+sequence. Dispatch filters and
 counters use that column. Existing Paper Dispatched records migrate to Paper
 Issued + Delivery Dispatched with an audit event, without touching the PDF.
 Replacing or deleting a label preserves an already recorded dispatch; a missing
 PDF remains visible separately. Label issued uses the existing light-blue style.
+
+### Certificate initial WhatsApp message
+
+Institution cards provide Copy initial message and a separate manual Sent checkbox.
+The Spanish message names every institution and includes domestic address data,
+international DAC alternatives (ID and phone for both), the appropriate shipping
+payment link, and the Registration fees section only when applicable. Fee details
+remain a manual attachment; the message does not create a payment or send WhatsApp
+messages. Groups without applicable sections use a greeting and closing without
+announcing an empty information section.
+
+Registration fees payment date is configured per exam year in Certificate issuance.
+2026 starts with 15 February 2027; other years require their own date before fee
+messages can be copied or marked Sent. The date is rendered with Spanish weekday
+and month names. Clearing an agreed date blocks fee messages until a date is set.
+
+Copying fetches current text without marking Sent. Sent records user, timestamp
+and a text snapshot in group history. Status controls and digital-certificate
+choices do not change Sent. Configuration edits that change message content or
+move its exam year confirm before clearing Sent. Annual payment-date edits confirm
+before resetting affected Sent groups and their dependent delivery/fee controls
+to Pending, preserving PDFs, Paper/Digital progress and history, and bump group
+revisions so stale messages cannot be marked Sent. New nullable Sent columns are
+added before existing group migrations; annual dates use the new
+certificate_issuance_settings table, preserving existing progress.
+
+Marking Sent automatically sets domestic/international paper shipping to Address
+request sent (or Payment and address request sent when shipping is charged), and
+applicable Registration fees to Beneficiary details request sent. Request statuses
+are locked until Sent; label issuance requires the request step and a saved PDF;
+Dispatched requires label issuance. Payment scheduled requires the beneficiary
+request step. Disabled options in the interface are also validated by the API.
+Payment information sent is removed. Corrections to earlier non-Pending steps are
+allowed; return to Pending by unchecking Sent. Clearing Sent resets both applicable
+controls; advanced progress requires confirmation, retaining PDFs and audit history.
+Re-marking an already Sent message preserves advanced statuses and its timestamp.
+
+### Certificate institution notifications
+
+Notify institution appears below Copy initial message with an independent Sent
+checkbox. Its WhatsApp message is paper-only, digital-only or combined. The digital
+choice must be decided. Digital messages require Released (or Institution(s)
+notified); paper delivery messages require Delivery & label Dispatched. A group
+with both formats waits for both milestones. Paper ceremonies and Does not apply
+are excluded from delivery announcements, while their released digital certificates
+can still be notified. Domestic messages use Correo Argentino tracking and
+international messages use DAC. The tracking number is left blank for manual entry.
+
+Copying always fetches current server-generated text and never marks Sent. Marking
+notification Sent records user, timestamp and the exact text in history, and moves
+applicable digital certificates to Institution(s) notified. Clearing this Sent
+returns them to Released. Direct selection of Institution(s) notified uses the same
+eligibility checks and Sent record. Regressing a notified prerequisite or changing
+notification-relevant group details requires confirmation before clearing Sent;
+PDFs and history are preserved. The button disappears when prerequisites are lost.
+
+Message settings includes an annual optional summer recess notice and return date.
+2026 defaults to 18 January 2027; other years default to no recess notice. The
+Spanish return date includes weekday and year. Disabling the notice also removes
+the summer greeting. Changing the text of sent notifications confirms their reset
+and invalidates old group revisions. Existing annual payment settings and progress
+are preserved by additive notification/recess column migrations; no notifications
+are inferred as sent during migration.

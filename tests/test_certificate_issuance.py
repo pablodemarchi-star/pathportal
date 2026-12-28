@@ -33,6 +33,10 @@ class CertificateIssuanceTest(fixtures.GoogleDriveTest):
     def control(self,group,action,**extra):
         return self.client.post(f'{self.base}/groups/{group["id"]}/control',data=dict(csrf_token='test',revision=group['revision'],action=action,**extra))
 
+    def sent(self,group):
+        response=self.control(group,'initial_message_sent',value='1')
+        self.assertEqual(response.status_code,200,response.get_data(as_text=True));return response.json['group']
+
     def upload(self,group,content=b'%PDF-test label',**extra):
         return self.client.post(f'{self.base}/groups/{group["id"]}/label',data=dict(csrf_token='test',revision=group['revision'],action='upload',document=(io.BytesIO(content),'label.pdf'),**extra),content_type='multipart/form-data')
 
@@ -65,9 +69,87 @@ class CertificateIssuanceTest(fixtures.GoogleDriveTest):
         self.assertEqual(events[0]['action'],'Group archived')
         self.assertEqual(self.client.post(self.base+'/groups',data=dict(csrf_token='bad',data=json.dumps(self.data()))).status_code,400)
 
+    def test_copy_message_does_not_mark_sent_and_manual_sent_records_a_snapshot(self):
+        group=self.create();events=m.CertificateGroupEvent.query.count()
+        response=self.client.get(f'{self.base}/groups/{group["id"]}/initial-message')
+        self.assertEqual(response.status_code,200);self.assertEqual(response.headers['Cache-Control'],'private, no-store')
+        self.assertIn('Northfield School y Willow Institute',response.json['message'])
+        self.assertIn('*lunes 15 de febrero de 2027*',response.json['message'])
+        self.assertFalse(response.json['group']['initial_message']['sent'])
+        self.assertEqual(response.json['group']['revision'],group['revision'])
+        self.assertEqual(m.CertificateGroupEvent.query.count(),events)
+        marked=self.control(group,'initial_message_sent',value='1')
+        self.assertEqual(marked.status_code,200);group=marked.json['group']
+        self.assertTrue(group['initial_message']['sent']);self.assertEqual(group['initial_message']['sent_by'],'admin')
+        self.assertIsNotNone(group['initial_message']['sent_at'])
+        for field in ('paper_status','digital_status'):self.assertEqual(group[field],'Pending')
+        self.assertEqual(group['shipping_status'],'Payment and address request sent')
+        self.assertEqual(group['fees_status'],'Beneficiary details request sent')
+        event=m.CertificateGroupEvent.query.filter_by(action='Initial message marked sent').one()
+        self.assertEqual(event.detail,response.json['message'])
+        self.assertTrue(self.client.get(f'{self.base}/groups/{group["id"]}/initial-message').json['group']['initial_message']['sent'])
+        unmarked=self.control(group,'initial_message_sent',value='0')
+        self.assertFalse(unmarked.json['group']['initial_message']['sent'])
+
+    def test_sent_is_preserved_for_tracking_or_digital_changes_but_relevant_edits_confirm_reset(self):
+        group=self.control(self.create(),'initial_message_sent',value='1').json['group']
+        group=self.control(group,'paper_status',value='Verified').json['group']
+        self.assertTrue(group['initial_message']['sent'])
+        path=f'{self.base}/groups/{group["id"]}'
+        response=self.client.post(path,data=dict(csrf_token='test',revision=group['revision'],data=json.dumps(self.data(digital=None))))
+        self.assertEqual(response.status_code,200);group=response.json['group'];self.assertTrue(group['initial_message']['sent'])
+        fields=dict(csrf_token='test',revision=group['revision'],data=json.dumps(self.data(digital=None,names=['New name'])))
+        response=self.client.post(path,data=fields)
+        self.assertEqual(response.status_code,409);self.assertTrue(response.json['requires_confirmation'])
+        self.assertTrue(db.session.get(m.CertificateInstitutionGroup,group['id']).initial_message_sent_at)
+        response=self.client.post(path,data={**fields,'confirmed':'1'})
+        self.assertEqual(response.status_code,200);self.assertFalse(response.json['group']['initial_message']['sent'])
+        self.assertEqual(response.json['group']['paper_status'],'Verified')
+        self.assertTrue(m.CertificateGroupEvent.query.filter_by(action='Initial message Sent confirmation reset').count())
+
+    def test_annual_date_change_confirms_reset_only_affected_groups_and_preserves_controls(self):
+        group=self.control(self.create(),'initial_message_sent',value='1').json['group']
+        group=self.control(group,'fees_status',value='Payment scheduled').json['group']
+        other=self.create(names=['No fees school'],fees_payment=False)
+        other=self.control(other,'initial_message_sent',value='1').json['group']
+        fields=dict(csrf_token='test',revision='0',payment_date='2027-03-01')
+        response=self.client.post(self.base+'/settings/2026',data=fields)
+        self.assertEqual(response.status_code,409);self.assertTrue(response.json['requires_confirmation'])
+        response=self.client.post(self.base+'/settings/2026',data={**fields,'confirmed':'1'})
+        self.assertEqual(response.status_code,200);self.assertEqual(response.json['reset_count'],1)
+        groups={item['id']:item for item in response.json['state']['groups']}
+        self.assertFalse(groups[group['id']]['initial_message']['sent']);self.assertTrue(groups[other['id']]['initial_message']['sent'])
+        self.assertEqual(groups[group['id']]['fees_status'],'Pending')
+        self.assertEqual(groups[group['id']]['shipping_status'],'Pending')
+        self.assertIn('*lunes 1 de marzo de 2027*',self.client.get(f'{self.base}/groups/{group["id"]}/initial-message').json['message'])
+        self.assertEqual(self.control(group,'initial_message_sent',value='1').status_code,400,'Old copied-message revisions cannot be marked Sent after a date change')
+        self.assertEqual(self.client.post(self.base+'/settings/2026',data={**fields,'confirmed':'1'}).status_code,400)
+
+    def test_future_year_requires_its_own_date_and_no_sections_can_still_be_copied(self):
+        group=self.create(year=2027)
+        self.assertFalse(group['initial_message']['available'])
+        self.assertEqual(self.client.get(f'{self.base}/groups/{group["id"]}/initial-message').status_code,400)
+        self.assertEqual(self.control(group,'initial_message_sent',value='1').status_code,400)
+        response=self.client.post(self.base+'/settings/2027',data=dict(csrf_token='test',revision='0',payment_date='2028-02-15'))
+        self.assertEqual(response.status_code,200)
+        self.assertIn('2028',self.client.get(f'{self.base}/groups/{group["id"]}/initial-message').json['message'])
+        simple=self.create(names=['Simple group'],year=2028,paper=False,digital=None,delivery='none',fees_payment=False)
+        self.assertTrue(simple['initial_message']['available'])
+        self.assertEqual(self.client.get(f'{self.base}/groups/{simple["id"]}/initial-message').status_code,200)
+
+    def test_initial_message_columns_are_added_without_inventing_old_sent_records(self):
+        from app.schema_migrations import migrate_certificate_initial_message
+        group=self.create()
+        db.session.execute(text('ALTER TABLE certificate_institution_group DROP COLUMN initial_message_sent_at'))
+        db.session.execute(text('ALTER TABLE certificate_institution_group DROP COLUMN initial_message_sent_by'));db.session.commit()
+        migrate_certificate_initial_message();db.session.expire_all()
+        saved=db.session.get(m.CertificateInstitutionGroup,group['id'])
+        self.assertIsNone(saved.initial_message_sent_at);self.assertIsNone(saved.initial_message_sent_by)
+        self.assertEqual(saved.paper_status,'Pending');self.assertEqual(saved.fees_status,'Pending')
+
     def test_statuses_are_configuration_specific_and_revision_checked(self):
         group=self.create(paper=False,shipping_payment=False,fees_payment=False)
-        self.assertEqual(group['shipping_choices'],['Pending','Address request sent','Label issued'])
+        self.assertEqual(group['shipping_choices'],[])
         for action,value in [('paper_status','Issued'),('fees_status','Payment scheduled'),('shipping_status','Payment and address request sent'),('shipping_status','Label issued')]:
             self.assertEqual(self.control(group,action,value=value).status_code,400)
         response=self.control(group,'digital_status',value='Released');self.assertEqual(response.status_code,200)
@@ -81,6 +163,7 @@ class CertificateIssuanceTest(fixtures.GoogleDriveTest):
         self.assertNotIn('Dispatched',self.client.get(self.base+'/data?year=2026').json['state']['paper_choices'])
         self.assertEqual(self.control(group,'paper_status',value='Dispatched').status_code,400)
         self.assertEqual(self.control(group,'shipping_status',value='Dispatched').status_code,400)
+        group=self.sent(group)
         response=self.upload(group);self.assertEqual(response.status_code,200);group=response.json['group']
         self.assertEqual(group['shipping_status'],'Label issued')
         response=self.control(group,'shipping_status',value='Dispatched');self.assertEqual(response.status_code,200);group=response.json['group']
@@ -95,11 +178,176 @@ class CertificateIssuanceTest(fixtures.GoogleDriveTest):
     def test_paid_shipping_places_dispatch_after_the_payment_and_label_step(self):
         group=self.create()
         self.assertEqual(group['shipping_choices'],['Pending','Payment and address request sent','Payment received and label issued','Dispatched'])
-        self.assertEqual(self.upload(group).json['group']['shipping_status'],'Payment received and label issued')
+        self.assertEqual(self.upload(self.sent(group)).json['group']['shipping_status'],'Payment received and label issued')
+
+    def test_sent_enforces_sequential_shipping_and_fees_for_both_delivery_types(self):
+        for delivery in ('domestic','international'):
+            for paid in (False,True):
+                with self.subTest(delivery=delivery,paid=paid):
+                    group=self.create(names=[f'{delivery} {paid}'],delivery=delivery,shipping_payment=paid)
+                    request_status='Payment and address request sent' if paid else 'Address request sent'
+                    label='Payment received and label issued' if paid else 'Label issued'
+                    self.assertEqual(group['shipping_allowed'],['Pending']);self.assertFalse(group['label_upload_allowed'])
+                    for action,value in [('shipping_status',request_status),('shipping_status',label),('shipping_status','Dispatched'),('fees_status','Beneficiary details request sent'),('fees_status','Payment scheduled'),('fees_status','Payment information sent')]:
+                        self.assertEqual(self.control(group,action,value=value).status_code,400)
+                    before=len(self.metadata);self.assertEqual(self.upload(group).status_code,400);self.assertEqual(len(self.metadata),before)
+                    group=self.sent(group)
+                    self.assertEqual(group['shipping_status'],request_status);self.assertEqual(group['fees_status'],'Beneficiary details request sent')
+                    self.assertNotIn('Dispatched',group['shipping_allowed']);self.assertTrue(group['label_upload_allowed'])
+                    self.assertEqual(self.control(group,'shipping_status',value='Dispatched').status_code,400)
+                    self.assertEqual(self.control(group,'shipping_status',value=label).status_code,400,'A saved PDF is mandatory')
+                    self.assertEqual(self.control(group,'shipping_status',value='Pending').status_code,400)
+                    self.assertEqual(self.control(group,'fees_status',value='Pending').status_code,400)
+                    group=self.upload(group).json['group'];self.assertEqual(group['shipping_status'],label)
+                    group=self.control(group,'shipping_status',value='Dispatched').json['group']
+                    group=self.control(group,'fees_status',value='Payment scheduled').json['group']
+                    timestamp=group['initial_message']['sent_at'];group=self.sent(group)
+                    self.assertEqual(group['shipping_status'],'Dispatched');self.assertEqual(group['initial_message']['sent_at'],timestamp)
+                    document=group['label'];revision=group['revision']
+                    response=self.control(group,'initial_message_sent',value='0')
+                    self.assertEqual(response.status_code,409);self.assertTrue(response.json['requires_confirmation'])
+                    stored=db.session.get(m.CertificateInstitutionGroup,group['id']);self.assertEqual(stored.revision,revision);self.assertEqual(stored.shipping_status,'Dispatched')
+                    group=self.control(group,'initial_message_sent',value='0',confirmed='1').json['group']
+                    self.assertFalse(group['initial_message']['sent']);self.assertEqual(group['shipping_status'],'Pending');self.assertEqual(group['fees_status'],'Pending')
+                    self.assertEqual(group['label'],document);self.trash_mock.assert_not_called()
+                    self.assertEqual(group['paper_status'],'Pending');self.assertEqual(group['digital_status'],'Pending')
+                    self.assertEqual(self.control(group,'shipping_status',value=label).status_code,400,'Retained PDF does not bypass Sent')
+                    group=self.sent(group);group=self.control(group,'shipping_status',value=label).json['group']
+                    self.assertEqual(group['shipping_status'],label)
+                    group=self.control(group,'shipping_status',value=request_status).json['group']
+                    self.assertNotIn('Dispatched',group['shipping_allowed'],'Returning to request blocks skipping the label step')
+                    group=self.control(group,'fees_status',value='Payment scheduled').json['group']
+                    group=self.control(group,'fees_status',value='Beneficiary details request sent').json['group']
+                    group=self.control(group,'initial_message_sent',value='0').json['group']
+                    self.assertEqual(group['fees_status'],'Pending');self.assertEqual(group['shipping_status'],'Pending')
+
+    def ready_notification(self,**values):
+        group=self.create(**values)
+        group=self.sent(group)
+        if group['paper'] and group['delivery'] in {'domestic','international'}:
+            group=self.upload(group).json['group']
+            group=self.control(group,'shipping_status',value='Dispatched').json['group']
+        if group['digital']:
+            group=self.control(group,'digital_status',value='Released').json['group']
+        return group
+
+    def test_notification_copy_is_read_only_and_sent_has_its_own_snapshot(self):
+        group=self.ready_notification()
+        self.assertEqual(group['notification']['kind'],'combined');self.assertTrue(group['notification']['visible'])
+        before=m.CertificateGroupEvent.query.count()
+        response=self.client.get(f'{self.base}/groups/{group["id"]}/notification')
+        self.assertEqual(response.status_code,200);self.assertIn('Correo Argentino',response.json['message'])
+        self.assertFalse(response.json['group']['notification']['sent']);self.assertEqual(response.json['group']['revision'],group['revision'])
+        self.assertEqual(m.CertificateGroupEvent.query.count(),before)
+        initial=group['initial_message'];document=group['label']
+        group=self.control(group,'notification_sent',value='1').json['group']
+        self.assertTrue(group['notification']['sent']);self.assertEqual(group['digital_status'],'Institution(s) notified')
+        self.assertEqual(group['notification']['sent_by'],'admin');self.assertTrue(group['notification']['sent_at'])
+        self.assertEqual(group['initial_message'],initial);self.assertEqual(group['label'],document)
+        event=m.CertificateGroupEvent.query.filter_by(action='Institution notification marked sent').one();self.assertEqual(event.detail,response.json['message'])
+        timestamp=group['notification']['sent_at']
+        group=self.control(group,'notification_sent',value='1').json['group'];self.assertEqual(group['notification']['sent_at'],timestamp)
+        group=self.control(group,'notification_sent',value='0').json['group']
+        self.assertEqual(group['digital_status'],'Released');self.assertFalse(group['notification']['sent']);self.assertTrue(group['notification']['visible'])
+
+    def test_notification_eligibility_dac_ceremony_none_and_undecided(self):
+        for values,kind in [
+            (dict(names=['International paper'],digital=False,delivery='international'),'paper'),
+            (dict(names=['Digital only'],paper=False,delivery='none'),'digital'),
+            (dict(names=['Ceremony digital'],delivery='ceremony'),'digital'),
+            (dict(names=['No delivery digital'],delivery='none'),'digital'),
+        ]:
+            group=self.ready_notification(**values);self.assertEqual(group['notification']['kind'],kind)
+            response=self.client.get(f'{self.base}/groups/{group["id"]}/notification');self.assertEqual(response.status_code,200)
+            if kind=='paper':self.assertIn('https://www.dac.com.uy/envios/rastrear',response.json['message']);self.assertNotIn('Correo Argentino',response.json['message'])
+            group=self.control(group,'notification_sent',value='1').json['group'];self.assertTrue(group['notification']['sent'])
+            if kind=='paper':self.assertEqual(group['digital_status'],'Pending')
+        for index,values in enumerate([dict(digital=None),dict(delivery='ceremony',digital=False),dict(delivery='none',digital=False),dict(paper=False,digital=False),dict()]):
+            group=self.create(names=[f'Blocked {index}'],**values)
+            self.assertFalse(group['notification']['visible']);self.assertEqual(self.client.get(f'{self.base}/groups/{group["id"]}/notification').status_code,400)
+            self.assertEqual(self.control(group,'notification_sent',value='1').status_code,400)
+        both=self.create(names=['Must wait for both']);both=self.control(both,'digital_status',value='Released').json['group']
+        self.assertFalse(both['notification']['visible']);self.assertEqual(self.control(both,'digital_status',value='Institution(s) notified').status_code,400)
+
+    def test_rollback_hides_notification_and_confirms_before_clearing_sent(self):
+        group=self.ready_notification();group=self.control(group,'notification_sent',value='1').json['group'];document=group['label']
+        response=self.control(group,'shipping_status',value=group['label_status'])
+        self.assertEqual(response.status_code,409);self.assertTrue(response.json['requires_confirmation'])
+        stored=db.session.get(m.CertificateInstitutionGroup,group['id']);self.assertEqual(stored.shipping_status,'Dispatched');self.assertTrue(stored.notification_sent_at)
+        group=self.control(group,'shipping_status',value=group['label_status'],confirmed='1').json['group']
+        self.assertFalse(group['notification']['visible']);self.assertFalse(group['notification']['sent']);self.assertEqual(group['digital_status'],'Released');self.assertEqual(group['label'],document)
+        group=self.control(group,'shipping_status',value='Dispatched').json['group'];group=self.control(group,'notification_sent',value='1').json['group']
+        self.assertEqual(self.control(group,'digital_status',value='Pending').status_code,409)
+        group=self.control(group,'digital_status',value='Pending',confirmed='1').json['group'];self.assertFalse(group['notification']['sent']);self.assertFalse(group['notification']['visible']);self.assertEqual(group['digital_status'],'Pending')
+        self.trash_mock.assert_not_called()
+
+    def test_unchecking_initial_sent_cascades_notification_reset_and_preserves_pdf(self):
+        group=self.ready_notification();group=self.control(group,'notification_sent',value='1').json['group'];document=group['label']
+        response=self.control(group,'initial_message_sent',value='0');self.assertEqual(response.status_code,409)
+        group=self.control(group,'initial_message_sent',value='0',confirmed='1').json['group']
+        self.assertFalse(group['notification']['sent']);self.assertFalse(group['notification']['visible']);self.assertEqual(group['digital_status'],'Released');self.assertEqual(group['shipping_status'],'Pending');self.assertEqual(group['label'],document)
+        self.trash_mock.assert_not_called()
+
+    def test_recess_settings_are_annual_validated_and_reset_stale_notifications(self):
+        group=self.ready_notification(paper=False,delivery='none',fees_payment=False)
+        group=self.control(group,'notification_sent',value='1').json['group'];initial=group['initial_message']
+        response=self.client.get(self.base+'/data?year=2026');settings=response.json['state']['payment_settings']
+        self.assertTrue(settings['recess_enabled']);self.assertEqual(settings['recess_return_date'],'2027-01-18')
+        fields=dict(csrf_token='test',revision=settings['revision'],payment_date=settings['payment_date'],recess_enabled='1',recess_return_date='')
+        self.assertEqual(self.client.post(self.base+'/settings/2026',data=fields).status_code,400)
+        fields['recess_return_date']='2027-01-25'
+        response=self.client.post(self.base+'/settings/2026',data=fields);self.assertEqual(response.status_code,409)
+        response=self.client.post(self.base+'/settings/2026',data={**fields,'confirmed':'1'});self.assertEqual(response.status_code,200)
+        fresh=response.json['state']['groups'][0];self.assertFalse(fresh['notification']['sent']);self.assertEqual(fresh['digital_status'],'Released');self.assertEqual(fresh['initial_message'],initial)
+        self.assertEqual(self.control(group,'notification_sent',value='1').status_code,400)
+        text=self.client.get(f'{self.base}/groups/{group["id"]}/notification').json['message'];self.assertIn('lunes 25 de enero de 2027',text)
+        fields.update(revision=response.json['state']['payment_settings']['revision'],recess_enabled='0')
+        self.assertEqual(self.client.post(self.base+'/settings/2026',data=fields).status_code,200)
+        text=self.client.get(f'{self.base}/groups/{group["id"]}/notification').json['message'];self.assertNotIn('receso',text);self.assertNotIn('verano',text)
+        self.assertFalse(self.client.get(self.base+'/data?year=2027').json['state']['payment_settings']['recess_enabled'])
+
+    def test_notification_relevant_configuration_edit_confirms_and_keeps_history(self):
+        group=self.ready_notification(paper=False,delivery='none',fees_payment=False);group=self.control(group,'notification_sent',value='1').json['group']
+        fields=dict(csrf_token='test',revision=group['revision'],data=json.dumps(self.data(names=['Renamed institution'],paper=False,delivery='none',fees_payment=False)))
+        path=f'{self.base}/groups/{group["id"]}'
+        response=self.client.post(path,data=fields);self.assertEqual(response.status_code,409);self.assertIn('Institution notification',response.json['error'])
+        response=self.client.post(path,data={**fields,'confirmed':'1'});self.assertEqual(response.status_code,200)
+        group=response.json['group'];self.assertFalse(group['notification']['sent']);self.assertEqual(group['digital_status'],'Released')
+        self.assertIn('Renamed institution',self.client.get(f'{self.base}/groups/{group["id"]}/notification').json['message'])
+        self.assertEqual(m.CertificateGroupEvent.query.filter_by(action='Institution notification marked sent').count(),1)
+
+    def test_direct_digital_notified_status_uses_notification_sent_and_rollback_confirmation(self):
+        group=self.ready_notification(paper=False,delivery='none')
+        group=self.control(group,'digital_status',value='Institution(s) notified').json['group'];self.assertTrue(group['notification']['sent'])
+        self.assertEqual(self.control(group,'digital_status',value='Released').status_code,409)
+        group=self.control(group,'digital_status',value='Released',confirmed='1').json['group'];self.assertFalse(group['notification']['sent']);self.assertTrue(group['notification']['visible'])
+
+    def test_notification_copy_view_only_sent_csrf_and_archived_guards(self):
+        group=self.ready_notification(paper=False,delivery='none')
+        path=f'{self.base}/groups/{group["id"]}'
+        self.assertEqual(self.client.post(path+'/control',data=dict(csrf_token='bad',revision=group['revision'],action='notification_sent',value='1')).status_code,400)
+        with patch('app.certificate_issuance.can_access',side_effect=lambda edit=False:not edit):
+            self.assertEqual(self.client.get(path+'/notification').status_code,200)
+            self.assertEqual(self.control(group,'notification_sent',value='1').status_code,403)
+        group=self.control(group,'archive',value='1').json['group']
+        self.assertEqual(self.control(group,'notification_sent',value='1').status_code,400)
+        self.assertFalse(self.client.get(path+'/notification').json['group']['notification']['sent'])
+
+    def test_notification_additive_migration_preserves_existing_progress(self):
+        from app.schema_migrations import migrate_certificate_notification
+        group=self.ready_notification(paper=False,delivery='none')
+        db.session.add(m.CertificateIssuanceSettings(year=2026,registration_payment_date=ci.date(2027,2,22),recess_enabled=False));db.session.commit();db.session.remove()
+        for name in ('notification_sent_at','notification_sent_by'):
+            db.session.execute(text(f'ALTER TABLE certificate_institution_group DROP COLUMN {name}'))
+        for name in ('recess_enabled','recess_return_date'):
+            db.session.execute(text(f'ALTER TABLE certificate_issuance_settings DROP COLUMN {name}'))
+        db.session.commit();migrate_certificate_notification();migrate_certificate_notification();db.session.expire_all()
+        stored=db.session.get(m.CertificateInstitutionGroup,group['id']);self.assertEqual(stored.digital_status,'Released');self.assertIsNone(stored.notification_sent_at);self.assertTrue(stored.initial_message_sent_at)
+        settings=db.session.get(m.CertificateIssuanceSettings,2026);self.assertEqual(settings.registration_payment_date,ci.date(2027,2,22));self.assertTrue(settings.recess_enabled);self.assertEqual(settings.recess_return_date,ci.date(2027,1,18))
 
     def test_legacy_dispatch_is_moved_once_with_history_and_label_preserved(self):
         from app.schema_migrations import migrate_certificate_dispatch
-        group=self.upload(self.create()).json['group']
+        group=self.upload(self.sent(self.create())).json['group']
         stored=db.session.get(m.CertificateInstitutionGroup,group['id'])
         label=stored.label_file_id;stored.paper_status='Dispatched';db.session.commit()
         migrate_certificate_dispatch();db.session.refresh(stored)
@@ -174,14 +422,15 @@ class CertificateIssuanceTest(fixtures.GoogleDriveTest):
         data['branch_name']='Central branch'
         response=self.control(international,'international',data=json.dumps(data));self.assertEqual(response.status_code,200)
         self.assertEqual(response.json['group']['branch_name'],'Central branch')
-        response=self.control(response.json['group'],'shipping_status',value='Dispatched')
+        group=self.upload(self.sent(response.json['group'])).json['group']
+        response=self.control(group,'shipping_status',value='Dispatched')
         self.assertEqual(response.status_code,200,'International dispatch is tracked under Delivery & label')
         data.update(international_mode='home',full_address='Example street 100')
         response=self.control(response.json['group'],'international',data=json.dumps(data));self.assertEqual(response.status_code,200)
         self.assertEqual(response.json['group']['branch_name'],'')
 
     def test_real_upload_names_folder_pdf_preview_replace_delete_and_failure(self):
-        group=self.create()
+        group=self.sent(self.create())
         self.assertEqual(self.upload(group,b'not pdf').status_code,400)
         response=self.upload(group);self.assertEqual(response.status_code,200,response.get_data(as_text=True));group=response.json['group']
         self.assertEqual(group['shipping_status'],'Payment received and label issued')
@@ -198,11 +447,11 @@ class CertificateIssuanceTest(fixtures.GoogleDriveTest):
         current=db.session.get(m.CertificateInstitutionGroup,group['id']).label_file_id
         self.assertNotEqual(current,old_id)
         response=self.client.post(f'{self.base}/groups/{group["id"]}/label',data=dict(csrf_token='test',revision=group['revision'],action='delete'))
-        self.assertEqual(response.status_code,200);self.assertIsNone(response.json['group']['label']);self.assertEqual(response.json['group']['shipping_status'],'Pending')
+        self.assertEqual(response.status_code,200);self.assertIsNone(response.json['group']['label']);self.assertEqual(response.json['group']['shipping_status'],'Payment and address request sent')
         self.trash_mock.assert_called_with(current,True)
 
     def test_config_changes_require_confirmation_and_preserve_history(self):
-        group=self.create();group=self.upload(group).json['group']
+        group=self.sent(self.create());group=self.upload(group).json['group']
         data=self.data(delivery='ceremony')
         path=f'{self.base}/groups/{group["id"]}'
         fields=dict(csrf_token='test',revision=group['revision'],data=json.dumps(data))
@@ -214,7 +463,7 @@ class CertificateIssuanceTest(fixtures.GoogleDriveTest):
         self.assertGreaterEqual(m.CertificateGroupEvent.query.count(),3)
 
     def test_failed_database_commit_restores_trashed_label_and_keeps_old_reference(self):
-        group=self.upload(self.create()).json['group']
+        group=self.upload(self.sent(self.create())).json['group']
         old_id=db.session.get(m.CertificateInstitutionGroup,group['id']).label_file_id
         with patch.object(db.session,'commit',side_effect=StaleDataError('concurrent update')):
             response=self.upload(group)
