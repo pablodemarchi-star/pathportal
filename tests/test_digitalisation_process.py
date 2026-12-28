@@ -90,6 +90,91 @@ class DigitalisationProcessTest(unittest.TestCase):
         with client.session_transaction() as session:session['csrf_token']='test'
         return client,path+'/data'
 
+    def archive_url(self,row,public_url=None):
+        return (public_url.rsplit('/data',1)[0] if public_url else self.process)+'/rows/'+row['id']+'/marking-records.zip'
+
+    def test_marking_zip_contains_only_this_rows_records_and_no_extra_help(self):
+        self.prepare();self.ship()
+        self.action('upload',kind='marking',documents=[(self.workbook(),'first.xlsx'),(self.workbook(),'second.xlsx')])
+        self.action('upload',kind='results',documents=(self.workbook(),'results.xlsx'))
+        self.action('upload',index=1,kind='marking',documents=(self.workbook(),'other-module.xlsx'))
+        row=self.row();stored=db.session.get(m.DigitalisationProcessRow,row['id'])
+        stored.extra_help=json.dumps([dict(id='extra-only',module='RW',candidate_number='001',reviewed=False,url='https://drive.google.com/file/d/extra-only/view')]);db.session.commit()
+        documents=[item.document_id for item in m.DigitalisationProcessFile.query.filter_by(row_id=row['id'],kind='marking').order_by(m.DigitalisationProcessFile.id)]
+        for item in m.DigitalisationProcessFile.query.filter_by(row_id=row['id'],kind='marking'):item.document.filename='Records.xlsx'
+        db.session.commit();row=self.row();events=m.DigitalisationProcessEvent.query.count()
+        def copy(document,target):target.write(('excel:'+document.file_id).encode())
+        with patch('app.digitalisation_process.download_document_to',side_effect=copy) as download:
+            response=self.client.get(self.archive_url(row));self.assertEqual(response.status_code,200);self.assertEqual(response.mimetype,'application/zip')
+            self.assertIn('attachment;',response.headers['Content-Disposition']);self.assertIn('Marking',response.headers['Content-Disposition']);self.assertEqual(response.headers['Cache-Control'],'private, no-store')
+            with zipfile.ZipFile(io.BytesIO(response.data)) as archive:
+                self.assertEqual(archive.namelist(),['Records.xlsx','Records (2).xlsx'])
+                self.assertEqual([archive.read(name) for name in archive.namelist()],[('excel:'+ident).encode() for ident in documents])
+            response.close();self.assertEqual([call.args[0].file_id for call in download.call_args_list],documents)
+        self.assertEqual(self.row()['revision'],row['revision']);self.assertEqual(m.DigitalisationProcessEvent.query.count(),events)
+
+    def test_zip_external_access_requires_active_token_and_a_shipped_visible_bundle(self):
+        self.prepare();self.ship();self.action('upload',kind='marking',documents=(self.workbook(),'file.xlsx'))
+        row=self.row();public,url=self.public();archive_url=self.archive_url(row,url)
+        stored=db.session.get(m.DigitalisationProcessRow,row['id']);stored.status='Completed in Sinapsis';stored.external_open=False;db.session.commit()
+        with patch('app.digitalisation_process.download_document_to',side_effect=lambda document,target:target.write(b'excel')) as download:
+            response=public.get(archive_url);self.assertEqual(response.status_code,200);response.close()
+            self.client.post(self.process+'/share',data=dict(csrf_token='test',action='regenerate',year='2026'))
+            self.assertEqual(public.get(archive_url).status_code,404)
+            token=db.session.get(m.DigitalisationProcessShare,1).token;new_url=f'/digitalisation-process/shared/{token}/rows/{row["id"]}/marking-records.zip'
+            response=public.get(new_url);self.assertEqual(response.status_code,200);response.close()
+            self.client.post(self.process+'/share',data=dict(csrf_token='test',action='revoke'))
+            self.assertEqual(public.get(new_url).status_code,404)
+            self.assertEqual(download.call_count,2)
+            bundle=db.session.get(m.DigitalisationBundle,self.bundle_id);bundle.deleted=True;db.session.commit()
+            self.assertEqual(self.client.get(self.archive_url(row)).status_code,404)
+            bundle.deleted=False;bundle.shipped_at=None;db.session.commit()
+            self.assertEqual(self.client.get(self.archive_url(row)).status_code,404);self.assertEqual(download.call_count,2)
+
+    def test_zip_empty_rows_and_unauthorized_requests_never_fetch_drive(self):
+        self.prepare();self.ship();row=self.row();endpoint=self.archive_url(row)
+        with patch('app.digitalisation_process.download_document_to') as download:
+            response=self.client.get(endpoint);self.assertEqual(response.status_code,400);self.assertIn('no Marking records',response.json['error'])
+            anonymous=self.client.application.test_client();self.assertEqual(anonymous.get(endpoint).status_code,302)
+            with patch('app.routes.require_menu_view',side_effect=lambda menu:__import__('flask').abort(403)):
+                self.assertEqual(self.client.get(endpoint).status_code,403)
+            self.assertEqual(self.client.get(self.process+'/rows/unknown/marking-records.zip').status_code,404)
+            download.assert_not_called()
+
+    def test_zip_failure_is_atomic_and_closes_temporary_file(self):
+        import tempfile
+        from app.google_drive import DriveStorageError
+        self.prepare();self.ship();self.action('upload',kind='marking',documents=[(self.workbook(),'a.xlsx'),(self.workbook(),'b.xlsx')]);row=self.row()
+        temporary=tempfile.TemporaryFile(mode='w+b');calls=[]
+        def copy(document,target):
+            calls.append(document.file_id);target.write(b'some bytes')
+            if len(calls)==2:raise DriveStorageError('Drive offline')
+        with patch('app.digitalisation_process.tempfile.TemporaryFile',return_value=temporary),patch('app.digitalisation_process.download_document_to',side_effect=copy):
+            response=self.client.get(self.archive_url(row));self.assertEqual(response.status_code,503);self.assertEqual(response.mimetype,'application/json');self.assertIn('No ZIP was downloaded',response.json['error'])
+        self.assertTrue(temporary.closed);self.assertEqual(self.row()['revision'],row['revision']);self.assertEqual(len(self.row()['marking']),2)
+
+    def test_zip_member_names_are_safe_unique_and_preserve_excel_extensions(self):
+        from app.digitalisation_process import archive_filename
+        self.assertEqual(archive_filename('../Folder/Record.xlsx','fallback.xlsx'),'_Folder_Record.xlsx')
+        self.assertEqual(archive_filename('folder\\Record.xls','fallback.xlsx'),'folder_Record.xls')
+        self.assertEqual(archive_filename('á record.xlsx','fallback.xlsx'),'á record.xlsx')
+        self.assertEqual(archive_filename('..','fallback.xlsx'),'fallback.xlsx')
+        self.assertEqual(archive_filename('CON.xlsx','fallback.xlsx'),'_CON.xlsx')
+        name=archive_filename('á'*300+'.xlsx','fallback.xlsx');self.assertTrue(name.endswith('.xlsx'));self.assertLess(len(name.encode()),210)
+
+    def test_drive_copy_streams_chunks_and_rejects_incomplete_or_empty_files(self):
+        from app.google_drive import download_document_to,DriveStorageError
+        from tests.test_google_drive import FakeResponse
+        from types import SimpleNamespace
+        document=SimpleNamespace(file_id='authorized-record-id')
+        data=b'xlsx'*40000;target=io.BytesIO()
+        with patch('app.google_drive.access_token',return_value='test'),patch('app.google_drive.urlopen',return_value=FakeResponse(data,headers={'Content-Length':str(len(data))})) as download:
+            download_document_to(document,target)
+        self.assertEqual(target.getvalue(),data);request=download.call_args.args[0];self.assertIn('authorized-record-id?alt=media&supportsAllDrives=true',request.full_url)
+        for content,headers in [(b'incomplete',{'Content-Length':'1000'}),(b'',{})]:
+            with patch('app.google_drive.access_token',return_value='test'),patch('app.google_drive.urlopen',return_value=FakeResponse(content,headers=headers)):
+                with self.assertRaises(DriveStorageError):download_document_to(document,io.BytesIO())
+
     def test_added_requires_seven_points_and_all_columns_for_completion(self):
         self.assertEqual(self.add('rw').status_code,403)
         self.advance('rw')

@@ -21,6 +21,8 @@ class CertificateIssuanceTest(fixtures.GoogleDriveTest):
         self.base='/certificate-issuance'
         self.trash=patch('app.certificate_issuance.set_document_trashed')
         self.trash_mock=self.trash.start();self.addCleanup(self.trash.stop)
+        self.rename=patch('app.certificate_issuance.rename_document')
+        self.rename_mock=self.rename.start();self.addCleanup(self.rename.stop)
 
     def data(self,**extra):
         values=dict(year=2026,names=['Northfield School','Willow Institute'],paper=True,digital=True,delivery='domestic',shipping_payment=True,fees_payment=True)
@@ -39,6 +41,9 @@ class CertificateIssuanceTest(fixtures.GoogleDriveTest):
 
     def upload(self,group,content=b'%PDF-test label',**extra):
         return self.client.post(f'{self.base}/groups/{group["id"]}/label',data=dict(csrf_token='test',revision=group['revision'],action='upload',document=(io.BytesIO(content),'label.pdf'),**extra),content_type='multipart/form-data')
+
+    def upload_record(self,group,content=b'%PDF-test certificates record',filename='record.pdf'):
+        return self.client.post(f'{self.base}/groups/{group["id"]}/certificates-record',data=dict(csrf_token='test',revision=group['revision'],action='upload',document=(io.BytesIO(content),filename)),content_type='multipart/form-data')
 
     def workbook(self,rows):
         book=load_workbook(ci.workbook_template(2026));sheet=book['Groups']
@@ -345,6 +350,128 @@ class CertificateIssuanceTest(fixtures.GoogleDriveTest):
         stored=db.session.get(m.CertificateInstitutionGroup,group['id']);self.assertEqual(stored.digital_status,'Released');self.assertIsNone(stored.notification_sent_at);self.assertTrue(stored.initial_message_sent_at)
         settings=db.session.get(m.CertificateIssuanceSettings,2026);self.assertEqual(settings.registration_payment_date,ci.date(2027,2,22));self.assertTrue(settings.recess_enabled);self.assertEqual(settings.recess_return_date,ci.date(2027,1,18))
 
+    def test_certificates_record_is_required_for_issued_for_every_delivery_type(self):
+        for delivery in ('domestic','international','ceremony','none'):
+            group=self.create(names=[f'Record {delivery}',f'Partner {delivery}'],delivery=delivery)
+            self.assertIsNone(group['certificates_record']);self.assertEqual(self.control(group,'paper_status',value='Issued').status_code,400)
+            previous={key:group[key] for key in ('shipping_status','digital_status','fees_status','initial_message','notification')}
+            response=self.upload_record(group,filename='MY RECORD.PDF');self.assertEqual(response.status_code,200,response.get_data(as_text=True));group=response.json['group']
+            self.assertEqual(group['paper_status'],'Issued');self.assertEqual({key:group[key] for key in previous},previous)
+            expected=f'Record {delivery} + Partner {delivery} - Printed certificates record.pdf'
+            self.assertEqual(group['certificates_record']['filename'],expected);self.assertEqual(self.metadata[-1]['name'],expected)
+            self.assertEqual(self.metadata[-1]['parents'],[ci.CERTIFICATES_RECORD_FOLDER]);self.assertFalse(group['initial_message']['sent'])
+            self.assertEqual(self.client.get(group['certificates_record']['url']).data,b'private document')
+            self.assertEqual(self.control(group,'paper_status',value='Issued').status_code,200)
+
+    def test_record_validation_requires_one_pdf_and_preserves_state_on_failure(self):
+        group=self.create();path=f'{self.base}/groups/{group["id"]}/certificates-record'
+        for content,filename in [(b'not a PDF','file.pdf'),(b'%PDF-test','file.doc'),(b'%PDF-','file.pdf'),(b'%PDF-'+b'x'*(20*1024*1024),'file.pdf')]:
+            self.assertEqual(self.upload_record(group,content,filename).status_code,400)
+        for files in ([],[(io.BytesIO(b'%PDF-test'),'one.pdf'),(io.BytesIO(b'%PDF-test'),'two.pdf')]):
+            response=self.client.post(path,data=dict(csrf_token='test',revision=group['revision'],action='upload',document=files),content_type='multipart/form-data');self.assertEqual(response.status_code,400)
+        stored=db.session.get(m.CertificateInstitutionGroup,group['id']);self.assertEqual(stored.paper_status,'Pending');self.assertIsNone(stored.certificates_record_file_id);self.assertEqual(self.metadata,[])
+
+    def test_record_replacement_and_deletion_trash_old_pdf_without_changing_label(self):
+        group=self.upload(self.sent(self.create())).json['group'];label=group['label'];shipping=group['shipping_status']
+        group=self.upload_record(group).json['group'];path=f'{self.base}/groups/{group["id"]}/certificates-record'
+        first=db.session.get(m.CertificateInstitutionGroup,group['id']).certificates_record_file_id
+        group=self.upload_record(group).json['group'];second=db.session.get(m.CertificateInstitutionGroup,group['id']).certificates_record_file_id
+        self.assertNotEqual(first,second);self.trash_mock.assert_called_with(first,True);self.assertIsNone(db.session.get(m.AttendanceDocument,first))
+        response=self.client.post(path,data=dict(csrf_token='test',revision=group['revision'],action='delete'));self.assertEqual(response.status_code,200);group=response.json['group']
+        self.assertIsNone(group['certificates_record']);self.assertEqual(group['paper_status'],'Verified');self.assertEqual(group['label'],label);self.assertEqual(group['shipping_status'],shipping)
+        self.trash_mock.assert_called_with(second,True);self.assertEqual(self.client.get(path).status_code,404)
+        self.assertEqual(self.control(group,'paper_status',value='Issued').status_code,400)
+
+    def test_returning_paper_to_verified_or_pending_removes_record_from_drive(self):
+        for status in ('Verified','Pending'):
+            group=self.upload_record(self.create(names=[f'Back to {status}'])).json['group'];document=db.session.get(m.CertificateInstitutionGroup,group['id']).certificates_record_file_id
+            group=self.control(group,'paper_status',value=status).json['group']
+            self.assertEqual(group['paper_status'],status);self.assertIsNone(group['certificates_record']);self.trash_mock.assert_called_with(document,True)
+            self.assertIsNone(db.session.get(m.AttendanceDocument,document));self.assertEqual(self.control(group,'paper_status',value='Issued').status_code,400)
+            self.assertTrue(m.CertificateGroupEvent.query.filter_by(group_id=group['id'],action='Certificates record removed').count())
+
+    def test_record_is_renamed_on_institution_change_and_trashed_when_paper_disabled(self):
+        group=self.upload_record(self.create(delivery='none',fees_payment=False)).json['group'];stored=db.session.get(m.CertificateInstitutionGroup,group['id']);document=stored.certificates_record_file_id
+        fields=dict(csrf_token='test',revision=group['revision'],data=json.dumps(self.data(names=['Renamed A','Renamed B'],delivery='none',fees_payment=False)))
+        path=f'{self.base}/groups/{group["id"]}';response=self.client.post(path,data=fields);self.assertEqual(response.status_code,200,response.get_data(as_text=True));group=response.json['group']
+        self.rename_mock.assert_called_once_with(document,'Renamed A + Renamed B - Printed certificates record.pdf');self.trash_mock.assert_not_called()
+        self.assertEqual(group['paper_status'],'Issued');self.assertEqual(db.session.get(m.CertificateInstitutionGroup,group['id']).certificates_record_file_id,document)
+        self.assertEqual(group['certificates_record']['filename'],'Renamed A + Renamed B - Printed certificates record.pdf')
+        fields.update(revision=group['revision'],data=json.dumps(self.data(names=['Renamed A','Renamed B'],delivery='none',fees_payment=False,paper=False)))
+        response=self.client.post(path,data=fields);self.assertEqual(response.status_code,409);self.assertTrue(response.json['requires_confirmation']);self.trash_mock.assert_not_called()
+        response=self.client.post(path,data={**fields,'confirmed':'1'});self.assertEqual(response.status_code,200);self.assertIsNone(response.json['group']['certificates_record']);self.assertFalse(response.json['group']['paper']);self.trash_mock.assert_called_once_with(document,True)
+
+    def test_record_failed_commits_restore_replaced_deleted_or_regressed_record(self):
+        group=self.upload_record(self.create()).json['group'];document=db.session.get(m.CertificateInstitutionGroup,group['id']).certificates_record_file_id
+        for operation in ('replace','delete','regress'):
+            self.trash_mock.reset_mock()
+            with patch.object(db.session,'commit',side_effect=StaleDataError('concurrent update')):
+                if operation=='replace':response=self.upload_record(group)
+                elif operation=='delete':response=self.client.post(f'{self.base}/groups/{group["id"]}/certificates-record',data=dict(csrf_token='test',revision=group['revision'],action='delete'))
+                else:response=self.control(group,'paper_status',value='Pending')
+            self.assertEqual(response.status_code,409,response.get_data(as_text=True));stored=db.session.get(m.CertificateInstitutionGroup,group['id'])
+            self.assertEqual(stored.certificates_record_file_id,document);self.assertEqual(stored.paper_status,'Issued')
+            self.assertEqual(self.trash_mock.call_args_list[0].args,(document,True));self.assertEqual(self.trash_mock.call_args_list[1].args,(document,False))
+
+    def test_record_rename_and_multi_file_configuration_changes_restore_after_failure(self):
+        group=self.upload_record(self.upload(self.sent(self.create())).json['group']).json['group'];stored=db.session.get(m.CertificateInstitutionGroup,group['id']);record=stored.certificates_record_file_id;label=stored.label_file_id;filename=stored.certificates_record.filename
+        fields=dict(csrf_token='test',revision=group['revision'],confirmed='1',data=json.dumps(self.data(names=['Changed name'])))
+        path=f'{self.base}/groups/{group["id"]}'
+        with patch.object(db.session,'commit',side_effect=StaleDataError('concurrent update')):response=self.client.post(path,data=fields)
+        self.assertEqual(response.status_code,409);self.rename_mock.assert_any_call(record,'Changed name - Printed certificates record.pdf');self.rename_mock.assert_called_with(record,filename)
+        stored=db.session.get(m.CertificateInstitutionGroup,group['id']);self.assertEqual(stored.certificates_record.filename,filename);self.assertEqual([item.name for item in stored.institutions],group['names'])
+        self.trash_mock.assert_any_call(label,False)
+        self.trash_mock.reset_mock();fields['data']=json.dumps(self.data(paper=False))
+        with patch.object(db.session,'commit',side_effect=StaleDataError('concurrent update')):response=self.client.post(path,data=fields)
+        self.assertEqual(response.status_code,409);self.trash_mock.assert_any_call(record,False);self.trash_mock.assert_any_call(label,False)
+        stored=db.session.get(m.CertificateInstitutionGroup,group['id']);self.assertEqual(stored.certificates_record_file_id,record);self.assertEqual(stored.label_file_id,label);self.assertTrue(stored.paper)
+
+    def test_record_drive_failures_keep_current_file_and_status(self):
+        group=self.upload_record(self.create(delivery='none',fees_payment=False)).json['group'];stored=db.session.get(m.CertificateInstitutionGroup,group['id']);document=stored.certificates_record_file_id;filename=stored.certificates_record.filename
+        self.trash_mock.side_effect=DriveStorageError('Drive unavailable')
+        response=self.control(group,'paper_status',value='Pending');self.assertEqual(response.status_code,503)
+        self.assertEqual(db.session.get(m.CertificateInstitutionGroup,group['id']).paper_status,'Issued')
+        response=self.upload_record(group);self.assertEqual(response.status_code,503);self.assertEqual(db.session.get(m.CertificateInstitutionGroup,group['id']).certificates_record_file_id,document)
+        self.trash_mock.side_effect=None;self.rename_mock.side_effect=[DriveStorageError('Rename failed'),None]
+        response=self.client.post(f'{self.base}/groups/{group["id"]}',data=dict(csrf_token='test',revision=group['revision'],data=json.dumps(self.data(names=['New name'],delivery='none',fees_payment=False))))
+        self.assertEqual(response.status_code,503);self.rename_mock.assert_called_with(document,filename)
+        self.assertEqual(db.session.get(m.CertificateInstitutionGroup,group['id']).certificates_record.filename,filename)
+
+    def test_record_permissions_csrf_revision_and_archive_are_enforced(self):
+        group=self.create();path=f'{self.base}/groups/{group["id"]}/certificates-record'
+        self.assertEqual(self.client.post(path,data=dict(csrf_token='bad',revision=group['revision'],action='upload')).status_code,400)
+        with patch('app.certificate_issuance.can_access',side_effect=lambda edit=False:not edit):self.assertEqual(self.upload_record(group).status_code,403)
+        saved=self.upload_record(group).json['group'];self.assertEqual(self.upload_record(group).status_code,400)
+        with patch('app.certificate_issuance.can_access',side_effect=lambda edit=False:not edit):self.assertEqual(self.client.get(saved['certificates_record']['url']).status_code,200)
+        archived=self.control(saved,'archive',value='1').json['group'];self.assertEqual(self.upload_record(archived).status_code,400)
+        no_paper=self.create(names=['No paper'],paper=False);self.assertEqual(self.upload_record(no_paper).status_code,400)
+
+    def test_record_migration_adds_nullable_reference_without_changing_progress(self):
+        from app.schema_migrations import migrate_certificate_record
+        from flask import Flask
+        from sqlalchemy import inspect
+        legacy=Flask('legacy-record-test');legacy.config['SQLALCHEMY_DATABASE_URI']='sqlite:///:memory:';db.init_app(legacy)
+        with legacy.app_context():
+            db.session.execute(text('CREATE TABLE attendance_document (file_id VARCHAR(160) PRIMARY KEY)'))
+            db.session.execute(text('CREATE TABLE certificate_institution_group (id INTEGER PRIMARY KEY, paper_status VARCHAR(50))'))
+            db.session.execute(text("INSERT INTO certificate_institution_group (id,paper_status) VALUES (1,'Verified')"));db.session.commit()
+            migrate_certificate_record();migrate_certificate_record()
+            row=db.session.execute(text('SELECT paper_status, certificates_record_file_id FROM certificate_institution_group')).one()
+            self.assertEqual(row.paper_status,'Verified');self.assertIsNone(row.certificates_record_file_id)
+            self.assertEqual(inspect(db.session.connection()).get_foreign_keys('certificate_institution_group')[0]['referred_table'],'attendance_document')
+            db.session.remove();db.engine.dispose()
+
+    def test_drive_rename_checks_confirmation_and_uses_shared_drive_support(self):
+        from app.google_drive import rename_document
+        result=dict(id='record-file-id',name='Institución - Printed certificates record.pdf')
+        with patch('app.google_drive.urlopen',return_value=fixtures.FakeResponse(json.dumps(result).encode())) as network:
+            rename_document(result['id'],result['name'])
+        request=network.call_args.args[0];self.assertEqual(request.get_method(),'PATCH');self.assertIn('supportsAllDrives=true',request.full_url);self.assertEqual(json.loads(request.data),{'name':result['name']})
+        with patch('app.google_drive.urlopen',return_value=fixtures.FakeResponse(b'{"id":"different","name":"wrong"}')):
+            with self.assertRaises(DriveStorageError):rename_document(result['id'],result['name'])
+        with patch('app.google_drive.urlopen',side_effect=OSError('offline')):
+            with self.assertRaises(DriveStorageError):rename_document(result['id'],result['name'])
+
     def test_legacy_dispatch_is_moved_once_with_history_and_label_preserved(self):
         from app.schema_migrations import migrate_certificate_dispatch
         group=self.upload(self.sent(self.create())).json['group']
@@ -380,7 +507,8 @@ class CertificateIssuanceTest(fixtures.GoogleDriveTest):
         self.assertEqual(self.control(group,'shipping_status',value='Address request sent').status_code,400)
         self.assertEqual(self.control(group,'ceremony',data='[]').status_code,400)
         self.assertEqual(self.upload(group).status_code,400)
-        response=self.control(group,'paper_status',value='Issued')
+        self.assertEqual(self.control(group,'paper_status',value='Issued').status_code,400)
+        response=self.upload_record(group)
         self.assertEqual(response.status_code,200);self.assertEqual(response.json['group']['paper_status'],'Issued')
 
     def test_excel_blank_digital_and_does_not_apply_round_trip(self):

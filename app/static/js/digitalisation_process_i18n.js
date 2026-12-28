@@ -4,6 +4,11 @@
   try{if(localStorage.getItem(storageKey)==='es')language='es';}catch(_){}
   const spanish={
     'Pending actions':'Acciones pendientes',
+    'Download all':'Descargar todos','Preparing ZIP…':'Preparando ZIP…','ZIP downloaded.':'ZIP descargado.',
+    'Download all Marking records for this row (Extra help excluded).':'Descargar los registros de corrección de esta fila (sin Extra help).',
+    'Your session has expired. Sign in again.':'Tu sesión venció. Volvé a iniciar sesión.',
+    'There are no Marking records to download for this row.':'Esta fila no tiene registros de corrección para descargar.',
+    'The Marking records ZIP could not be prepared. No ZIP was downloaded. Please retry.':'No se pudo preparar el ZIP de registros de corrección. No se descargó ningún ZIP. Volvé a intentarlo.',
     'Tasks for the digitalisation company · All sessions in this bundle':'Tareas de la empresa de digitalización · Todas las sesiones de este bundle',
     'Digitisation & closed-ended marking':'Digitalización y corrección de tareas cerradas',
     'Results file preparation':'Preparación del archivo de resultados',

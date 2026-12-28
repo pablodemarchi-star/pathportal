@@ -353,6 +353,8 @@ def create_app():
         migrate_certificate_initial_message()
         from app.schema_migrations import migrate_certificate_notification
         migrate_certificate_notification()
+        from app.schema_migrations import migrate_certificate_record
+        migrate_certificate_record()
         from app.schema_migrations import migrate_certificate_digital_choice
         migrate_certificate_digital_choice()
         from app.schema_migrations import migrate_certificate_dispatch

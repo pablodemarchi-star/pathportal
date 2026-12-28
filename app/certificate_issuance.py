@@ -13,13 +13,14 @@ from sqlalchemy.orm.exc import StaleDataError
 from sqlalchemy.orm import selectinload
 from app import db, models as m, validate_csrf
 from app import attendance_drive as drive
-from app.google_drive import DriveStorageError, stream_document, set_document_trashed
+from app.google_drive import DriveStorageError, stream_document, set_document_trashed, rename_document
 from app.certificate_messages import initial_message, notification_kind, notification_message
 
 bp=Blueprint('certificate_issuance',__name__,url_prefix='/certificate-issuance')
 MENU='certificate_issuance'
 DEPARTMENTS={'Management','Admin','Logistics'}
 FOLDER='1bzB2g3XWlISXh606AzCQtvKdJPpDvtJD'
+CERTIFICATES_RECORD_FOLDER='1SdqOh1LWxyWzWg0Ha7M1327Tfq6EPDzV'
 DIGITAL=['Pending','In progress','Released','Institution(s) notified']
 PAPER=['Pending','Verified','Issued']
 FEES=['Pending','Beneficiary details request sent','Payment scheduled']
@@ -302,11 +303,12 @@ def group_data(group,message_payment_date=_MISSING,recess=_MISSING):
         notification=dict(visible=bool(kind),available=notification_available,kind=kind,sent=bool(group.notification_sent_at),
             sent_at=group.notification_sent_at.isoformat()+'Z' if group.notification_sent_at and group.notification_sent_at.tzinfo is None else group.notification_sent_at.isoformat() if group.notification_sent_at else None,
             sent_by=group.notification_sent_by,reason='' if notification_available else 'Configure the annual recess return date before copying the notification.'),
+        certificates_record=dict(filename=group.certificates_record.filename,url=url_for('certificate_issuance.record_preview',ident=group.id)) if group.certificates_record else None,
         archived=group.archived,label=dict(filename=group.label_document.filename,url=url_for('certificate_issuance.label_preview',ident=group.id)) if group.label_document else None)
 
 
 def state(year):
-    groups=m.CertificateInstitutionGroup.query.options(selectinload(m.CertificateInstitutionGroup.institutions),selectinload(m.CertificateInstitutionGroup.label_document)).filter_by(year=year).order_by(m.CertificateInstitutionGroup.id.desc()).all()
+    groups=m.CertificateInstitutionGroup.query.options(selectinload(m.CertificateInstitutionGroup.institutions),selectinload(m.CertificateInstitutionGroup.label_document),selectinload(m.CertificateInstitutionGroup.certificates_record)).filter_by(year=year).order_by(m.CertificateInstitutionGroup.id.desc()).all()
     years=sorted({current_year()-1,current_year(),current_year()+1,year,
                   *[value for value, in db.session.query(m.CertificateInstitutionGroup.year).distinct().all()],
                   *[value for value, in db.session.query(m.ExamSessionYear.year).all()]},reverse=True)
@@ -407,7 +409,10 @@ def update(ident):
     changed={key for key in data if data[key]!=old[key]}
     message_changed=bool(changed & {'names','year'}) or initial_message(old,payment_date(old['year']))!=initial_message(data,payment_date(data['year']))
     clear_label=bool(group.label_file_id and changed & {'names','year','delivery','shipping_payment','paper'})
+    clear_record=bool(group.certificates_record_file_id and not data['paper'])
+    rename_record=bool(group.certificates_record_file_id and data['paper'] and 'names' in changed)
     resets=[]
+    if clear_record:resets.append('Certificates record (the existing PDF will be moved to the Drive trash)')
     if 'digital' in changed and group.digital_decided and group.digital and group.digital_status!='Pending':resets.append('Digital certificates')
     if 'paper' in changed:resets.append('Paper certificates')
     if changed & {'delivery','shipping_payment','paper'}:resets.append('Delivery controls')
@@ -418,12 +423,21 @@ def update(ident):
     if notification_reset:resets.append('Institution notification Sent confirmation (notified digital certificates return to Released)')
     if resets and request.form.get('confirmed')!='1':
         return jsonify(ok=False,requires_confirmation=True,error='Updating this configuration resets: '+', '.join(resets)+'. History will be preserved.'),409
-    trashed=None
+    trashed=[];renamed=[]
     try:
         if clear_label:
             old_document=group.label_document
-            set_document_trashed(old_document.file_id,True);trashed=old_document.file_id
+            set_document_trashed(old_document.file_id,True);trashed.append(old_document.file_id)
             group.label_document=None;db.session.delete(old_document)
+        if clear_record:
+            document=group.certificates_record
+            set_document_trashed(document.file_id,True);trashed.append(document.file_id)
+            log(group,'Certificates record removed',document.filename+' · moved to Drive trash because Paper certificates was disabled')
+            group.certificates_record=None;db.session.delete(document)
+        elif rename_record:
+            document=group.certificates_record;filename=record_filename(data['names'])
+            renamed.append((document.file_id,document.filename));rename_document(document.file_id,filename)
+            log(group,'Certificates record renamed',document.filename+' → '+filename);document.filename=filename
         for name in CONFIG_FIELDS:
             if name!='digital':setattr(group,name,data[name])
         group.digital=data['digital'] is True;group.digital_decided=data['digital'] is not None
@@ -441,7 +455,7 @@ def update(ident):
         touch(group);log(group,'Configuration updated',json.dumps(dict(before=old,after=data,resets=resets),ensure_ascii=False));db.session.commit()
     except Exception:
         db.session.rollback()
-        if trashed:restore(trashed)
+        restore_record_changes(trashed,renamed)
         raise
     return jsonify(ok=True,group=group_data(group))
 
@@ -453,11 +467,27 @@ def restore(file_id):
         raise DriveStorageError('The change was not saved, but Drive could not restore the previous label. Contact Administration to check the Drive trash.')
 
 
+def record_filename(names):
+    return ' + '.join(names)+' - Printed certificates record.pdf'
+
+
+def restore_record_changes(trashed,renamed=()):
+    failed=False
+    for file_id in reversed(trashed):
+        try:restore(file_id)
+        except OSError:failed=True
+    for file_id,filename in reversed(renamed):
+        try:rename_document(file_id,filename)
+        except OSError:
+            failed=True;current_app.logger.exception('Could not restore certificate record filename: %s',file_id)
+    if failed:raise DriveStorageError('The change was not saved, but a Drive file could not be restored. Contact Administration to check the Drive trash and filenames.')
+
+
 @bp.post('/groups/<int:ident>/control')
 def control(ident):
     group=locked_group(ident);action=request.form.get('action')
     if group.archived and action!='archive':raise ValueError('Restore the group before updating its controls.')
-    previous_notification=notification_text(group)
+    previous_notification=notification_text(group);record_to_remove=None
     if action=='notification_sent':
         value=request.form.get('value')
         if value not in {'0','1'}:raise ValueError('Choose Sent or not sent.')
@@ -485,6 +515,9 @@ def control(ident):
             raise ValueError('Mark Sent to request beneficiary details before scheduling payment. Return to Pending by unchecking Sent.')
         if action=='shipping_status' and shipping_applicable(group) and value in {label_status(group),'Dispatched'} and not group.label_file_id:
             raise ValueError('Upload the PDF label before completing this step.')
+        if action=='paper_status':
+            if value=='Issued' and not group.certificates_record_file_id:raise ValueError('Upload the certificates record PDF before marking Paper certificates Issued.')
+            if value!='Issued' and group.certificates_record_file_id:record_to_remove=group.certificates_record
         previous=getattr(group,action)
         if action=='digital_status' and value=='Institution(s) notified':mark_notification(group,True)
         else:setattr(group,action,value)
@@ -520,7 +553,15 @@ def control(ident):
     else:raise ValueError('Unknown certificate control.')
     if action not in {'notification_sent','archive'}:
         reconcile_notification(group,previous_notification,force=action=='digital_status' and request.form.get('value')!='Institution(s) notified')
-    touch(group);db.session.commit()
+    trashed=[]
+    try:
+        if record_to_remove:
+            set_document_trashed(record_to_remove.file_id,True);trashed.append(record_to_remove.file_id)
+            log(group,'Certificates record removed',record_to_remove.filename+' · moved to Drive trash after returning Paper certificates to '+group.paper_status)
+            group.certificates_record=None;db.session.delete(record_to_remove)
+        touch(group);db.session.commit()
+    except Exception:
+        db.session.rollback();restore_record_changes(trashed);raise
     return jsonify(ok=True,group=group_data(group))
 
 
@@ -573,6 +614,47 @@ def label(ident):
         db.session.rollback()
         if trashed:restore(trashed)
         raise
+    return jsonify(ok=True,group=group_data(group))
+
+
+@bp.get('/groups/<int:ident>/certificates-record')
+def record_preview(ident):
+    group=db.get_or_404(m.CertificateInstitutionGroup,ident)
+    if not group.certificates_record:abort(404)
+    response=stream_document(group.certificates_record)
+    response.headers['Content-Security-Policy']="frame-ancestors 'self'; base-uri 'none'"
+    return response
+
+
+@bp.post('/groups/<int:ident>/certificates-record')
+def certificates_record(ident):
+    group=locked_group(ident)
+    if group.archived or not group.paper:raise ValueError('Certificates records can only be managed for active Paper certificates groups.')
+    action=request.form.get('action');old=group.certificates_record;trashed=[]
+    if action not in {'upload','delete'}:raise ValueError('Choose upload or delete.')
+    try:
+        if action=='upload':
+            files=[file for file in request.files.getlist('document') if file.filename]
+            if len(files)!=1:raise ValueError('Select exactly one PDF certificates record.')
+            file=files[0];file.stream.seek(0,2);size=file.stream.tell();file.stream.seek(0)
+            if not file.filename.lower().endswith('.pdf') or file.stream.read(5)!=b'%PDF-' or not 5<size<=20*1024*1024:
+                raise ValueError('Choose a valid PDF certificates record up to 20 MB.')
+            file.stream.seek(0);file.headers['Content-Type']='application/pdf';file.filename='record.pdf'
+            document=drive.upload(file,CERTIFICATES_RECORD_FOLDER,record_filename([item.name for item in group.institutions])[:-4])
+            if old:set_document_trashed(old.file_id,True);trashed.append(old.file_id)
+            group.certificates_record=document;previous=group.paper_status;group.paper_status='Issued'
+            log(group,'Certificates record replaced' if old else 'Certificates record uploaded',document.filename)
+            if previous!='Issued':log(group,'Paper status',previous+' → Issued · certificates record saved to Drive')
+        else:
+            if not old:raise ValueError('No certificates record is attached.')
+            set_document_trashed(old.file_id,True);trashed.append(old.file_id)
+            group.certificates_record=None
+            if group.paper_status=='Issued':group.paper_status='Verified'
+            log(group,'Certificates record removed',old.filename+' · moved to Drive trash. Paper certificates: '+group.paper_status)
+        if old:db.session.delete(old)
+        touch(group);db.session.commit()
+    except Exception:
+        db.session.rollback();restore_record_changes(trashed);raise
     return jsonify(ok=True,group=group_data(group))
 
 

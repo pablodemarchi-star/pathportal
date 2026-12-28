@@ -1,6 +1,6 @@
 (() => {
   const root=document.querySelector('[data-certificate-issuance]');if(!root)return;
-  let state=JSON.parse(document.getElementById('ci-initial').textContent),busy=false,editing=null,detailsGroup=null,labelGroup=null,preview=null;
+  let state=JSON.parse(document.getElementById('ci-initial').textContent),busy=false,editing=null,detailsGroup=null,labelGroup=null,labelKind='label',preview=null;
   const base=root.dataset.api,csrf=root.dataset.csrf,filters=root.querySelector('[data-ci-filters]'),groups=root.querySelector('[data-ci-groups]'),feedback=root.querySelector('[data-ci-feedback]');
   const editor=root.querySelector('[data-ci-editor]'),editorForm=root.querySelector('[data-ci-editor-form]'),details=root.querySelector('[data-ci-details]'),detailsForm=root.querySelector('[data-ci-details-form]'),labelDialog=root.querySelector('[data-ci-label]'),labelForm=root.querySelector('[data-ci-label-form]'),importDialog=root.querySelector('[data-ci-import-dialog]'),historyDialog=root.querySelector('[data-ci-history]');
   const make=(tag,text,cls)=>{const node=document.createElement(tag);if(text!==undefined)node.textContent=String(text);if(cls)node.className=cls;return node;};
@@ -29,7 +29,7 @@
     const select=make('select',undefined,'ci-status is-'+color(current));select.setAttribute('aria-label',`${field.replaceAll('_',' ')} · ${name(group)}`);
     for(const value of choices){const option=make('option',value);option.value=value;option.selected=value===current;const allowed=field==='shipping_status'?group.shipping_allowed:field==='fees_status'?group.fees_allowed:null;if(field==='digital_status'&&value==='Institution(s) notified'&&!group.notification.available){option.disabled=true;option.title='Release digital certificates and complete any applicable paper dispatch first.';}if(allowed&&!allowed.includes(value)){option.disabled=true;option.title=value==='Pending'?'Uncheck Sent to return to Pending.':!group.initial_message.sent?'Mark Sent to unlock this step.':'Complete the previous step first.';}select.append(option);}
     select.value=current;
-    select.addEventListener('change',()=>{const value=select.value;select.value=current;if(field==='shipping_status'&&value===group.label_status&&!group.label){openLabel(group);return;}updateControl(group,field,value);});return select;
+    select.addEventListener('change',()=>{const value=select.value;select.value=current;if(field==='paper_status'&&value==='Issued'&&!group.certificates_record){openRecord(group);return;}if(field==='shipping_status'&&value===group.label_status&&!group.label){openLabel(group);return;}updateControl(group,field,value);});return select;
   }
   function digitalDecision(group){
     if(!state.can_edit||group.archived)return badge('To be determined','undecided');
@@ -78,7 +78,7 @@
     tools.append(button('History',()=>openHistory(group)));
     if(state.can_edit)tools.append(button(group.archived?'Restore':'Archive',()=>{if(window.confirm((group.archived?'Restore':'Archive')+' this institution group?'))updateControl(group,'archive',group.archived?'0':'1');},!group.archived));identity.append(tools);card.append(identity);
     const digital=cell();kicker(digital,'Issuance status');digital.append(group.digital===null?digitalDecision(group):group.digital?statusControl(group,'digital_status',state.digital_choices):badge('Not applicable','na'));if(group.digital===null)help(digital,'Choose Yes or No when confirmed.');if(group.digital)help(digital,group.digital_status==='Institution(s) notified'?'Institutions have been notified.':'Follow issuance, release and institution notification.');card.append(digital);
-    const paper=cell();kicker(paper,'Certificate status');paper.append(group.paper?statusControl(group,'paper_status',state.paper_choices):badge('Not applicable','na'));if(group.paper)help(paper,'Track verification and issuance. Dispatch is recorded under Delivery & label.');card.append(paper);
+    const paper=cell();kicker(paper,'Certificate status');paper.append(group.paper?statusControl(group,'paper_status',state.paper_choices):badge('Not applicable','na'));if(group.paper){help(paper,'A PDF record is required to complete Issued. Dispatch is recorded under Delivery & label.');if(group.certificates_record){paper.append(link('View certificates record PDF ↗',group.certificates_record.url));if(state.can_edit&&!group.archived){const actions=make('div',undefined,'ci-file-actions');actions.append(button('Replace',()=>openRecord(group)),button('Delete',()=>deleteRecord(group),true));paper.append(actions);}}else{if(group.paper_status==='Issued')paper.append(badge('Certificates record required'));if(state.can_edit&&!group.archived)paper.append(button('Upload certificates record',()=>openRecord(group)));}}card.append(paper);
     const delivery=cell();kicker(delivery,state.delivery[group.delivery]);
     if(group.delivery==='domestic'){
       shippingLabelControls(delivery,group);
@@ -141,12 +141,36 @@
       const result=await request(`/groups/${detailsGroup.id}/control`,{method:'POST',body:fd({revision:detailsGroup.revision,action,data})});replace(result.group);details.close();message('Delivery details saved.');
     }catch(error){details.querySelector('[data-ci-form-error]').textContent=error.message;}finally{busy=false;submit.disabled=false;}
   });
-  function openLabel(group){if(!group.label_upload_allowed){message('Mark Sent and complete the address request step first.',true);return;}labelGroup=group;labelForm.reset();clearError(labelDialog);labelDialog.querySelector('[data-ci-label-context]').textContent=name(group)+' · '+group.year+' · Completing: '+group.label_status;const old=labelDialog.querySelector('[data-ci-existing-label]');old.replaceChildren();if(group.label)old.append(link('View current PDF ↗',group.label.url));labelDialog.querySelector('[data-ci-file-name]').textContent='Drop one PDF here or click to browse';labelDialog.showModal();}
+  function openLabel(group){openPdf(group,'label');}
+  function openRecord(group){openPdf(group,'certificates-record');}
+  function openPdf(group,kind){
+    const record=kind==='certificates-record';if(!state.can_edit||group.archived||!group.paper)return;
+    if(!record&&!group.label_upload_allowed){message('Mark Sent and complete the address request step first.',true);return;}
+    labelGroup=group;labelKind=kind;labelForm.reset();clearError(labelDialog);
+    labelDialog.querySelector('h2').textContent=record?'Printed certificates record':'Shipping label';
+    labelDialog.querySelector('.eyebrow').textContent=record?'PAPER CERTIFICATES':'CERTIFICATE SHIPPING';
+    labelDialog.querySelector('[data-ci-label-context]').textContent=name(group)+' · '+group.year+' · Completing: '+(record?'Issued':group.label_status);
+    const old=labelDialog.querySelector('[data-ci-existing-label]'),document=record?group.certificates_record:group.label;old.replaceChildren();if(document)old.append(link('View current PDF ↗',document.url));
+    labelDialog.querySelector('.ci-notice').textContent=record?'Paper certificates changes to Issued only after the PDF is saved to Drive. Replaced and deleted records, and records returned to Verified or Pending, are moved to the Drive trash.':'This step is completed only after the PDF is saved to Drive. Replaced and deleted labels are moved to the Drive trash.';
+    labelForm.querySelector('[type="submit"]').textContent=record?'Save record & complete':'Save label & complete';labelDialog.querySelector('[data-ci-file-name]').textContent='Drop one PDF here or click to browse';labelDialog.showModal();
+  }
   const file=labelForm.querySelector('[data-ci-label-file]'),zone=labelForm.querySelector('[data-ci-dropzone]');
   file.addEventListener('change',()=>{labelDialog.querySelector('[data-ci-file-name]').textContent=file.files[0]?.name||'Drop one PDF here or click to browse';});
   zone.addEventListener('dragover',event=>{event.preventDefault();zone.classList.add('is-dragging');});zone.addEventListener('dragleave',()=>zone.classList.remove('is-dragging'));
   zone.addEventListener('drop',event=>{event.preventDefault();zone.classList.remove('is-dragging');if(event.dataTransfer.files.length!==1){labelDialog.querySelector('[data-ci-form-error]').textContent='Select exactly one PDF.';return;}const transfer=new DataTransfer();transfer.items.add(event.dataTransfer.files[0]);file.files=transfer.files;file.dispatchEvent(new Event('change'));});
-  labelForm.addEventListener('submit',async event=>{event.preventDefault();if(busy)return;busy=true;clearError(labelDialog);const submit=labelForm.querySelector('[type="submit"]');submit.disabled=true;try{if(file.files.length!==1)throw Error('Select exactly one PDF.');if(labelGroup.label&&!window.confirm('Replace the current label? The previous PDF will be moved to the Drive trash.'))return;const data=fd({revision:labelGroup.revision,action:'upload'});data.append('document',file.files[0]);const result=await request(`/groups/${labelGroup.id}/label`,{method:'POST',body:data});replace(result.group);labelDialog.close();message('Label saved to Drive. Delivery label control completed.');}catch(error){labelDialog.querySelector('[data-ci-form-error]').textContent=error.message;}finally{busy=false;submit.disabled=false;}});
+  labelForm.addEventListener('submit',async event=>{
+    event.preventDefault();if(busy)return;busy=true;clearError(labelDialog);const submit=labelForm.querySelector('[type="submit"]');submit.disabled=true;
+    try{
+      if(file.files.length!==1)throw Error('Select exactly one PDF.');const record=labelKind==='certificates-record',existing=record?labelGroup.certificates_record:labelGroup.label;
+      if(existing&&!window.confirm('Replace the current '+(record?'certificates record':'label')+'? The previous PDF will be moved to the Drive trash.'))return;
+      const data=fd({revision:labelGroup.revision,action:'upload'});data.append('document',file.files[0]);const result=await request(`/groups/${labelGroup.id}/${labelKind}`,{method:'POST',body:data});replace(result.group);labelDialog.close();message(record?'Certificates record saved to Drive. Paper certificates marked Issued.':'Label saved to Drive. Delivery label control completed.');
+    }catch(error){labelDialog.querySelector('[data-ci-form-error]').textContent=error.message;}finally{busy=false;submit.disabled=false;}
+  });
+  async function deleteRecord(group){
+    if(busy||!window.confirm('Move the certificates record to the Drive trash? Paper certificates will return to Verified.'))return;busy=true;
+    try{const result=await request(`/groups/${group.id}/certificates-record`,{method:'POST',body:fd({revision:group.revision,action:'delete'})});replace(result.group);message('Certificates record moved to the Drive trash. Paper certificates returned to Verified.');}
+    catch(error){message(error.message,true);}finally{busy=false;}
+  }
   async function deleteLabel(group){if(busy||!window.confirm('Move this label to the Drive trash? '+(group.shipping_status==='Dispatched'?'The recorded dispatch will be preserved.':'The shipping label status will return to '+(group.initial_message.sent?group.shipping_choices[1]:'Pending')+'.')))return;busy=true;try{const result=await request(`/groups/${group.id}/label`,{method:'POST',body:fd({revision:group.revision,action:'delete'})});replace(result.group);message('Label moved to the Drive trash.');}catch(error){message(error.message,true);}finally{busy=false;}}
   function historyText(raw){try{const value=JSON.parse(raw);if(Array.isArray(value))return value.map(item=>new Date(item).toLocaleString('en-GB',{timeZone:'America/Argentina/Buenos_Aires'})+' GMT-3').join('\n');const describe=config=>'Institutions: '+config.names.join(' + ')+'\nExam year: '+config.year+'\nCertificate types: '+([config.paper?'Paper':'',config.digital===null?'Digital: To be determined':config.digital?'Digital':''].filter(Boolean).join(' + ')||'None')+'\nDelivery: '+state.delivery[config.delivery]+'\nShipping payment: '+(config.shipping_payment?'Yes':'No')+'\nRegistration fees payment: '+(config.fees_payment?'Yes':'No');if(value.before&&value.after)return 'Previous configuration\n'+describe(value.before)+'\n\nUpdated configuration\n'+describe(value.after);if(value.names)return describe(value);}catch(_){}return raw;}
   async function openHistory(group){const target=historyDialog.querySelector('[data-ci-history-body]');target.replaceChildren(make('p','Loading history…','ci-help'));historyDialog.showModal();try{const result=await request(`/groups/${group.id}/history`);target.replaceChildren();for(const event of result.events){const entry=make('article',undefined,'ci-history-entry');entry.append(make('strong',event.action),make('small',event.actor+' · '+new Date(event.at).toLocaleString()));if(event.detail)entry.append(make('pre',historyText(event.detail)));target.append(entry);}}catch(error){target.replaceChildren(make('p',error.message,'ci-form-error'));}}

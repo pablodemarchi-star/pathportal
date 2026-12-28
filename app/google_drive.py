@@ -250,6 +250,21 @@ def set_document_trashed(file_id, trashed=True):
         raise DriveStorageError('The receipt file could not be updated in Google Drive. Please retry.') from exc
 
 
+def rename_document(file_id, filename):
+    """Rename a stored file without changing its ID, location or permissions."""
+    try:
+        with urlopen(Request(API + '/files/' + quote(file_id, safe='') + '?supportsAllDrives=true&fields=id%2Cname',
+            data=json.dumps({'name': filename}).encode(), method='PATCH',
+            headers={'Authorization': 'Bearer ' + access_token(), 'Content-Type': 'application/json'}), timeout=20) as response:
+            result = json.load(response)
+        if result.get('id') != file_id or result.get('name') != filename:
+            raise DriveStorageError('Drive did not confirm the filename change. Please retry.')
+    except DriveStorageError:
+        raise
+    except (OSError, ValueError) as exc:
+        raise DriveStorageError('The file could not be renamed in Google Drive. Please retry.') from exc
+
+
 def remember_uncommitted(file_id):
     if not hasattr(g, '_uncommitted_drive_files'):
         g._uncommitted_drive_files = []
@@ -428,6 +443,25 @@ def download(file_id):
     if not allowed:
         abort(404)
     return stream_document(document)
+
+
+def download_document_to(document, destination):
+    """Copy an authorized Drive document into an archive without buffering it all."""
+    try:
+        with urlopen(Request(API + '/files/' + quote(document.file_id, safe='') + '?alt=media&supportsAllDrives=true',
+            headers={'Authorization': 'Bearer ' + access_token()}), timeout=30) as upstream:
+            total = 0
+            while True:
+                chunk = upstream.read(64 * 1024)
+                if not chunk:break
+                destination.write(chunk);total += len(chunk)
+            expected = upstream.headers.get('Content-Length')
+            if total == 0 or expected is not None and total != int(expected):
+                raise DriveStorageError('The document download was incomplete. Please retry.')
+    except DriveStorageError:
+        raise
+    except (OSError, ValueError) as exc:
+        raise DriveStorageError('A Marking record could not be retrieved from Google Drive. No ZIP was downloaded. Please retry.') from exc
 
 
 def stream_document(document):

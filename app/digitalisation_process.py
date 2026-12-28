@@ -4,11 +4,16 @@ import os
 import json
 import secrets
 import uuid
+import re
+import tempfile
+import unicodedata
+from zipfile import ZipFile, ZIP_DEFLATED
 from functools import wraps
 from urllib.parse import urlsplit
-from flask import Blueprint, abort, current_app, jsonify, render_template, request, session, url_for
+from flask import Blueprint, abort, current_app, jsonify, render_template, request, session, url_for, send_file
 from app import db, login_required, validate_csrf, models as m
 from app import attendance_drive as drive
+from app.google_drive import DriveStorageError, download_document_to
 
 bp=Blueprint('digitalisation_process',__name__)
 FOLDERS={'marking':'1-rCoAGF9VuZotTo07T04pB0XxzxtdD-Q','results':'1EneZwWjkUgr9TQXoBPhDAqGK1GlMofVB'}
@@ -173,6 +178,62 @@ def shared(token):
 
 @bp.get('/digitalisation-process/shared/<token>/data')
 def shared_data(token):public_share(token);return jsonify(ok=True,state=state(external=True))
+
+
+def archive_filename(value, fallback):
+    # Keep original names where possible, but never let a ZIP entry be a path.
+    name=unicodedata.normalize('NFC',str(value or ''))
+    name=re.sub(r'[\x00-\x1f\x7f<>:"/\\|?*]','_',name).strip(' .') or fallback
+    stem,suffix=os.path.splitext(name)
+    stem=stem.encode('utf-8')[:180].decode('utf-8',errors='ignore').strip(' .') or 'Marking record'
+    if stem.upper() in {'CON','PRN','AUX','NUL',*[f'{prefix}{number}' for prefix in ('COM','LPT') for number in range(1,10)]}:stem='_'+stem
+    return stem+suffix[:20]
+
+
+def marking_archive(row_id):
+    row=db.get_or_404(m.DigitalisationProcessRow,row_id)
+    bundle=db.session.get(m.DigitalisationBundle,row.bundle_id)
+    if not bundle or not bundle.shipped_at or bundle.deleted:abort(404)
+    files=m.DigitalisationProcessFile.query.filter_by(row_id=row.id,kind='marking').order_by(m.DigitalisationProcessFile.id).all()
+    if not files:return jsonify(ok=False,error='There are no Marking records to download for this row.'),400
+    temporary=None
+    try:
+        temporary=tempfile.TemporaryFile(mode='w+b')
+        used=set()
+        with ZipFile(temporary,'w',compression=ZIP_DEFLATED,compresslevel=1) as archive:
+            for index,item in enumerate(files,1):
+                if not item.document:raise DriveStorageError('A Marking record is unavailable. No ZIP was downloaded. Please retry.')
+                original=archive_filename(item.document.filename,f'Marking record {index}.xlsx')
+                name=original;stem,suffix=os.path.splitext(original);number=2
+                while name.casefold() in used:
+                    name=f'{stem} ({number}){suffix}';number+=1
+                used.add(name.casefold())
+                with archive.open(name,'w',force_zip64=True) as target:download_document_to(item.document,target)
+        temporary.seek(0)
+        snapshot=json.loads(row.snapshot)
+        filename=archive_filename(f'{snapshot["name"]} - {snapshot["module"]} - Marking records.zip','Marking records.zip')
+        response=send_file(temporary,mimetype='application/zip',as_attachment=True,download_name=filename,conditional=False,etag=False)
+        response.headers['X-Content-Type-Options']='nosniff'
+        response.call_on_close(temporary.close)
+        return response
+    except (OSError,ValueError) as error:
+        if temporary:temporary.close()
+        current_app.logger.warning('Could not prepare Marking records ZIP for row %s: %s',row.id,type(error).__name__)
+        return jsonify(ok=False,error='The Marking records ZIP could not be prepared. No ZIP was downloaded. Please retry.'),503
+    except Exception:
+        if temporary:temporary.close()
+        raise
+
+
+@bp.get('/pre-session-control-tower/post/digitalisation-process/rows/<row_id>/marking-records.zip')
+@permission()
+def internal_marking_archive(row_id):return marking_archive(row_id)
+
+
+@bp.get('/digitalisation-process/shared/<token>/rows/<row_id>/marking-records.zip')
+def external_marking_archive(token,row_id):
+    public_share(token)
+    return marking_archive(row_id)
 
 
 @bp.post('/pre-session-control-tower/post/digitalisation-process/rows/<row_id>')

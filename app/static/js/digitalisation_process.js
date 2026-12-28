@@ -8,7 +8,7 @@
   const targetRow=external?null:new URLSearchParams(window.location.search).get('open_digitalisation_process');
   const targetBundle=external?null:Number(new URLSearchParams(window.location.search).get('open_digitalisation_bundle'));
   let targetFocused=false,targetBundleOpened=false;
-  const busy=new Set(),errors=new Map();
+  const busy=new Set(),downloading=new Set(),errors=new Map();
   const make=(tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n;};
   const inform=(text,error=false)=>{feedback.dataset.message=text;feedback.textContent=t(text);feedback.classList.toggle('is-error',error);};
   const getRow=id=>state?.bundles.flatMap(bundle=>bundle.rows).find(row=>row.id===id);
@@ -17,6 +17,21 @@
     const response=await fetch(url,{cache:'no-store',headers:{Accept:'application/json'},...options});let result;
     try{result=await response.json();}catch(_){throw new Error(external&&response.status===404?'This portal link is no longer available. Please contact Path Examinations.':'The record could not be loaded. Please retry.');}
     if(!response.ok||!result.ok){const error=new Error(result.error||'The record could not be saved.');error.row=result.row;throw error;}return result;
+  };
+  const downloadMarking=async row=>{
+    if(downloading.has(row.id)||busy.has(row.id)||!row.marking.length)return;
+    downloading.add(row.id);render();inform('Preparing ZIP…');
+    try{
+      const url=root.dataset.rowBase.replace('__row__',encodeURIComponent(row.id))+'/marking-records.zip';
+      const response=await fetch(url,{cache:'no-store',credentials:'same-origin',headers:{Accept:'application/zip'}});
+      if(response.redirected)throw new Error('Your session has expired. Sign in again.');
+      if(!response.ok){let result;try{result=await response.json();}catch(_){}throw new Error(result?.error||'The Marking records ZIP could not be prepared. No ZIP was downloaded. Please retry.');}
+      if(!(response.headers.get('Content-Type')||'').includes('application/zip'))throw new Error('The Marking records ZIP could not be prepared. No ZIP was downloaded. Please retry.');
+      const blob=await response.blob(),objectUrl=URL.createObjectURL(blob),link=make('a');
+      const disposition=response.headers.get('Content-Disposition')||'',encoded=disposition.match(/filename\*=UTF-8''([^;]+)/i),plain=disposition.match(/filename="([^"]+)"|filename=([^;]+)/i);let filename='Marking records.zip';
+      try{if(encoded)filename=decodeURIComponent(encoded[1]);else if(plain)filename=plain[1]||plain[2];}catch(_){}
+      link.href=objectUrl;link.download=filename;link.hidden=true;document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(objectUrl),10000);inform('ZIP downloaded.');
+    }catch(error){inform(error.message,true);}finally{downloading.delete(row.id);render();}
   };
   const setRow=row=>{for(const bundle of state.bundles){const index=bundle.rows.findIndex(item=>item.id===row.id);if(index>=0){bundle.rows[index]=row;bundle.status=bundle.rows.every(item=>item.status==='Completed in Sinapsis')?'Completed':bundle.rows.some(item=>item.started)?'In progress':'Pending';}}};
   const previewPackage=file=>{
@@ -107,6 +122,7 @@
             const remove=make('button',t('×'),'dpp-file-action');remove.type='button';remove.disabled=busy.has(row.id);remove.setAttribute('aria-label',t('Delete')+' '+file.name);remove.addEventListener('click',()=>{if(confirm(t('Delete')+' '+file.name+t('? It will be moved to the Drive trash.')))enqueue(row.id,{action:'delete',kind,file_id:file.id,confirmed:'1'});});line.append(remove);
           }td.append(line);
         }
+        if(kind==='marking'){const download=make('button',t(downloading.has(row.id)?'Preparing ZIP…':'Download all'),'dpp-download-all');download.type='button';download.dataset.viewOnlyAllowed='true';download.disabled=!row.marking.length||busy.has(row.id)||downloading.has(row.id);download.title=t('Download all Marking records for this row (Extra help excluded).');download.setAttribute('aria-label',t('Download all')+' — '+row.name+' — '+t(row.module));download.addEventListener('click',()=>downloadMarking(row));td.append(download);}
         if(row.can_edit){const drop=make('label',undefined,'dpp-drop');drop.append(make('strong',t('+ Upload Excel')),make('small',t('Drop files or click to browse')));
           const input=make('input');input.type='file';input.accept='.xlsx,.xls';input.multiple=true;input.disabled=busy.has(row.id);input.setAttribute('aria-label',t(kind==='marking'?'Marking record':'Results record')+' — '+row.name+' — '+t(row.module));input.addEventListener('change',()=>upload(row,kind,[...input.files]));drop.append(input);
           ['dragenter','dragover'].forEach(type=>drop.addEventListener(type,event=>{event.preventDefault();if(!busy.has(row.id))drop.classList.add('is-over');}));['dragleave','drop'].forEach(type=>drop.addEventListener(type,event=>{event.preventDefault();drop.classList.remove('is-over');}));drop.addEventListener('drop',event=>{if(!busy.has(row.id))upload(row,kind,[...event.dataTransfer.files]);});td.append(drop);

@@ -951,3 +951,41 @@ the summer greeting. Changing the text of sent notifications confirms their rese
 and invalidates old group revisions. Existing annual payment settings and progress
 are preserved by additive notification/recess column migrations; no notifications
 are inferred as sent during migration.
+
+### Printed certificates records
+
+Paper certificates requires a single PDF record before Issued can be saved. Choosing
+Issued without a record opens Upload certificates record; canceling or a failed
+upload keeps the previous status. Uploading a valid PDF (up to 20 MB) saves it to
+Drive folder `1SdqOh1LWxyWzWg0Ha7M1327Tfq6EPDzV`, named
+`Institution A + Institution B - Printed certificates record.pdf`, and completes
+Issued. The record is independent of the shipping label and works for every
+delivery type, including Ceremony and Does not apply.
+
+Users can view, replace and delete the record with the existing Certificate
+issuance permission. Replacement sends the old file to Drive trash. Deleting the
+record returns Issued to Verified; returning Paper certificates to Verified or
+Pending also trashes and removes the record, so a new PDF is required to issue
+again. Disabling Paper certificates confirms and trashes the record. Changing
+institution names renames the existing Drive file while preserving its ID and
+folder. Failed database updates restore previous files and names, and failed new
+uploads use the existing uncommitted-file cleanup. An additive nullable foreign
+key migration preserves existing group progress without inventing records.
+
+### Download Marking records by row
+
+Digitalisation process provides Download all inside each row's Marking record
+column, both internally and in the shared portal. The ZIP contains only the
+current Marking record Excel files for that row; Results records, Extra help and
+other modules/rows are excluded. Read-only and Completed in Sinapsis rows retain
+download access. Empty rows disable the button. External downloads require an
+active share token and a shipped, non-deleted bundle; internal downloads require
+the existing menu view permission.
+
+ZIP filenames identify the session and module. Original workbook names are
+preserved where safe, separators are flattened and duplicates receive numbered
+suffixes. The server streams each authorized Drive file into a temporary ZIP and
+returns it only when every file has been retrieved successfully. Failures close
+the temporary archive and show a retryable error without returning a partial ZIP.
+Downloads do not change statuses, verification or history. The external button,
+progress and errors follow the portal's English/Spanish selector.

@@ -1,7 +1,7 @@
 {% extends 'base.html' %}
 {% block title %}Certificate issuance{% endblock %}
 {% block content %}
-<link rel="stylesheet" href="{{ url_for('static',filename='css/certificate_issuance.css',v='20261228-notification-3') }}">
+<link rel="stylesheet" href="{{ url_for('static',filename='css/certificate_issuance.css',v='20261228-certificates-record-4') }}">
 <section class="ci-page" data-certificate-issuance data-api="{{ url_for('certificate_issuance.index') }}" data-csrf="{{ csrf_token }}">
 <header class="ci-header"><div><p class="eyebrow">CERTIFICATES / {{ initial.year }}</p><h1>Certificate issuance</h1><p>Every institution. Every stage. A clear view of what comes next.</p></div><div class="ci-toolbar"><a class="secondary-button" data-ci-template href="{{ url_for('certificate_issuance.template',year=initial.year) }}">Download Excel template ↓</a>{% if initial.can_edit %}<button type="button" class="secondary-button" data-ci-import>Import Excel ↗</button><button type="button" class="primary-button" data-ci-add>+ Add institution group</button>{% endif %}</div></header>
 <div class="ci-payment-settings"><div><span>Registration fees payment date · <span data-ci-payment-year>{{ initial.year }}</span></span><strong data-ci-payment-date></strong><small data-ci-recess-summary></small></div>{% if initial.can_edit %}<button type="button" class="ci-text-button" data-ci-settings>Message settings</button>{% endif %}</div>
@@ -27,5 +27,5 @@
 <dialog class="ci-dialog" data-ci-history aria-labelledby="ci-history-title"><header><div><p class="eyebrow">ACTIVITY HISTORY</p><h2 id="ci-history-title">Group history</h2></div><button type="button" class="icon-button" data-ci-close aria-label="Close">×</button></header><div class="ci-dialog-body" data-ci-history-body></div></dialog>
 </section>
 <script type="application/json" id="ci-initial">{{ initial|tojson }}</script>
-<script src="{{ url_for('static',filename='js/certificate_issuance.js',v='20261228-notification-3') }}" defer></script>
+<script src="{{ url_for('static',filename='js/certificate_issuance.js',v='20261228-certificates-record-4') }}" defer></script>
 {% endblock %}

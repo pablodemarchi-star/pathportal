@@ -35,6 +35,16 @@ def migrate_certificate_notification():
     db.session.commit()
 
 
+def migrate_certificate_record():
+    """Add the optional PDF reference without inventing files or changing progress."""
+    from sqlalchemy import inspect
+    inspector=inspect(db.session.connection())
+    if inspector.has_table('certificate_institution_group') and 'certificates_record_file_id' not in {
+            column['name'] for column in inspector.get_columns('certificate_institution_group')}:
+        db.session.execute(text('ALTER TABLE certificate_institution_group ADD COLUMN certificates_record_file_id VARCHAR(160) REFERENCES attendance_document(file_id)'))
+        db.session.commit()
+
+
 def migrate_certificate_dispatch():
     """Move recorded dispatches without touching labels or other progress."""
     from app import models as m
