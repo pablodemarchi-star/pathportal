@@ -7,7 +7,7 @@ import uuid
 from collections import defaultdict
 from datetime import datetime, time, timezone, timedelta
 from decimal import Decimal
-from flask import Blueprint, abort, current_app, g, jsonify, request, session, url_for, has_request_context
+from flask import Blueprint, Response, abort, current_app, g, jsonify, request, session, url_for, has_request_context
 from app import db, login_required, validate_csrf, models as m
 from app import attendance_drive as drive
 from werkzeug.exceptions import HTTPException
@@ -265,6 +265,23 @@ def data():
     require_menu_view('staff_payments')
     year=request.args.get('year',type=int) or now().year
     return jsonify(ok=True,state=internal_state(year))
+
+
+@bp.get('/staff-payments/reimbursements/export.xlsx')
+@login_required
+def export_payments():
+    from app.routes import require_menu_view
+    from app.reimbursement_export import build_reimbursement_payment_export
+    require_menu_view('staff_payments')
+    year = request.args.get('session_year', type=int)
+    if year is None or not m.ExamSessionYear.query.filter_by(year=year).first():
+        abort(400, description='Select an available payment year before downloading.')
+    batches = m.StaffReimbursementPayment.query.filter_by(year=year, active=True).order_by(
+        m.StaffReimbursementPayment.completed_at.isnot(None), m.StaffReimbursementPayment.id).all()
+    workbook = build_reimbursement_payment_export(payment_data(batch) for batch in batches)
+    return Response(workbook,
+        mimetype='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        headers={'Content-Disposition': f'attachment; filename="reimbursement-payments-{year}.xlsx"'})
 
 
 @bp.get('/staff-payments/reimbursements/counts')

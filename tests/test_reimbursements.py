@@ -52,6 +52,40 @@ class ReimbursementTest(unittest.TestCase):
         values=dict(csrf_token='test',request_key=str(uuid.uuid4()),revision=str(view['revision']));values.update(fields)
         return self.admin.post('/staff-payments/reimbursements/payments/'+view['id'],data=values)
 
+    def test_payment_excel_includes_completed_pending_and_expense_details(self):
+        from openpyxl import load_workbook
+        if not m.ExamSessionYear.query.filter_by(year=2026).first():
+            db.session.add(m.ExamSessionYear(year=2026,is_archived=False))
+        self.person.account_id='0000000000001234567890';db.session.commit()
+        self.assertEqual(self.create(concept='=Taxi fare').status_code,200)
+        self.assertEqual(self.review(self.row()['id'],'approve').status_code,200)
+        self.assertEqual(self.pay().status_code,200)
+        self.assertEqual(self.create(amount='50.50').status_code,200)
+        self.assertEqual(self.review(self.row()['id'],'approve').status_code,200)
+        url='/staff-payments/reimbursements/export.xlsx?session_year=2026'
+        response=self.admin.get(url+'&page=2&page_size=1')
+        self.assertEqual(response.status_code,200)
+        self.assertEqual(response.headers['Cache-Control'],'private, no-store')
+        workbook=load_workbook(io.BytesIO(response.data))
+        rows=list(workbook['Reimbursement payments'].values)[1:]
+        self.assertEqual([row[1] for row in rows],['Pending','Completed'])
+        self.assertEqual([row[4] for row in rows],[50.50,100.25])
+        self.assertEqual(rows[1][3],'0000000000001234567890')
+        self.assertTrue(rows[1][6])
+        details=workbook['Expenses']
+        self.assertEqual(details.max_row,3)
+        self.assertEqual(details['F3'].value,'=Taxi fare')
+        self.assertEqual(details['F3'].data_type,'s')
+        self.assertEqual(details['G3'].value,100.25)
+        self.assertEqual(details['G3'].number_format,'0.00')
+        self.assertEqual(self.app.test_client().get(url).status_code,302)
+        for year in ['invalid','1999','']:
+            self.assertEqual(self.admin.get(url.replace('2026',year)).status_code,400)
+        page=self.admin.get('/staff-payments?session_year=2026&tab=payments')
+        self.assertIn('data-reimbursement-payments-export',page.text)
+        self.assertIn('export.xlsx?session_year=2026',page.text)
+        self.assertNotIn('data-reimbursement-payments-export',self.admin.get('/staff-payments?session_year=2026&tab=approval').text)
+
     def test_submission_requires_owner_confirmation_dates_and_enabled_card(self):
         self.assignment.participation_status='Pending';db.session.commit()
         self.assertEqual(self.create().status_code,403)
