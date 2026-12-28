@@ -13,14 +13,14 @@ from sqlalchemy.orm.exc import StaleDataError
 from sqlalchemy.orm import selectinload
 from app import db, models as m, validate_csrf
 from app import attendance_drive as drive
-from app.google_drive import DriveStorageError, stream_document, set_document_trashed, rename_document
+from app.google_drive import DriveStorageError, stream_document, set_document_trashed, rename_document, DESTINATIONS
 from app.certificate_messages import initial_message, notification_kind, notification_message
 
 bp=Blueprint('certificate_issuance',__name__,url_prefix='/certificate-issuance')
 MENU='certificate_issuance'
 DEPARTMENTS={'Management','Admin','Logistics'}
-FOLDER='1bzB2g3XWlISXh606AzCQtvKdJPpDvtJD'
-CERTIFICATES_RECORD_FOLDER='1SdqOh1LWxyWzWg0Ha7M1327Tfq6EPDzV'
+FOLDER=DESTINATIONS['certificate_shipping_labels']['suggested_id']
+CERTIFICATES_RECORD_FOLDER=DESTINATIONS['printed_certificate_records']['suggested_id']
 DIGITAL=['Pending','In progress','Released','Institution(s) notified']
 PAPER=['Pending','Verified','Issued']
 FEES=['Pending','Beneficiary details request sent','Payment scheduled']

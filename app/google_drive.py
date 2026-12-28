@@ -20,6 +20,10 @@ DRIVE_SCOPE = 'https://www.googleapis.com/auth/drive.file'
 API = 'https://www.googleapis.com/drive/v3'
 FOLDER_MIME = 'application/vnd.google-apps.folder'
 DESTINATIONS = {
+    'certificate_shipping_labels': {'label':'Shipping labels','section':'Certificate issuance','category':'certificate_shipping_labels',
+        'suggested_id':'1bzB2g3XWlISXh606AzCQtvKdJPpDvtJD','drive_only':True},
+    'printed_certificate_records': {'label':'Printed certificates records','section':'Certificate issuance','category':'printed_certificate_records',
+        'suggested_id':'1SdqOh1LWxyWzWg0Ha7M1327Tfq6EPDzV','drive_only':True},
     'reimbursement_receipts': {'label':'Logistics reimbursement receipts','section':'Staff portal · Reimbursements','category':'reimbursement_receipts','suggested_id':'1G7HWQVmNsNpjCvbRsh7frTW7uPlRzynR','drive_only':True},
     'shipped_packages': {'label':'Shipped return packages','section':'Post · Package review','category':'shipped_packages','suggested_id':'15FrVypkDavpXHu8P9GcCpe6NDD3D1eJt','drive_only':True},
     'submitted_exams': {'label': 'Submitted exams', 'section': 'Post · Return package', 'category': 'submitted_exams',
@@ -202,7 +206,7 @@ def save_folder(key):
         abort(400)
     if key not in DESTINATIONS:
         abort(404)
-    if key in {'submitted_exams','marking_records','results_records','shipped_packages','reimbursement_receipts'} and request.form.get('folder_id','').strip()!=DESTINATIONS[key]['suggested_id']:
+    if key in {'submitted_exams','marking_records','results_records','shipped_packages','reimbursement_receipts','certificate_shipping_labels','printed_certificate_records'} and request.form.get('folder_id','').strip()!=DESTINATIONS[key]['suggested_id']:
         return jsonify(ok=False,error='Select the designated '+DESTINATIONS[key]['label']+' folder.'),400
     if key == 'staff_id_documents' and request.form.get('folder_id', '').strip() != DESTINATIONS[key]['suggested_id']:
         return jsonify(ok=False, error='Select the designated Staff ID documents folder.'), 400

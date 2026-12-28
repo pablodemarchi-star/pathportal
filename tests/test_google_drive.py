@@ -113,6 +113,26 @@ class GoogleDriveTest(unittest.TestCase):
         self.assertEqual(self.client.post(target,data={'csrf_token':'test','folder_id':ident}).status_code,200)
         self.assertEqual(GoogleDriveDestination.query.one().folder_id,ident)
 
+    def test_certificate_issuance_folders_are_visible_and_authorize_the_upload_destinations(self):
+        from app import certificate_issuance as ci
+        page=self.client.get('/integrations/google').get_data(as_text=True)
+        folders={'certificate_shipping_labels':ci.FOLDER,'printed_certificate_records':ci.CERTIFICATES_RECORD_FOLDER}
+        for key,folder in folders.items():
+            self.assertIn('data-drive-destination="'+key+'"',page)
+            self.assertIn('data-suggested-id="'+folder+'"',page)
+            self.assertIn('Certificate issuance · '+('Shipping labels' if key=='certificate_shipping_labels' else 'Printed certificates records'),page)
+            endpoint='/integrations/google/drive/folders/'+key
+            self.assertEqual(self.client.post(endpoint,data=dict(csrf_token='test',folder_id='wrong-folder')).status_code,400)
+            self.assertEqual(self.client.post(endpoint,data=dict(csrf_token='bad',folder_id=folder)).status_code,400)
+            response=self.client.post(endpoint,data=dict(csrf_token='test',folder_id=folder))
+            self.assertEqual(response.status_code,200,response.get_data(as_text=True))
+            self.assertEqual(db.session.get(GoogleDriveDestination,key).folder_id,folder)
+        self.assertEqual(GoogleDriveDestination.query.count(),2)
+        page=self.client.get('/integrations/google').get_data(as_text=True)
+        for folder in folders.values():self.assertIn('https://drive.google.com/drive/folders/'+folder,page)
+        with self.client.session_transaction() as state:state['user_department']='Logistics'
+        self.assertEqual(self.client.post('/integrations/google/drive/folders/printed_certificate_records',data=dict(csrf_token='test',folder_id=ci.CERTIFICATES_RECORD_FOLDER)).status_code,403)
+
     def test_drive_scope_is_added_without_losing_email_authorization(self):
         response=self.client.post('/integrations/google/connect',data={'csrf_token':'test','enable_drive':'1'})
         values=parse_qs(urlsplit(response.location).query)

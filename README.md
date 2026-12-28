@@ -989,3 +989,11 @@ returns it only when every file has been retrieved successfully. Failures close
 the temporary archive and show a retryable error without returning a partial ZIP.
 Downloads do not change statuses, verification or history. The external button,
 progress and errors follow the portal's English/Spanish selector.
+
+Certificate issuance folders are listed in API integrations → Google Drive file
+storage as Certificate issuance · Shipping labels and Certificate issuance ·
+Printed certificates records. Choose and authorize folder grants Picker access
+to each designated destination. Certificate labels share the existing Return
+shipping labels folder; that Final checks entry remains available for its own
+workflow. Folder IDs are shared with the certificate upload routes, and the server
+rejects authorization of a different folder for either certificate destination.
