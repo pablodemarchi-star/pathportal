@@ -57,7 +57,7 @@
     const paper=cell();kicker(paper,'Certificate status');paper.append(group.paper?statusControl(group,'paper_status',state.paper_choices):badge('Not applicable','na'));if(group.paper)help(paper,group.paper_status==='Dispatched'?'Certificates dispatched.':'Dispatched confirms the certificates have been sent.');card.append(paper);
     const delivery=cell();kicker(delivery,state.delivery[group.delivery]);
     if(group.delivery==='domestic'){
-      delivery.append(statusControl(group,'shipping_status',group.shipping_choices));delivery.append(make('span',group.shipping_payment?'Institution(s) pay shipping':'No shipping charge','ci-small-chip'));
+      delivery.append(statusControl(group,'shipping_status',group.shipping_choices));delivery.append(make('span',group.shipping_payment?'Institution(s) pay shipping':'No shipping charge','ci-small-chip '+(group.shipping_payment?'is-payment-required':'is-no-charge')));
       if(group.label){delivery.append(link('View label PDF ↗',group.label.url));const actions=make('div',undefined,'ci-file-actions');if(state.can_edit&&!group.archived)actions.append(button('Replace',()=>openLabel(group)),button('Delete',()=>deleteLabel(group),true));delivery.append(actions);}
       else{help(delivery,'Label not issued yet.');if(state.can_edit&&!group.archived)delivery.append(button('Upload label PDF',()=>openLabel(group)));}
     }else if(group.delivery==='ceremony'){
@@ -67,7 +67,7 @@
     }else if(group.delivery==='international'){
       const complete=Boolean(group.international_mode&&group.recipient_id&&group.recipient_phone&&(group.international_mode==='home'?group.full_address:group.branch_name));
       delivery.append(badge(complete?'Recipient details complete':'Recipient details pending',complete?'green':'pending'));
-      delivery.append(make('span',group.shipping_payment?'Institution(s) pay shipping':'No shipping charge','ci-small-chip'));
+      delivery.append(make('span',group.shipping_payment?'Institution(s) pay shipping':'No shipping charge','ci-small-chip '+(group.shipping_payment?'is-payment-required':'is-no-charge')));
       if(group.international_mode)help(delivery,(group.international_mode==='home'?'Home delivery: ':'Nearby branch: ')+(group.international_mode==='home'?group.full_address:group.branch_name));
       if(state.can_edit&&!group.archived)delivery.append(button('Manage recipient details',()=>openDetails(group)));
       help(delivery,'Dispatch is tracked under Paper certificates.');
