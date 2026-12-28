@@ -158,6 +158,9 @@ def create_app():
     from app import absence_submissions
     from app import attendance_notifications
     app.register_blueprint(attendance_bp)
+    from app.certificate_issuance import bp as certificate_issuance_bp, can_access as certificate_issuance_can_access
+    app.register_blueprint(certificate_issuance_bp)
+    app.jinja_env.globals["certificate_issuance_can_access"] = certificate_issuance_can_access
     from app.exam_centre_feedback import feedback_bp, feedback_requirements
     app.register_blueprint(feedback_bp)
     from app.reimbursements import bp as reimbursements_bp, menu_count as staff_payments_menu_count
@@ -446,6 +449,7 @@ def create_app():
             or "'potential_entries'" not in user_menu_permission_sql
             or "'path_session_journey'" not in user_menu_permission_sql
             or "'quality_control'" not in user_menu_permission_sql
+            or "'certificate_issuance'" not in user_menu_permission_sql
         ):
             db.session.execute(text("ALTER TABLE user_menu_permission RENAME TO user_menu_permission_legacy"))
             db.session.execute(text(f"""
@@ -1514,6 +1518,9 @@ def create_app():
         from app.process_timing import initialize_process_timing
         initialize_process_timing()
     app.config["QUALITY_CONTROL_TRACKING_READY"] = True
+    with app.app_context():
+        from app.certificate_issuance import seed_permissions
+        seed_permissions()
     return app
 
 

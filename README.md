@@ -826,3 +826,43 @@ before recording. Reopening Marking/moderation/release, revoking a public link o
 removing its external institution disables subsequent access. Previously saved
 files and third-party social previews cannot be withdrawn. No candidate names,
 individual marks, private links, audio or new schema are involved.
+
+### Certificate issuance
+
+Certificate issuance is a separate menu immediately below Online session control
+tower. Management, Admin and Logistics have an independent Users permission;
+existing eligible users receive access on startup without overwriting explicit
+permission rows. The existing SQLite permission constraint migration expands to
+include certificate_issuance. Four new tables store annual groups, institutions,
+audit events and short-lived import previews.
+
+Full-width group cards keep Institutions, Digital certificates, Paper certificates,
+Delivery & label, and Registration fees in fixed columns, including Not applicable
+placeholders. Status colours and filters distinguish issuance, dispatch, missing
+labels and payment progress. Groups support free institution names, exam year,
+paper/digital/both, ceremony/domestic/international delivery, shipping payment and
+payment of the total Registration fees collected. All applicable controls start
+Pending. An institution name is unique per exam year, case/spacing normalized,
+including archived groups. Configuration changes confirm affected resets and
+retain history. Agreed ceremonies accept up to three dd/mm/yyyy dates and GMT-3
+times. International delivery requires ID/phone and either a home address or branch
+name after the delivery option is chosen; dispatch is recorded only under Paper
+certificates.
+
+Domestic label completion requires a single PDF (up to 20 MB) saved to the fixed
+existing return-label Drive folder 1bzB2g3XWlISXh606AzCQtvKdJPpDvtJD. The filename is
+all institution names joined by ` + `, followed by ` - Certificate delivery YEAR.pdf`.
+Viewing is permission checked. Replacement uploads first, then moves the old PDF
+to Drive trash; deletion also trashes the file before clearing its reference and
+resetting the label state. Failed database commits restore the previous file, and
+uncommitted uploads use the existing Drive cleanup. No Finance payments or messages
+are sent by changing a tracking status.
+
+The downloadable Excel template includes styled Instructions, blank Groups and
+separate Examples sheets, frozen headings, dropdowns and alternating row colours.
+One row represents one group, with institution names separated by semicolons or
+line breaks. Imports support .xlsx files up to 10 MB and 1,000 rows. Preview shows
+all configuration, blocked errors and duplicates, with row selection/exclusion.
+Preview is stored server-side, bound to the user and selected year, expires after
+one hour and is single use. Confirmation revalidates against current groups and
+creates the selected rows atomically; it never overwrites existing groups.

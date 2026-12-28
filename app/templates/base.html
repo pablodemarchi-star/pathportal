@@ -125,6 +125,12 @@
             <span>Online session control tower</span>
           </a>
           {% endif %}
+          {% if certificate_issuance_can_access() %}
+          <a class="nav-link standalone-nav-link {% if request.blueprint == 'certificate_issuance' %}active{% endif %}" href="{{ url_for('certificate_issuance.index') }}">
+            <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="3" width="16" height="14" rx="2"/><path d="M8 7h8M8 10h6M8 17v5l4-2 4 2v-5"/></svg>
+            <span>Certificate issuance</span>
+          </a>
+          {% endif %}
           {% if user_can_view('quality_control') or team_feedback_management() %}
           <a class="nav-link standalone-nav-link {% if request.endpoint == 'quality_control.index' or request.endpoint == 'team_feedback.index' %}active{% endif %}" href="{{ url_for('quality_control.index') if user_can_view('quality_control') else url_for('team_feedback.index') }}">
             <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16v16H4zM8 12l3 3 5-7"/></svg><span>Quality control</span>

@@ -15,6 +15,7 @@ MENU_PERMISSIONS = (
     ("internship_stages", "Internship stages"),
     ("exam_session_planner", "Exam session planner"),
     ("pre_session_control_tower", "Onsite session control tower"),
+    ("certificate_issuance", "Certificate issuance"),
     ("quality_control", "Quality control"),
     ("path_session_journey", "Path Session Journey"),
     ("monthly_exam_session_registrations", "Monthly exam session registrations"),
@@ -3744,3 +3745,58 @@ class ResultsCommunicationEvent(db.Model):
     actor = db.Column(db.String(250), nullable=False)
     action = db.Column(db.String(80), nullable=False)
     detail = db.Column(db.Text, nullable=False, default='')
+
+
+class CertificateInstitutionGroup(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    year = db.Column(db.Integer, nullable=False, index=True)
+    paper = db.Column(db.Boolean, nullable=False, default=False)
+    digital = db.Column(db.Boolean, nullable=False, default=False)
+    delivery = db.Column(db.String(30), nullable=False)
+    shipping_payment = db.Column(db.Boolean, nullable=False, default=False)
+    fees_payment = db.Column(db.Boolean, nullable=False, default=False)
+    digital_status = db.Column(db.String(50), nullable=False, default='Pending')
+    paper_status = db.Column(db.String(50), nullable=False, default='Pending')
+    shipping_status = db.Column(db.String(60), nullable=False, default='Pending')
+    fees_status = db.Column(db.String(50), nullable=False, default='Pending')
+    ceremony_dates = db.Column(db.Text, nullable=False, default='[]')
+    international_mode = db.Column(db.String(20), nullable=False, default='')
+    recipient_id = db.Column(db.String(150), nullable=False, default='')
+    recipient_phone = db.Column(db.String(100), nullable=False, default='')
+    branch_name = db.Column(db.String(300), nullable=False, default='')
+    full_address = db.Column(db.String(700), nullable=False, default='')
+    label_file_id = db.Column(db.String(160), db.ForeignKey('attendance_document.file_id'))
+    label_document = db.relationship('AttendanceDocument', foreign_keys=[label_file_id])
+    archived = db.Column(db.Boolean, nullable=False, default=False, index=True)
+    revision = db.Column(db.Integer, nullable=False, default=1)
+    created_at = db.Column(db.DateTime(timezone=True), nullable=False, default=lambda: datetime.now(timezone.utc))
+    updated_at = db.Column(db.DateTime(timezone=True), nullable=False, default=lambda: datetime.now(timezone.utc), onupdate=lambda: datetime.now(timezone.utc))
+    __mapper_args__ = {'version_id_col': revision}
+    institutions = db.relationship('CertificateGroupInstitution', backref='group', cascade='all, delete-orphan', order_by='CertificateGroupInstitution.id')
+
+
+class CertificateGroupInstitution(db.Model):
+    __table_args__ = (db.UniqueConstraint('year', 'normalized_name', name='uq_certificate_institution_year'),)
+    id = db.Column(db.Integer, primary_key=True)
+    group_id = db.Column(db.Integer, db.ForeignKey('certificate_institution_group.id'), nullable=False, index=True)
+    year = db.Column(db.Integer, nullable=False)
+    name = db.Column(db.String(200), nullable=False)
+    normalized_name = db.Column(db.String(400), nullable=False)
+
+
+class CertificateGroupEvent(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    group_id = db.Column(db.Integer, db.ForeignKey('certificate_institution_group.id'), nullable=False, index=True)
+    at = db.Column(db.DateTime(timezone=True), nullable=False, default=lambda: datetime.now(timezone.utc))
+    actor = db.Column(db.String(250), nullable=False)
+    action = db.Column(db.String(100), nullable=False)
+    detail = db.Column(db.Text, nullable=False, default='')
+
+
+class CertificateImportBatch(db.Model):
+    id = db.Column(db.String(64), primary_key=True)
+    owner = db.Column(db.String(250), nullable=False)
+    year = db.Column(db.Integer, nullable=False)
+    rows_json = db.Column(db.Text, nullable=False)
+    created_at = db.Column(db.DateTime(timezone=True), nullable=False, default=lambda: datetime.now(timezone.utc))
+    imported_at = db.Column(db.DateTime(timezone=True))

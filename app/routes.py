@@ -275,6 +275,7 @@ PERMANENT_DELETE_PASSWORD = "Path1234"
 EXAM_SESSION_DELETE_PASSWORD = "Path1234"
 REJECTED_POTENTIAL_ENTRY_DELETE_PASSWORD = "Path1234"
 MENU_PERMISSION_PATHS = (
+    ("certificate_issuance", ("/certificate-issuance",)),
     ("quality_control", ("/quality-control",)),
     ("potential_entries", ("/potential-entries",)),
     ("staff_members", ("/members", "/staff-members")),
